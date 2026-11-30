@@ -65,19 +65,21 @@ export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): R
           Retrouve chaque note du manche, du sillet à la douzième case.
         </p>
       </header>
+      {/* En colonne, chaque bouton garde sa hauteur (`lg`, 40 px) ; `flex-1` ne
+          répartit la largeur que lorsqu'ils sont côte à côte, sur écran bas. */}
       <nav
         aria-label="Menu principal"
         className="flex w-full max-w-xs flex-col gap-3 short:max-w-xl short:flex-row"
       >
-        <Button size="lg" className="flex-1" autoFocus onClick={onPlay}>
+        <Button size="lg" className="short:flex-1" autoFocus onClick={onPlay}>
           <Play aria-hidden />
           Jouer
         </Button>
-        <Button size="lg" variant="outline" className="flex-1" onClick={onInventory}>
+        <Button size="lg" variant="outline" className="short:flex-1" onClick={onInventory}>
           <Backpack aria-hidden />
           Inventaire
         </Button>
-        <Button size="lg" variant="outline" className="flex-1" onClick={onStats}>
+        <Button size="lg" variant="outline" className="short:flex-1" onClick={onStats}>
           <ChartColumn aria-hidden />
           Statistiques
         </Button>

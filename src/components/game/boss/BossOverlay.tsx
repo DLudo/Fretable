@@ -5,6 +5,7 @@ import { Play, RotateCcw, Skull } from 'lucide-react'
 import {
   blurThen,
   ENTER,
+  HomeAction,
   KeyboardMap,
   LEAVE,
   Panel,
@@ -31,6 +32,8 @@ export interface BossOverlayProps {
   /** Appareil tactile : le combat se joue au piano, et les règles le disent. */
   touch?: boolean
   onStart: () => void
+  /** Retour à l'accueil, proposé à la fin du combat. */
+  onHome?: () => void
   className?: string
 }
 
@@ -44,6 +47,7 @@ export function BossOverlay({
   coins = null,
   touch = false,
   onStart,
+  onHome,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -73,7 +77,7 @@ export function BossOverlay({
             {phase === 'ready' ? (
               <ReadyPanel touch={touch} onStart={onStart} />
             ) : (
-              <EndPanel state={state} coins={coins} onStart={onStart} />
+              <EndPanel state={state} coins={coins} onStart={onStart} onHome={onHome} />
             )}
           </PresenceLayer>
         </PresenceLayer>
@@ -151,10 +155,12 @@ function EndPanel({
   state,
   coins,
   onStart,
+  onHome,
 }: {
   state: BossState
   coins: CoinReceipt | null
   onStart: () => void
+  onHome?: () => void
 }) {
   const won = state.phase === 'won'
   return (
@@ -166,10 +172,13 @@ function EndPanel({
           : `Le boss tenait encore : ${state.bossLife} ${state.bossLife > 1 ? 'coups' : 'coup'} à lui porter sur ${BOSS_RULES.bossLife}.`
       }
       actions={
-        <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>
-          <RotateCcw />
-          {won ? 'Rejouer' : 'Réessayer'}
-        </Button>
+        <>
+          <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>
+            <RotateCcw />
+            {won ? 'Rejouer' : 'Réessayer'}
+          </Button>
+          {onHome && <HomeAction onHome={onHome} />}
+        </>
       }
     >
       {/* Victoire : étoiles au-dessus du score, comme à la fin d'un niveau ; sur écran

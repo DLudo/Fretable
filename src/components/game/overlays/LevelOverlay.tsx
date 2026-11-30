@@ -15,7 +15,7 @@ import { remainingMs } from '@/game/engine/useCountdown'
 import type { GameState } from '@/game/engine/types'
 import { noteName } from '@/game/music/notes'
 import { cn } from '@/lib/utils'
-import { KeyboardMap, Panel, PresenceLayer, ScoreLine, Stat } from './panel'
+import { HomeAction, KeyboardMap, Panel, PresenceLayer, ScoreLine, Stat } from './panel'
 import { blurThen, ENTER, LEAVE } from './transitions'
 import { RatingStars } from './RatingStars'
 
@@ -33,6 +33,8 @@ export interface LevelOverlayProps {
   onStart: () => void
   /** Charge le niveau suivant (écran « prêt »). */
   onNextLevel: () => void
+  /** Retour à l'accueil, proposé à la fin de la partie. */
+  onHome?: () => void
   className?: string
 }
 
@@ -48,6 +50,7 @@ export function LevelOverlay({
   hasNextLevel,
   onStart,
   onNextLevel,
+  onHome,
   className,
 }: LevelOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -92,9 +95,16 @@ export function LevelOverlay({
                   hasNextLevel={hasNextLevel}
                   onStart={onStart}
                   onNextLevel={onNextLevel}
+                  onHome={onHome}
                 />
               ) : phase === 'lost' ? (
-                <LostPanel state={state} coins={coins} scoreBoost={scoreBoost} onStart={onStart} />
+                <LostPanel
+                  state={state}
+                  coins={coins}
+                  scoreBoost={scoreBoost}
+                  onStart={onStart}
+                  onHome={onHome}
+                />
               ) : (
                 <ReadyPanel state={state} onStart={onStart} />
               )}
@@ -114,6 +124,7 @@ interface PanelProps {
 interface EndPanelProps extends PanelProps {
   coins: CoinReceipt | null
   scoreBoost: number
+  onHome?: () => void
 }
 
 /** Conversion en pièces : après les étoiles sur une victoire, d'emblée sinon (s). */
@@ -161,6 +172,7 @@ function WonPanel({
   hasNextLevel,
   onStart,
   onNextLevel,
+  onHome,
 }: EndPanelProps & { hasNextLevel: boolean; onNextLevel: () => void }) {
   const { level, endedAt } = state
   // Temps de jeu, pauses déduites, à la précision du minuteur figé du HUD :
@@ -178,10 +190,14 @@ function WonPanel({
               Niveau suivant
               <ArrowRight />
             </Button>
-            <Button variant="outline" className="w-full" onClick={blurThen(onStart)}>
-              <RotateCcw />
-              Rejouer
-            </Button>
+            {/* Côte à côte : deux actions secondaires sur une seule ligne. */}
+            <div className="flex w-full gap-2">
+              <Button variant="outline" className="flex-1" onClick={blurThen(onStart)}>
+                <RotateCcw />
+                Rejouer
+              </Button>
+              {onHome && <HomeAction onHome={onHome} variant="outline" className="flex-1" />}
+            </div>
           </>
         ) : (
           <>
@@ -189,6 +205,7 @@ function WonPanel({
               <RotateCcw />
               Rejouer
             </Button>
+            {onHome && <HomeAction onHome={onHome} />}
             <p className="text-xs text-muted-foreground">D’autres niveaux arrivent bientôt.</p>
           </>
         )
@@ -222,7 +239,7 @@ function WonPanel({
   )
 }
 
-function LostPanel({ state, coins, scoreBoost, onStart }: EndPanelProps) {
+function LostPanel({ state, coins, scoreBoost, onStart, onHome }: EndPanelProps) {
   const { level, correctCount, lastResult } = state
   // Note restée sans réponse à la fin du temps : on la nomme, pour que l'essai serve.
   // Une note du parcours de gamme manquée par son anneau n'est pas celle du temps écoulé.
@@ -234,10 +251,13 @@ function LostPanel({ state, coins, scoreBoost, onStart }: EndPanelProps) {
       description={`${correctCount} / ${level.targetCount} notes trouvées`}
       describeContent
       actions={
-        <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>
-          <RotateCcw />
-          Réessayer
-        </Button>
+        <>
+          <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>
+            <RotateCcw />
+            Réessayer
+          </Button>
+          {onHome && <HomeAction onHome={onHome} />}
+        </>
       }
     >
       <ScoreLine

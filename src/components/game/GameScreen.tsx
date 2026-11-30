@@ -41,6 +41,8 @@ const NO_GHOSTS: readonly FretboardGhost[] = []
 export interface GameScreenProps {
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
+  /** Retour à l'accueil, proposé à la fin de la partie. */
+  onHome?: () => void
   className?: string
 }
 
@@ -48,7 +50,7 @@ export interface GameScreenProps {
  * Écran de jeu : assemble HUD, manche, piano, révélations et overlays.
  * Toute la logique vit dans `useGame` ; ce composant ne fait que du câblage.
  */
-export function GameScreen({ modeSwitch, className }: GameScreenProps) {
+export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
   const game = useGame()
   const { state } = game
   const layout = useMemo(() => createNeckLayout({ tuning: game.tuning }), [game.tuning])
@@ -303,6 +305,7 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
           hasNextLevel={game.hasNextLevel}
           onStart={startGame}
           onNextLevel={game.nextLevel}
+          onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeGame} />
       </main>

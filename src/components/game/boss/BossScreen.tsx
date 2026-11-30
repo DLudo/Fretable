@@ -99,6 +99,8 @@ function revealResultOf({
 export interface BossScreenProps {
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
+  /** Retour à l'accueil, proposé à la fin du combat. */
+  onHome?: () => void
   className?: string
 }
 
@@ -109,7 +111,7 @@ export interface BossScreenProps {
  * partis du même bas d'écran, jaillissent de son bord. Toute la logique vit
  * dans `useBossGame`.
  */
-export function BossScreen({ modeSwitch, className }: BossScreenProps) {
+export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
   const boss = useBossGame()
   const { state, start, press, suspend, resume } = boss
   const playing = state.phase === 'playing'
@@ -370,6 +372,7 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
           coins={coins}
           touch={touch}
           onStart={startFight}
+          onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeFight} />
       </main>

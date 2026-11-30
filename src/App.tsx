@@ -106,9 +106,9 @@ export default function App() {
           }}
         />
       ) : boss ? (
-        <BossScreen modeSwitch={leading} />
+        <BossScreen modeSwitch={leading} onHome={goHome} />
       ) : (
-        <GameScreen modeSwitch={leading} />
+        <GameScreen modeSwitch={leading} onHome={goHome} />
       )}
     </RotateGuard>
   )
