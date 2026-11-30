@@ -133,6 +133,7 @@ describe('tête d’ampli 50 watts', () => {
   it('allonge la jauge du combo, à son départ comme en capacité', () => {
     expect(perksFor({ consumables: {}, upgrades: [], armed: [] })).toEqual(NO_PERKS)
     expect(perksFor({ consumables: {}, upgrades: ['amp50'], armed: [] })).toEqual({
+      ...NO_PERKS,
       comboBonusMs: bonus,
     })
     const fast = (now: number) => ({ now, correct: true, reactionMs: 800 })
@@ -144,7 +145,7 @@ describe('tête d’ampli 50 watts', () => {
   })
 
   it('suit la partie du décompte à la première note, puis s’efface au départ suivant', () => {
-    const perks = { comboBonusMs: bonus }
+    const perks = { ...NO_PERKS, comboBonusMs: bonus }
     const starting = gameReducer(testState(), { type: 'prepare', now: 0, perks })
     const challenge = { id: 1, stringIndex: 0, fret: 1, pc: 5 as const }
     const playing = gameReducer(starting, { type: 'start', now: 3000, challenge })

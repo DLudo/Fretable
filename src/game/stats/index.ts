@@ -3,6 +3,7 @@ export {
   boardPositions,
   EMPTY_STATS,
   masteryOf,
+  partitionPositions,
   positionKey,
   recordAnswer,
   summarize,

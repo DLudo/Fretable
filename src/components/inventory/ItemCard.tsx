@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Check, Flame, ShoppingCart, Speaker, type LucideIcon } from 'lucide-react'
+import { Check, FileMusic, Flame, ShoppingCart, Speaker, type LucideIcon } from 'lucide-react'
 
 import { Coin } from '@/components/game/coins'
 import { formatScore } from '@/components/game/hud'
@@ -11,6 +11,8 @@ import {
   buyItem,
   hasUpgrade,
   isArmed,
+  isConsumableId,
+  isUpgradeId,
   ownedCount,
   setArmed,
   type ItemId,
@@ -23,8 +25,23 @@ const CONFIRM_MS = 3000
 /** Durée du message « Acheté » (ms). */
 const DONE_MS = 2000
 
-const ICONS: Record<ItemId, { icon: LucideIcon; tone: string }> = {
-  lamps: { icon: Flame, tone: 'bg-combo-fire text-combo-fire-foreground' },
+/**
+ * Icône et teintes de chaque objet : vignette, et pour un consommable, bordure
+ * de la carte et interrupteur une fois activé.
+ */
+const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; toggle?: string }> = {
+  lamps: {
+    icon: Flame,
+    tone: 'bg-combo-fire text-combo-fire-foreground',
+    armed: 'border-combo-fire',
+    toggle: 'data-[state=checked]:bg-combo-fire',
+  },
+  partition: {
+    icon: FileMusic,
+    tone: 'bg-assist text-assist-foreground',
+    armed: 'border-assist',
+    toggle: 'data-[state=checked]:bg-assist',
+  },
   amp50: { icon: Speaker, tone: 'bg-combo text-combo-foreground' },
 }
 
@@ -51,12 +68,14 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
     return () => window.clearTimeout(timer)
   }, [done])
 
-  const consumable = item.kind === 'consumable'
-  const stock = consumable ? ownedCount(inventory, item.id as 'lamps') : 0
-  const installed = !consumable && hasUpgrade(inventory, item.id as 'amp50')
-  const armed = consumable && isArmed(inventory, item.id as 'lamps')
+  const consumableId = isConsumableId(item.id) ? item.id : null
+  const consumable = consumableId !== null
+  const stock = consumableId ? ownedCount(inventory, consumableId) : 0
+  const installed = isUpgradeId(item.id) && hasUpgrade(inventory, item.id)
+  const armed = consumableId !== null && isArmed(inventory, consumableId)
   const missing = Math.max(0, item.price - balance)
-  const { icon: Icon, tone } = ICONS[item.id]
+  const look = LOOKS[item.id]
+  const Icon = look.icon
 
   const buy = () => {
     if (!confirming) return setConfirming(true)
@@ -71,13 +90,13 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
       data-armed={armed || undefined}
       className={cn(
         'flex flex-col gap-3 rounded-xl border bg-card p-4 text-card-foreground shadow-sm transition-colors',
-        armed && 'border-combo-fire',
+        armed && look.armed,
       )}
     >
       <div className="flex items-start gap-3">
         <span
           aria-hidden
-          className={cn('grid size-10 shrink-0 place-items-center rounded-lg', tone)}
+          className={cn('grid size-10 shrink-0 place-items-center rounded-lg', look.tone)}
         >
           <Icon className="size-5" />
         </span>
@@ -124,8 +143,8 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
             <Switch
               checked={armed}
               disabled={stock === 0}
-              onCheckedChange={(next) => setArmed(item.id as 'lamps', next)}
-              className="data-[state=checked]:bg-combo-fire"
+              onCheckedChange={(next) => consumableId && setArmed(consumableId, next)}
+              className={look.toggle}
             />
             <span className={cn(stock === 0 && 'text-muted-foreground')}>
               Activer pour la prochaine partie

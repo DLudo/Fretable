@@ -1,7 +1,7 @@
 import type { LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
-import type { Challenge } from './types'
+import type { Challenge, FretPosition } from './types'
 
 export type Random = () => number
 
@@ -29,6 +29,26 @@ export function createChallenge(
   for (let attempt = 0; attempt < 32; attempt++) {
     const stringIndex = pick(level.strings, random)
     const fret = pick(frets, random)
+    candidate = { id, stringIndex, fret, pc: pitchClassAt(tuning, stringIndex, fret) }
+    if (!previous || candidate.pc !== previous.pc) return candidate
+  }
+  return candidate!
+}
+
+/**
+ * Note tirée parmi des cases imposées (la partition) plutôt que dans tout le
+ * périmètre du niveau, avec la même règle : jamais deux fois de suite la même note.
+ */
+export function createChallengeAmong(
+  id: number,
+  positions: readonly FretPosition[],
+  tuning: Tuning,
+  random: Random,
+  previous?: Challenge | null,
+): Challenge {
+  let candidate: Challenge | null = null
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const { stringIndex, fret } = pick(positions, random)
     candidate = { id, stringIndex, fret, pc: pitchClassAt(tuning, stringIndex, fret) }
     if (!previous || candidate.pc !== previous.pc) return candidate
   }

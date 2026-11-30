@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Flame, Speaker } from 'lucide-react'
+import { FileMusic, Flame, Speaker } from 'lucide-react'
 
 import { useWallet } from '@/game/coins'
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
@@ -15,8 +15,9 @@ const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
 export function ActiveItems({ className }: { className?: string }): ReactNode {
   const { inventory } = useWallet()
   const lamps = isArmed(inventory, 'lamps')
+  const partition = isArmed(inventory, 'partition')
   const amp = hasUpgrade(inventory, 'amp50')
-  if (!lamps && !amp) return null
+  if (!lamps && !partition && !amp) return null
   return (
     <ul
       data-slot="active-items"
@@ -27,6 +28,13 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
         <li className="inline-flex items-center gap-1 rounded-full bg-combo-fire px-2 py-0.5 font-medium text-combo-fire-foreground">
           <Flame aria-hidden className="size-3.5" />
           Lampes en surchauffe : score ×{ITEM_RULES.lamps.scoreMultiplier}
+        </li>
+      )}
+      {partition && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-assist px-2 py-0.5 font-medium text-assist-foreground">
+          <FileMusic aria-hidden className="size-3.5" />
+          Partition : tes {ITEM_RULES.partition.notes} notes fragiles ×
+          {ITEM_RULES.partition.multiplier}
         </li>
       )}
       {amp && (

@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
+import { FileMusic, Flame } from 'lucide-react'
 
+import { ITEM_RULES } from '@/game/config'
 import type { GameState } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
 import { spring } from '@/theme/motion'
@@ -9,7 +11,7 @@ import { ComboMeter } from './ComboMeter'
 import { LevelProgress } from './LevelProgress'
 import { LevelTimer } from './LevelTimer'
 import { ScaleChip } from './ScaleChip'
-import { ScoreBoostChip } from './ScoreBoostChip'
+import { ItemChip } from './ItemChip'
 import { ScoreCounter } from './ScoreCounter'
 
 export interface LevelHudProps {
@@ -87,7 +89,24 @@ export function LevelHud({
             triadBoost={triadBoost}
             className="short:shrink-0"
           />
-          <ScoreBoostChip multiplier={scoreBoost} className="short:shrink-0" />
+          <ItemChip
+            active={scoreBoost > 1}
+            icon={Flame}
+            value={`×${scoreBoost}`}
+            label="Lampes en surchauffe : score multiplié par"
+            tone="bg-combo-fire text-combo-fire-foreground"
+            slot="level-score-boost"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.partition.length > 0}
+            icon={FileMusic}
+            value={`×${ITEM_RULES.partition.multiplier}`}
+            label="Partition : tes notes les plus fragiles, chacune trouvée multipliée par"
+            tone="bg-assist text-assist-foreground"
+            slot="level-partition"
+            className="short:shrink-0"
+          />
           <AssistChip assist={assist} className="short:shrink-0" />
           <ScaleChip run={scaleRun} className="short:shrink-0" />
 

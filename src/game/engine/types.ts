@@ -59,6 +59,11 @@ export interface GuessResult {
    * ne sont jamais multipliées et ne comptent pas pour la progression.
    */
   bonus?: 'triad' | 'scale'
+  /**
+   * Note de la partition trouvée, doublée par elle : sans elle, rien ne l'aurait
+   * multipliée (combo et anneau de triade ne se cumulent pas avec ce ×2).
+   */
+  partition?: true
 }
 
 /**
@@ -166,16 +171,27 @@ export interface ComboState {
   endsAt: number
 }
 
+/** Case du manche : corde (0 = Mi grave) et case. */
+export interface FretPosition {
+  stringIndex: number
+  fret: number
+}
+
 /**
- * Bonus que le joueur apporte à la partie, tirés de ses améliorations
- * permanentes (voir `@/game/items`), figés à son lancement.
+ * Bonus que le joueur apporte à la partie, tirés de ses objets (voir
+ * `@/game/items`), figés à son lancement.
  */
 export interface Perks {
   /** Durée et capacité supplémentaires de la jauge du combo (ms). */
   comboBonusMs: number
+  /**
+   * Partition : cases d'où sont tirées les notes ordinaires, chacune doublée
+   * quand elle est trouvée (`ITEM_RULES.partition`) ; vide sans partition.
+   */
+  partition: readonly FretPosition[]
 }
 
-export const NO_PERKS: Perks = { comboBonusMs: 0 }
+export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [] }
 
 export interface GameState {
   levelIndex: number

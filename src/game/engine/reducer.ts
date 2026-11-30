@@ -1,4 +1,4 @@
-import { ASSIST_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
@@ -159,10 +159,21 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             { now: action.now, correct, reactionMs },
             state.perks.comboBonusMs,
           )
-      const multiplier =
+      const boosted =
         triadNote && correct
           ? Math.max(step.multiplier, triadMultiplier(reactionMs))
           : step.multiplier
+      // Note de la partition trouvée : elle vaut double, sans s'ajouter au combo
+      // ni à l'anneau d'une triade (hors coup de pouce, jamais multiplié).
+      const partitionNote =
+        correct &&
+        !assisted &&
+        state.perks.partition.some(
+          (p) => p.stringIndex === state.challenge!.stringIndex && p.fret === state.challenge!.fret,
+        )
+      const multiplier = partitionNote
+        ? Math.max(boosted, ITEM_RULES.partition.multiplier)
+        : boosted
       const base = correct ? basePoints(reactionMs) : 0
       const result: GuessResult = {
         id: state.challenge.id,
@@ -178,6 +189,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         comboTriggered: step.triggered,
         assisted,
         ...(triadNote ? { bonus: 'triad' as const } : {}),
+        ...(partitionNote && boosted < ITEM_RULES.partition.multiplier
+          ? { partition: true as const }
+          : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount

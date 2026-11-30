@@ -8,7 +8,8 @@ import { range, seededRandom } from '@/lib/random'
  * - `fire` : points triplés par le combo enflammé du boss ;
  * - `combo` : points doublés par le combo ;
  * - `triad` : note de triade doublée par son anneau ; `scale` : note du parcours de gamme ;
- * - `assist` : note du coup de pouce, ou note bonus du boss (toutes deux ambrées) ;
+ * - `assist` : note du coup de pouce, note bonus du boss, ou note doublée par la
+ *   partition (toutes ambrées) ;
  * - `normal` : le reste.
  */
 export type ScorePopTone = 'crit' | 'fire' | 'combo' | 'triad' | 'scale' | 'assist' | 'normal'
@@ -22,7 +23,7 @@ export function isCriticalHit(result: GuessResult): boolean {
 export function scorePopTone(result: GuessResult): ScorePopTone {
   if (isCriticalHit(result)) return 'crit'
   if (result.bonus === 'scale') return 'scale'
-  if (result.assisted) return 'assist'
+  if (result.assisted || result.partition) return 'assist'
   if (result.multiplier >= 3) return 'fire'
   if (result.multiplier === 2) return result.bonus === 'triad' ? 'triad' : 'combo'
   return 'normal'

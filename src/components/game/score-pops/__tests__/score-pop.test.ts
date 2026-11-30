@@ -38,6 +38,7 @@ describe('nombres flottants', () => {
     expect(scorePopTone(answer({ multiplier: 3 }))).toBe('fire')
     expect(scorePopTone(answer({ bonus: 'scale' }))).toBe('scale')
     expect(scorePopTone(answer({ assisted: true }))).toBe('assist')
+    expect(scorePopTone(answer({ multiplier: 2, partition: true }))).toBe('assist')
     // Le critique l'emporte, combo compris.
     expect(scorePopTone(answer({ reactionMs: 300, multiplier: 2 }))).toBe('crit')
   })

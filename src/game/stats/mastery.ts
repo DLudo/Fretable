@@ -162,6 +162,37 @@ export function summarize(
   }
 }
 
+/**
+ * Cases d'une partition (objet de l'inventaire) : les plus fragiles d'abord,
+ * de la maîtrise la plus faible à la plus haute ; au besoin, des cases jamais
+ * jouées, tirées au hasard, puis les cases maîtrisées les moins sûres.
+ */
+export function partitionPositions(
+  stats: FretboardStats,
+  positions: readonly BoardPosition[],
+  count: number,
+  random: () => number = Math.random,
+): BoardPosition[] {
+  const rated = positions.map((position) => ({
+    position,
+    mastery: masteryOf(stats.positions[positionKey(position)]),
+  }))
+  const played = rated
+    .flatMap(({ position, mastery }) => (mastery ? [{ position, mastery }] : []))
+    .sort((a, b) => a.mastery.score - b.mastery.score)
+  const fresh = rated
+    .filter(({ mastery }) => !mastery)
+    .map(({ position }) => ({ position, order: random() }))
+    .sort((a, b) => a.order - b.order)
+  return [
+    ...played.filter(({ mastery }) => mastery.level !== 'mastered'),
+    ...fresh,
+    ...played.filter(({ mastery }) => mastery.level === 'mastered'),
+  ]
+    .slice(0, count)
+    .map(({ position }) => position)
+}
+
 /** Cases jugées les plus fragiles (maîtrise croissante), à travailler en priorité. */
 export function weakestPositions(
   stats: FretboardStats,

@@ -1,4 +1,4 @@
-import { GAME_FEEL, RATING_RULES, type RatingRules } from '@/game/config'
+import { GAME_FEEL, ITEM_RULES, RATING_RULES, type RatingRules } from '@/game/config'
 import type { LevelConfig } from '@/game/levels/levels'
 import { basePoints, stepCombo, type ComboStep } from './scoring'
 import { playedMs } from './selectors'
@@ -73,7 +73,9 @@ export function retainedScore(results: readonly GuessResult[]): number {
   let assistedHits = 0
   for (const r of results) {
     if (r.bonus === 'scale') continue
-    if (!r.assisted) own += r.points
+    // La partition double des notes que rien d'autre n'aurait multipliées : la notation l'ignore.
+    if (r.partition) own += r.points / ITEM_RULES.partition.multiplier
+    else if (!r.assisted) own += r.points
     else if (r.correct) {
       assistedPoints += r.points
       assistedHits++

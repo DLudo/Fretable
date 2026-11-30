@@ -1,7 +1,7 @@
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 
 /** Consommables : à usage unique, activés pour une partie. */
-export type ConsumableId = 'lamps'
+export type ConsumableId = 'lamps' | 'partition'
 /** Améliorations permanentes : achetées une fois, elles restent. */
 export type UpgradeId = 'amp50'
 export type ItemId = ConsumableId | UpgradeId
@@ -25,6 +25,13 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
     name: 'Lampes en surchauffe',
     effect: `Double le score d'une partie classique, et les pièces qu'il rapporte.`,
     price: ITEM_RULES.lamps.price,
+  },
+  {
+    id: 'partition',
+    kind: 'consumable',
+    name: 'Partition',
+    effect: `Une partie classique sur tes ${ITEM_RULES.partition.notes} notes les plus fragiles (hors triades) : chacune trouvée vaut double.`,
+    price: ITEM_RULES.partition.price,
   },
 ]
 

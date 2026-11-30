@@ -9,7 +9,13 @@ import { endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { consumeArmed, perksFor } from '@/game/items'
-import { answerOf, rememberAnswer } from '@/game/stats'
+import {
+  answerOf,
+  boardPositions,
+  partitionPositions,
+  readStats,
+  rememberAnswer,
+} from '@/game/stats'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -93,9 +99,13 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
   // en plein écran, verrouillé en paysage quand l'appareil le permet.
   const startGame = () => {
     void requestLandscape()
-    const used = consumeArmed(['lamps'])
+    const used = consumeArmed(['lamps', 'partition'])
     setScoreBoost(used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1)
-    game.start(perksFor(inventory))
+    // Partition : les cases les plus fragiles du joueur, dans le périmètre du niveau.
+    const partition = used.includes('partition')
+      ? partitionPositions(readStats(), boardPositions([state.level]), ITEM_RULES.partition.notes)
+      : []
+    game.start({ ...perksFor(inventory), partition })
   }
   const resumeGame = () => {
     void requestLandscape()

@@ -4,7 +4,12 @@ import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
 import { hasNextLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
-import { createAssistChallenge, createChallenge, type Random } from './challenge'
+import {
+  createAssistChallenge,
+  createChallenge,
+  createChallengeAmong,
+  type Random,
+} from './challenge'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -26,6 +31,7 @@ import {
   NO_PERKS,
   type AssistState,
   type Challenge,
+  type FretPosition,
   type GameState,
   type Perks,
   type TriadPlan,
@@ -73,8 +79,14 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   // Identifiants uniques sur toute la session : deux révélations ne partagent jamais une clé.
   const nextId = useRef(0)
+  // Avec une partition, les notes ordinaires sont tirées parmi ses cases.
+  const partition = state.perks.partition
   const makeChallenge = useCallback(
-    (previous: Challenge | null, assist: AssistState | null = null) =>
+    (
+      previous: Challenge | null,
+      assist: AssistState | null = null,
+      positions: readonly FretPosition[] = partition,
+    ) =>
       assist
         ? createAssistChallenge(
             ++nextId.current,
@@ -85,14 +97,22 @@ export function useGame(options: UseGameOptions = {}): GameController {
             previous,
             ASSIST_RULES.samePosition,
           )
-        : createChallenge(++nextId.current, state.level, tuning, random, previous),
-    [state.level, tuning, random],
+        : positions.length > 0
+          ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
+          : createChallenge(++nextId.current, state.level, tuning, random, previous),
+    [state.level, tuning, random, partition],
   )
 
   const start = useCallback(
     (perks: Perks = NO_PERKS) => {
       if (startCountdownMs() > 0) dispatch({ type: 'prepare', now: now(), perks })
-      else dispatch({ type: 'start', now: now(), challenge: makeChallenge(null), perks })
+      else
+        dispatch({
+          type: 'start',
+          now: now(),
+          challenge: makeChallenge(null, null, perks.partition),
+          perks,
+        })
     },
     [makeChallenge],
   )
