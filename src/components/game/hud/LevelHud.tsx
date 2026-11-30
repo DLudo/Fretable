@@ -102,7 +102,7 @@ export function LevelHud({
             active={state.perks.partition.length > 0}
             icon={FileMusic}
             value={`×${ITEM_RULES.partition.multiplier}`}
-            label="Partition : tes notes les plus fragiles, chacune trouvée multipliée par"
+            label="Partoche de l’enfer : tes notes les plus fragiles, chacune trouvée multipliée par"
             tone="bg-assist text-assist-foreground"
             slot="level-partition"
             className="short:shrink-0"

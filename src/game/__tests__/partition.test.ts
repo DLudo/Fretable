@@ -150,7 +150,7 @@ describe('partition en boutique', () => {
     expect(CONSUMABLES.map((item) => item.id)).toContain('partition')
     expect(itemInfo('partition')).toMatchObject({
       kind: 'consumable',
-      name: 'Partition',
+      name: 'Partoche de l’enfer',
       price: 20_000,
     })
   })

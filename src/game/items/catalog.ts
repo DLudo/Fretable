@@ -29,7 +29,7 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
   {
     id: 'partition',
     kind: 'consumable',
-    name: 'Partition',
+    name: 'Partoche de l’enfer',
     effect: `Une partie classique sur tes ${ITEM_RULES.partition.notes} notes les plus fragiles (hors triades) : chacune trouvée vaut double.`,
     price: ITEM_RULES.partition.price,
   },

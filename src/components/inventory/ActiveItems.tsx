@@ -33,7 +33,7 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
       {partition && (
         <li className="inline-flex items-center gap-1 rounded-full bg-assist px-2 py-0.5 font-medium text-assist-foreground">
           <FileMusic aria-hidden className="size-3.5" />
-          Partition : tes {ITEM_RULES.partition.notes} notes fragiles ×
+          Partoche de l’enfer : tes {ITEM_RULES.partition.notes} notes fragiles ×
           {ITEM_RULES.partition.multiplier}
         </li>
       )}

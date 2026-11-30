@@ -302,7 +302,7 @@ export const ITEM_RULES = {
    */
   lamps: { price: 15_000, scoreMultiplier: 2 },
   /**
-   * Partition, à usage unique : les notes ordinaires de la partie sont tirées
+   * Partition (« Partoche de l’enfer »), à usage unique : les notes ordinaires de la partie sont tirées
    * parmi les `notes` cases les plus fragiles du joueur (écran Statistiques),
    * et chacune trouvée vaut double (`multiplier`). Comme le combo et l'anneau
    * d'une triade, ce ×2 ne s'ajoute à aucun autre : une note vaut au plus
