@@ -358,6 +358,20 @@
         "$type": "color",
         "$value": "#8d5406"
       }
+    },
+    "stats": {
+      "heat-weak": {
+        "$type": "color",
+        "$value": "{color.feedback.feedback-error}"
+      },
+      "heat-mid": {
+        "$type": "color",
+        "$value": "{color.assist.assist}"
+      },
+      "heat-strong": {
+        "$type": "color",
+        "$value": "{color.feedback.feedback-success}"
+      }
     }
   },
   "preset": {

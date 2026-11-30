@@ -9,6 +9,7 @@ import { endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { consumeArmed, perksFor } from '@/game/items'
+import { answerOf, rememberAnswer } from '@/game/stats'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -197,6 +198,16 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
       tone: 'triad' as const,
     }))
   }, [run, triad, locked])
+
+  // Carte du manche (écran Statistiques) : chaque réponse est retenue sur sa case.
+  useEffect(
+    () =>
+      game.events.on('guess', (result) => {
+        const answer = answerOf(result)
+        if (answer) rememberAnswer(answer)
+      }),
+    [game.events],
+  )
 
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()

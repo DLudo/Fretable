@@ -1,11 +1,10 @@
-import { useSyncExternalStore } from 'react'
-
 import {
   isConsumableId,
   isUpgradeId,
   type ConsumableId,
   type UpgradeId,
 } from '@/game/items/catalog'
+import { createStoredState, useStoredState } from '@/lib/stored-state'
 import type { CoinReward } from './reward'
 
 /** Crédit d'une partie : de quoi rejouer sa conversion sans recréditer. */
@@ -78,55 +77,14 @@ function parse(raw: string | null): Wallet {
   }
 }
 
-function load(): Wallet {
-  try {
-    return parse(window.localStorage.getItem(STORAGE_KEY))
-  } catch {
-    return EMPTY
-  }
-}
-
 // Portefeuille en mémoire, recopié dans le stockage du navigateur quand il est
 // disponible (navigation privée, stockage bloqué : la page garde ses pièces,
 // sans les conserver).
-let wallet: Wallet | null = null
-let storable = true
-const listeners = new Set<() => void>()
-
-function current(): Wallet {
-  wallet ??= typeof window === 'undefined' ? EMPTY : load()
-  return wallet
-}
-
-function commit(next: Wallet) {
-  wallet = next
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
-    storable = true
-  } catch {
-    storable = false
-  }
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  // Un autre onglet a crédité le portefeuille : on relit le stockage.
-  const onStorage = (event: StorageEvent) => {
-    if (event.key !== STORAGE_KEY) return
-    wallet = parse(event.newValue)
-    listener()
-  }
-  window.addEventListener('storage', onStorage)
-  return () => {
-    listeners.delete(listener)
-    window.removeEventListener('storage', onStorage)
-  }
-}
+const store = createStoredState(STORAGE_KEY, parse, EMPTY)
 
 /** État du portefeuille : solde et derniers crédits. */
 export function readWallet(): Wallet {
-  return current()
+  return store.read()
 }
 
 /**
@@ -137,16 +95,20 @@ export function readWallet(): Wallet {
  * crédit fait entre-temps dans un autre onglet n'est pas écrasé.
  */
 export function creditWallet(key: string, reward: CoinReward): CoinReceipt {
-  const state = storable && typeof window !== 'undefined' ? load() : current()
-  wallet = state
-  const known = state.receipts.find((receipt) => receipt.key === key)
-  if (known) return known
-  const before = state.balance
-  const receipt: CoinReceipt = { key, reward, before, after: before + reward.total }
-  commit({
-    ...state,
-    balance: receipt.after,
-    receipts: [...state.receipts, receipt].slice(-RECEIPTS_KEPT),
+  let receipt!: CoinReceipt
+  store.update((state) => {
+    const known = state.receipts.find((r) => r.key === key)
+    if (known) {
+      receipt = known
+      return null
+    }
+    const before = state.balance
+    receipt = { key, reward, before, after: before + reward.total }
+    return {
+      ...state,
+      balance: receipt.after,
+      receipts: [...state.receipts, receipt].slice(-RECEIPTS_KEPT),
+    }
   })
   return receipt
 }
@@ -157,11 +119,7 @@ export function creditWallet(key: string, reward: CoinReward): CoinReceipt {
  * `update` rend le nouvel état, ou `null` pour ne rien changer.
  */
 export function updateWallet(update: (state: Wallet) => Wallet | null): Wallet {
-  const state = storable && typeof window !== 'undefined' ? load() : current()
-  wallet = state
-  const next = update(state)
-  if (next) commit(next)
-  return next ?? state
+  return store.update(update)
 }
 
 /** Reçu du crédit d'une partie, s'il compte parmi les derniers. */
@@ -171,12 +129,12 @@ export function receiptFor(state: Wallet, key: string): CoinReceipt | null {
 
 /** Remet le portefeuille à zéro (tests, réglages). */
 export function resetWallet() {
-  commit(EMPTY)
+  store.reset()
 }
 
 /** Portefeuille courant, mis à jour à chaque crédit (y compris depuis un autre onglet). */
 export function useWallet(): Wallet {
-  return useSyncExternalStore(subscribe, current, () => EMPTY)
+  return useStoredState(store)
 }
 
 /**

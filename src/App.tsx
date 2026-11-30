@@ -7,6 +7,7 @@ import { ModeSwitch } from '@/components/game/ModeSwitch'
 import { RotateGuard } from '@/components/game/orientation'
 import { HomeScreen } from '@/components/home'
 import { InventoryScreen } from '@/components/inventory'
+import { StatsScreen } from '@/components/stats'
 
 const EffectsLab = lazy(() => import('@/lab/EffectsLab'))
 
@@ -17,17 +18,19 @@ const isLab =
 const startsInBoss =
   new URLSearchParams(window.location.search).has('boss') || window.location.hash === '#boss'
 
-/** Écrans de l'application : accueil, jeu (classique ou boss), inventaire. */
-type Screen = 'home' | 'play' | 'inventory'
+/** Écrans de l'application : accueil, jeu (classique ou boss), inventaire, statistiques. */
+type Screen = 'home' | 'play' | 'inventory' | 'stats'
 
 const isScreen = (value: unknown): value is Screen =>
-  value === 'home' || value === 'play' || value === 'inventory'
+  value === 'home' || value === 'play' || value === 'inventory' || value === 'stats'
 
 /**
  * Écran courant, inscrit dans l'historique du navigateur : le geste « retour »
  * d'un téléphone ramène à l'accueil au lieu de quitter le jeu.
  */
-function useScreen(initial: Screen): [Screen, (next: Screen) => void] {
+function useScreen(
+  initial: Screen,
+): [Screen, (next: Screen, options?: { replace?: boolean }) => void] {
   const [screen, setScreen] = useState<Screen>(initial)
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
@@ -37,7 +40,9 @@ function useScreen(initial: Screen): [Screen, (next: Screen) => void] {
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
-  const go = useCallback((next: Screen) => {
+  // `replace` : l'écran remplace le courant dans l'historique (des statistiques
+  // vers une partie, « retour » ramène à l'accueil, pas aux statistiques).
+  const go = useCallback((next: Screen, { replace = false }: { replace?: boolean } = {}) => {
     const state = window.history.state as { screen?: unknown } | null
     if (next === 'home') {
       // Revenir sur l'entrée de l'accueil plutôt qu'en empiler une nouvelle.
@@ -45,7 +50,8 @@ function useScreen(initial: Screen): [Screen, (next: Screen) => void] {
       else setScreen('home')
       return
     }
-    window.history.pushState({ screen: next }, '')
+    if (replace) window.history.replaceState({ screen: next }, '')
+    else window.history.pushState({ screen: next }, '')
     setScreen(next)
   }, [])
   return [screen, go]
@@ -83,9 +89,22 @@ export default function App() {
   return (
     <RotateGuard>
       {screen === 'home' ? (
-        <HomeScreen onPlay={() => go('play')} onInventory={() => go('inventory')} />
+        <HomeScreen
+          onPlay={() => go('play')}
+          onInventory={() => go('inventory')}
+          onStats={() => go('stats')}
+        />
       ) : screen === 'inventory' ? (
         <InventoryScreen onBack={goHome} />
+      ) : screen === 'stats' ? (
+        <StatsScreen
+          onBack={goHome}
+          // Seules les parties classiques nourrissent la carte du manche.
+          onPlay={() => {
+            setBoss(false)
+            go('play', { replace: true })
+          }}
+        />
       ) : boss ? (
         <BossScreen modeSwitch={leading} />
       ) : (

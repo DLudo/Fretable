@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Backpack, Play } from 'lucide-react'
+import { Backpack, ChartColumn, Play } from 'lucide-react'
 
 import { CoinBalance } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory'
@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 export interface HomeScreenProps {
   onPlay: () => void
   onInventory: () => void
+  onStats: () => void
 }
 
 /** Six cordes et une note : le manche du jeu, en motif d'accueil. */
@@ -47,10 +48,11 @@ function NeckMotif() {
 }
 
 /**
- * Écran d'accueil : jouer, ou ouvrir l'inventaire pour acheter et activer des
- * objets avec les pièces gagnées. Le solde et les objets actifs y sont rappelés.
+ * Écran d'accueil : jouer, ouvrir l'inventaire pour acheter et activer des
+ * objets avec les pièces gagnées, ou les statistiques pour voir sa progression
+ * sur le manche. Le solde et les objets actifs y sont rappelés.
  */
-export function HomeScreen({ onPlay, onInventory }: HomeScreenProps): ReactNode {
+export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): ReactNode {
   return (
     <div
       data-slot="home-screen"
@@ -65,7 +67,7 @@ export function HomeScreen({ onPlay, onInventory }: HomeScreenProps): ReactNode 
       </header>
       <nav
         aria-label="Menu principal"
-        className="flex w-full max-w-xs flex-col gap-3 short:max-w-md short:flex-row"
+        className="flex w-full max-w-xs flex-col gap-3 short:max-w-xl short:flex-row"
       >
         <Button size="lg" className="flex-1" autoFocus onClick={onPlay}>
           <Play aria-hidden />
@@ -74,6 +76,10 @@ export function HomeScreen({ onPlay, onInventory }: HomeScreenProps): ReactNode 
         <Button size="lg" variant="outline" className="flex-1" onClick={onInventory}>
           <Backpack aria-hidden />
           Inventaire
+        </Button>
+        <Button size="lg" variant="outline" className="flex-1" onClick={onStats}>
+          <ChartColumn aria-hidden />
+          Statistiques
         </Button>
       </nav>
       <div className="flex flex-col items-center gap-2">

@@ -1,8 +1,7 @@
-import { useEffect, useId, type ReactNode } from 'react'
-import { ArrowLeft } from 'lucide-react'
+import { useId, type ReactNode } from 'react'
 
 import { CoinBalance } from '@/components/game/coins'
-import { Button } from '@/components/ui/button'
+import { SubScreen } from '@/components/screen'
 import { CONSUMABLES, UPGRADES, type ItemInfo } from '@/game/items'
 import { ItemCard } from './ItemCard'
 
@@ -17,43 +16,28 @@ export interface InventoryScreenProps {
  * jouant. Les objets n'agissent que sur les parties classiques.
  */
 export function InventoryScreen({ onBack }: InventoryScreenProps): ReactNode {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onBack()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onBack])
-
   return (
-    <div data-slot="inventory-screen" className="flex h-dvh flex-col overflow-hidden">
-      <header className="flex shrink-0 items-center gap-2 border-b px-2 py-2 sm:px-4">
-        <Button variant="ghost" size="sm" onClick={onBack} autoFocus>
-          <ArrowLeft aria-hidden />
-          Accueil
-        </Button>
-        <h1 className="text-base font-semibold">Inventaire</h1>
-        <CoinBalance className="ml-auto pr-2" />
-      </header>
-      {/* `relative` : les champs cachés des interrupteurs, positionnés en absolu,
-          défilent avec la liste au lieu d'allonger la page. */}
-      <main className="relative min-h-0 flex-1 overflow-y-auto px-4 py-6 sm:px-6 short:py-4">
-        {/* Les deux rayons côte à côte dès que la largeur le permet (téléphone à
-            l'horizontale compris) : la hauteur, rare, reste aux cartes. */}
-        <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-2 md:gap-6">
-          <ItemSection
-            title="Consommables"
-            hint="À usage unique : active-en un avant une partie classique, il sera consommé à son départ."
-            items={CONSUMABLES}
-          />
-          <ItemSection
-            title="Améliorations permanentes"
-            hint="Achetées une fois, elles agissent sur toutes tes parties classiques."
-            items={UPGRADES}
-          />
-        </div>
-      </main>
-    </div>
+    <SubScreen
+      slot="inventory-screen"
+      title="Inventaire"
+      onBack={onBack}
+      trailing={<CoinBalance className="ml-auto pr-2" />}
+    >
+      {/* Les deux rayons côte à côte dès que la largeur le permet (téléphone à
+          l'horizontale compris) : la hauteur, rare, reste aux cartes. */}
+      <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-2 md:gap-6">
+        <ItemSection
+          title="Consommables"
+          hint="À usage unique : active-en un avant une partie classique, il sera consommé à son départ."
+          items={CONSUMABLES}
+        />
+        <ItemSection
+          title="Améliorations permanentes"
+          hint="Achetées une fois, elles agissent sur toutes tes parties classiques."
+          items={UPGRADES}
+        />
+      </div>
+    </SubScreen>
   )
 }
 

@@ -195,6 +195,29 @@ export const RATING_RULES = {
 export type RatingRules = typeof RATING_RULES
 
 /**
+ * Carte du manche (écran Statistiques) : chaque case est jugée sur ses
+ * dernières réponses en partie classique, pour suivre le niveau actuel du
+ * joueur plutôt que tout son historique. La maîtrise mêle la réussite et la
+ * vitesse des réponses justes.
+ */
+export const STATS_RULES = {
+  /** Dernières réponses retenues par case. */
+  window: 10,
+  /** Réponses en deçà desquelles une case n'est pas encore jugée (« à confirmer »). */
+  minAttempts: 3,
+  /** Temps de réaction (ms) jugé pleinement fluide : l'allure étalon des trois étoiles. */
+  fastMs: RATING_RULES.referencePaceMs,
+  /** Temps de réaction (ms) au-delà duquel une réponse juste ne compte plus pour la vitesse. */
+  slowMs: 5000,
+  /** Poids de la réussite dans la maîtrise ; la vitesse pèse le complément. */
+  accuracyWeight: 0.6,
+  /** Maîtrise sous laquelle une case est fragile. */
+  weakBelow: 0.4,
+  /** Maîtrise à partir de laquelle une case est maîtrisée. */
+  masteredAt: 0.75,
+} as const
+
+/**
  * Boss final, façon StepMania (prototype) : les notes, tirées au hasard, partent
  * du bas de l'écran à intervalle régulier (`intervalMs`) et montent lentement
  * jusqu'à leur cible (`travelMs`) : plusieurs sont en vol à la fois, la suivante

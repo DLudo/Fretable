@@ -139,6 +139,7 @@ const GROUPS = [
   [/^triad/, 'triad'],
   [/^rating/, 'rating'],
   [/^coin/, 'coin'],
+  [/^heat/, 'stats'],
 ]
 const groupOf = (name) => {
   if (name in uiTokens) return 'ui'
