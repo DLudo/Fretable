@@ -1,4 +1,4 @@
-export { LevelOverlay, type LevelOverlayProps } from './LevelOverlay'
+export { LevelOverlay, type LevelOverlayProps, type NextAction } from './LevelOverlay'
 export { PauseOverlay, type PauseOverlayProps } from './PauseOverlay'
 export { RatingStars, type RatingStarsProps } from './RatingStars'
 export { HomeAction, KeyboardMap, Panel, PresenceLayer, ScoreLine, Stat } from './panel'

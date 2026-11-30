@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer } from 'react'
 
 import type { Random } from '@/game/engine/challenge'
-import { getLevel } from '@/game/levels/levels'
+import { FULL_NECK_LEVEL, getLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { createBossChart } from './chart'
@@ -38,7 +38,8 @@ export interface BossGameOptions {
 export function useBossGame(options: BossGameOptions = {}) {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
-  const level = getLevel(options.levelIndex ?? 0)
+  // Le boss se joue sur tout le manche, sauf niveau imposé.
+  const level = options.levelIndex === undefined ? FULL_NECK_LEVEL : getLevel(options.levelIndex)
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
 
   const start = useCallback(() => {

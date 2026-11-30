@@ -28,6 +28,8 @@ export interface LevelHudProps {
   scoreBoost?: number
   /** Élément posé en tête de la ligne, à gauche du titre (interrupteur de mode). */
   leading?: ReactNode
+  /** Titre affiché (niveau et rang de la partie) ; par défaut, celui du niveau. */
+  title?: string
   className?: string
 }
 
@@ -57,6 +59,7 @@ export function LevelHud({
   triadBoost = false,
   scoreBoost = 1,
   leading,
+  title,
   className,
 }: LevelHudProps): ReactNode {
   const { level, correctCount, phase, score, combo, assist, scaleRun } = state
@@ -79,7 +82,7 @@ export function LevelHud({
         >
           {leading}
           <span data-slot="level-title" className="truncate font-medium short:shrink-0">
-            {level.title}
+            {title ?? level.title}
           </span>
 
           {/* Le parcours de gamme ne multiplie rien : la pastille du combo s'y retire. */}

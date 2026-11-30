@@ -9,6 +9,8 @@ export interface SubScreenProps {
   slot: string
   /** Titre de l'écran, dans l'en-tête. */
   title: string
+  /** Surtitre discret, au-dessus du titre (« Monde actuel »). */
+  eyebrow?: string
   /** Retour à l'accueil (bouton, ou touche Échap). */
   onBack: () => void
   /** Élément posé à droite du titre (calez-le avec `ml-auto`). */
@@ -25,6 +27,7 @@ export interface SubScreenProps {
 export function SubScreen({
   slot,
   title,
+  eyebrow,
   onBack,
   trailing,
   className,
@@ -45,7 +48,14 @@ export function SubScreen({
           <ArrowLeft aria-hidden />
           Accueil
         </Button>
-        <h1 className="text-base font-semibold">{title}</h1>
+        {eyebrow ? (
+          <div className="flex flex-col">
+            <span className="text-[11px] leading-tight text-muted-foreground">{eyebrow}</span>
+            <h1 className="text-base leading-tight font-semibold">{title}</h1>
+          </div>
+        ) : (
+          <h1 className="text-base font-semibold">{title}</h1>
+        )}
         {trailing}
       </header>
       {/* `relative` : les éléments positionnés en absolu (champs cachés des

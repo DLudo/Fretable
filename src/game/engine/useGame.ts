@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
 import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
-import { hasNextLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import {
@@ -60,9 +59,6 @@ export interface GameController {
   start(perks?: Perks): void
   /** Propose une réponse ; ignorée hors partie ou pendant une révélation. */
   guess(pc: PitchClass): void
-  /** Passe au niveau suivant s'il existe. */
-  nextLevel(): void
-  hasNextLevel: boolean
   /** Suspend la partie en cours (décompte compris) ; sans effet hors partie. */
   suspend(): void
   /** Reprend une partie suspendue, là où elle s'était arrêtée. */
@@ -124,10 +120,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   const suspend = useCallback(() => dispatch({ type: 'suspend', now: now() }), [])
   const resume = useCallback(() => dispatch({ type: 'resume', now: now() }), [])
-
-  const nextLevel = useCallback(() => {
-    if (hasNextLevel(state.levelIndex)) dispatch({ type: 'load', levelIndex: state.levelIndex + 1 })
-  }, [state.levelIndex])
 
   // Fin du décompte : la partie démarre sur la première note, et le temps se met à courir.
   const playAt = playStartsAt(state)
@@ -303,8 +295,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     events,
     start,
     guess,
-    nextLevel,
-    hasNextLevel: hasNextLevel(state.levelIndex),
     suspend,
     resume,
   }

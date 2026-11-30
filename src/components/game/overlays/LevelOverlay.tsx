@@ -32,15 +32,21 @@ export interface LevelOverlayProps {
   coins?: CoinReceipt | null
   /** Lampes en surchauffe : le score affiché de la partie est multiplié (1 : aucun effet). */
   scoreBoost?: number
-  /** Affiche « Niveau suivant » sur l'écran de victoire. */
-  hasNextLevel: boolean
-  /** Lance ou relance le niveau courant. */
+  /** Titre de la partie (niveau et rang de la partie) ; par défaut, celui du niveau. */
+  title?: string
+  /** Suite proposée sur l'écran de victoire (partie ou niveau suivant, boss), en action principale. */
+  next?: NextAction | null
+  /** Lance ou relance la partie courante. */
   onStart: () => void
-  /** Charge le niveau suivant (écran « prêt »). */
-  onNextLevel: () => void
   /** Retour à l'accueil, proposé à la fin de la partie. */
   onHome?: () => void
   className?: string
+}
+
+/** Suite d'une partie gagnée : son libellé (« Partie suivante »…) et son geste. */
+export interface NextAction {
+  label: string
+  onClick: () => void
 }
 
 /**
@@ -52,9 +58,9 @@ export function LevelOverlay({
   visible,
   coins = null,
   scoreBoost = 1,
-  hasNextLevel,
+  title,
+  next = null,
   onStart,
-  onNextLevel,
   onHome,
   className,
 }: LevelOverlayProps): ReactNode {
@@ -95,11 +101,11 @@ export function LevelOverlay({
               {phase === 'won' ? (
                 <WonPanel
                   state={state}
+                  title={title ?? state.level.title}
                   coins={coins}
                   scoreBoost={scoreBoost}
-                  hasNextLevel={hasNextLevel}
+                  next={next}
                   onStart={onStart}
-                  onNextLevel={onNextLevel}
                   onHome={onHome}
                 />
               ) : phase === 'lost' ? (
@@ -111,7 +117,7 @@ export function LevelOverlay({
                   onHome={onHome}
                 />
               ) : (
-                <ReadyPanel state={state} onStart={onStart} />
+                <ReadyPanel state={state} title={title ?? state.level.title} onStart={onStart} />
               )}
             </PresenceLayer>
           </AnimatePresence>
@@ -136,11 +142,11 @@ interface EndPanelProps extends PanelProps {
 const COINS_AFTER_STARS = 1
 const COINS_AFTER_PANEL = 0.45
 
-function ReadyPanel({ state, onStart }: PanelProps) {
+function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
   const { level } = state
   return (
     <Panel
-      title={level.title}
+      title={title}
       description={`Trouve ${level.targetCount} notes en ${formatDurationWords(level.durationMs)}.`}
       actions={
         <>
@@ -172,13 +178,13 @@ function ReadyPanel({ state, onStart }: PanelProps) {
 
 function WonPanel({
   state,
+  title,
   coins,
   scoreBoost,
-  hasNextLevel,
+  next,
   onStart,
-  onNextLevel,
   onHome,
-}: EndPanelProps & { hasNextLevel: boolean; onNextLevel: () => void }) {
+}: EndPanelProps & { title: string; next: NextAction | null }) {
   const { level, endedAt } = state
   // Temps de jeu, pauses déduites, à la précision du minuteur figé du HUD :
   // les deux totalisent la durée du niveau (temps accordé en plus).
@@ -187,13 +193,13 @@ function WonPanel({
   const resolution = clockResolutionOf(remainingMs(state, endedAt ?? 0), 'ceil')
   return (
     <Panel
-      title={'Niveau réussi\u00a0!'}
-      description={`${level.title} · ${level.targetCount} notes trouvées`}
+      title={'Partie gagnée\u00a0!'}
+      description={`${title} · ${level.targetCount} notes trouvées`}
       actions={
-        hasNextLevel ? (
+        next ? (
           <>
-            <Button size="lg" className="w-full" autoFocus onClick={blurThen(onNextLevel)}>
-              Niveau suivant
+            <Button size="lg" className="w-full" autoFocus onClick={blurThen(next.onClick)}>
+              {next.label}
               <ArrowRight />
             </Button>
             {/* Côte à côte : deux actions secondaires sur une seule ligne. */}
@@ -212,7 +218,6 @@ function WonPanel({
               Rejouer
             </Button>
             {onHome && <HomeAction onHome={onHome} />}
-            <p className="text-xs text-muted-foreground">D’autres niveaux arrivent bientôt.</p>
           </>
         )
       }

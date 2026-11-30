@@ -1,13 +1,16 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 
 import { BossScreen } from '@/components/game/boss'
-import { GameScreen } from '@/components/game/GameScreen'
+import { GameScreen, type NextGame } from '@/components/game/GameScreen'
 import { HomeButton } from '@/components/game/HomeButton'
 import { ModeSwitch } from '@/components/game/ModeSwitch'
 import { RotateGuard } from '@/components/game/orientation'
 import { HomeScreen } from '@/components/home'
 import { InventoryScreen } from '@/components/inventory'
 import { StatsScreen } from '@/components/stats'
+import { WorldScreen } from '@/components/world'
+import { WORLD_LEVELS } from '@/game/levels/levels'
+import { bossUnlocked, nextSlot, readProgress, useProgress, type Slot } from '@/game/progress'
 
 const EffectsLab = lazy(() => import('@/lab/EffectsLab'))
 
@@ -18,15 +21,24 @@ const isLab =
 const startsInBoss =
   new URLSearchParams(window.location.search).has('boss') || window.location.hash === '#boss'
 
-/** Écrans de l'application : accueil, jeu (classique ou boss), inventaire, statistiques. */
-type Screen = 'home' | 'play' | 'inventory' | 'stats'
+/** Écrans de l'application : accueil, monde (choix du niveau), jeu (classique ou boss), inventaire, statistiques. */
+type Screen = 'home' | 'world' | 'play' | 'inventory' | 'stats'
 
-const isScreen = (value: unknown): value is Screen =>
-  value === 'home' || value === 'play' || value === 'inventory' || value === 'stats'
+const SCREENS: readonly Screen[] = ['home', 'world', 'play', 'inventory', 'stats']
+const isScreen = (value: unknown): value is Screen => SCREENS.includes(value as Screen)
+
+/** Entrée de l'historique : l'écran, et sa profondeur depuis l'accueil (0). */
+interface HistoryEntry {
+  screen?: unknown
+  depth?: unknown
+}
+const depthOf = (entry: HistoryEntry | null) =>
+  typeof entry?.depth === 'number' && entry.depth > 0 ? entry.depth : 0
 
 /**
  * Écran courant, inscrit dans l'historique du navigateur : le geste « retour »
- * d'un téléphone ramène à l'accueil au lieu de quitter le jeu.
+ * d'un téléphone remonte d'un écran (de la partie au monde, du monde à
+ * l'accueil) au lieu de quitter le jeu.
  */
 function useScreen(
   initial: Screen,
@@ -34,7 +46,7 @@ function useScreen(
   const [screen, setScreen] = useState<Screen>(initial)
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
-      const state = event.state as { screen?: unknown } | null
+      const state = event.state as HistoryEntry | null
       setScreen(isScreen(state?.screen) ? state.screen : 'home')
     }
     window.addEventListener('popstate', onPop)
@@ -43,23 +55,30 @@ function useScreen(
   // `replace` : l'écran remplace le courant dans l'historique (des statistiques
   // vers une partie, « retour » ramène à l'accueil, pas aux statistiques).
   const go = useCallback((next: Screen, { replace = false }: { replace?: boolean } = {}) => {
-    const state = window.history.state as { screen?: unknown } | null
+    const state = window.history.state as HistoryEntry | null
+    const depth = depthOf(state)
     if (next === 'home') {
       // Revenir sur l'entrée de l'accueil plutôt qu'en empiler une nouvelle.
-      if (isScreen(state?.screen)) window.history.back()
+      if (depth > 0) window.history.go(-depth)
       else setScreen('home')
       return
     }
-    if (replace) window.history.replaceState({ screen: next }, '')
-    else window.history.pushState({ screen: next }, '')
+    if (replace) window.history.replaceState({ screen: next, depth: Math.max(1, depth) }, '')
+    else window.history.pushState({ screen: next, depth: depth + 1 }, '')
     setScreen(next)
   }, [])
   return [screen, go]
 }
 
+/** Première partie à jouer : la prochaine du monde, ou, tout maîtrisé, la dernière. */
+const firstSlot = (): Slot =>
+  nextSlot(readProgress()) ?? { levelIndex: WORLD_LEVELS.length - 1, game: 0 }
+
 export default function App() {
   const [screen, go] = useScreen(startsInBoss ? 'play' : 'home')
   const [boss, setBoss] = useState(startsInBoss)
+  const [slot, setSlot] = useState<Slot>(firstSlot)
+  const progress = useProgress()
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
@@ -85,14 +104,39 @@ export default function App() {
       />
     </>
   )
+  // Après une victoire : la prochaine partie du monde (dans le même niveau, ou
+  // le suivant), ou le boss quand tout est maîtrisé.
+  const upcoming = nextSlot(progress)
+  const next: NextGame | null = upcoming
+    ? {
+        kind: upcoming.levelIndex === slot.levelIndex ? 'game' : 'level',
+        go: () => setSlot(upcoming),
+      }
+    : bossUnlocked(progress)
+      ? { kind: 'boss', go: () => setBoss(true) }
+      : null
+  const playClassic = (target: Slot, options?: { replace?: boolean }) => {
+    setSlot(target)
+    setBoss(false)
+    go('play', options)
+  }
   // Le jeu se joue à l'horizontale : en portrait, il invite à tourner l'appareil.
   return (
     <RotateGuard>
       {screen === 'home' ? (
         <HomeScreen
-          onPlay={() => go('play')}
+          onPlay={() => go('world')}
           onInventory={() => go('inventory')}
           onStats={() => go('stats')}
+        />
+      ) : screen === 'world' ? (
+        <WorldScreen
+          onBack={goHome}
+          onPlay={(target) => playClassic(target)}
+          onBoss={() => {
+            setBoss(true)
+            go('play')
+          }}
         />
       ) : screen === 'inventory' ? (
         <InventoryScreen onBack={goHome} />
@@ -100,15 +144,21 @@ export default function App() {
         <StatsScreen
           onBack={goHome}
           // Seules les parties classiques nourrissent la carte du manche.
-          onPlay={() => {
-            setBoss(false)
-            go('play', { replace: true })
-          }}
+          onPlay={() => playClassic(firstSlot(), { replace: true })}
         />
       ) : boss ? (
         <BossScreen modeSwitch={leading} onHome={goHome} />
       ) : (
-        <GameScreen modeSwitch={leading} onHome={goHome} />
+        // Un autre niveau remonte l'écran (et son moteur) ; une autre partie du même niveau, non.
+        <GameScreen
+          key={slot.levelIndex}
+          levelIndex={slot.levelIndex}
+          game={slot.game}
+          games={WORLD_LEVELS[slot.levelIndex].games}
+          next={next}
+          modeSwitch={leading}
+          onHome={goHome}
+        />
       )}
     </RotateGuard>
   )

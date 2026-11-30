@@ -18,11 +18,11 @@ import {
   type BossNote,
   type BossState,
 } from '@/game/boss'
-import { getLevel } from '@/game/levels/levels'
+import { FULL_NECK_LEVEL } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 
-const level = getLevel(0)
+const level = FULL_NECK_LEVEL
 const { windows, life } = BOSS_RULES
 
 /** Partition d'essai : arrivées toutes les 4 s dès 5 s (trajet 4 s), La puis Do puis Mi… */

@@ -1,0 +1,100 @@
+import { WORLD, type World, type WorldLevel } from '@/game/levels/levels'
+
+/**
+ * Progression dans le monde : les étoiles de chaque partie gagnée, la
+ * meilleure retenue (clé `gameKey`). Une partie perdue ne compte pas.
+ */
+export interface Progress {
+  games: Readonly<Record<string, number>>
+}
+
+export const EMPTY_PROGRESS: Progress = { games: {} }
+
+/** Note maximale d'une partie. */
+export const MAX_STARS = 3
+
+/** Clé d'une partie : son niveau, puis son rang (à partir de 0). */
+export const gameKey = (levelId: string, game: number) => `${levelId}#${game}`
+
+/** Retient une partie gagnée avec `stars` étoiles (une victoire en vaut au moins une), sans rien perdre d'un meilleur essai. */
+export function recordWin(
+  progress: Progress,
+  levelId: string,
+  game: number,
+  stars: number,
+): Progress {
+  const key = gameKey(levelId, game)
+  const rated = Math.min(MAX_STARS, Math.max(1, Math.floor(stars)))
+  if ((progress.games[key] ?? 0) >= rated) return progress
+  return { games: { ...progress.games, [key]: rated } }
+}
+
+/** Une partie à jouer : son niveau (index dans `LEVELS`) et son rang. */
+export interface Slot {
+  levelIndex: number
+  game: number
+}
+
+/**
+ * État d'un niveau ou d'une partie : maîtrisé, en cours (le prochain à jouer),
+ * ou à débloquer. Tout se débloque dans l'ordre du monde.
+ */
+export type ProgressStatus = 'complete' | 'current' | 'locked'
+
+export interface LevelProgress {
+  levelIndex: number
+  /** Étoiles de chaque partie, dans l'ordre ; 0 : pas encore gagnée. */
+  stars: readonly number[]
+  /** Parties gagnées. */
+  won: number
+  status: ProgressStatus
+  /** Note du niveau maîtrisé : celle de sa partie la plus faible ; `null` avant. */
+  rating: number | null
+  /**
+   * Partie que lance la carte du niveau : la première à gagner, ou, niveau
+   * maîtrisé, la plus faible (pour l'améliorer) ; `null` tant qu'il est verrouillé.
+   */
+  game: number | null
+}
+
+/**
+ * Progression de chaque niveau du monde, dans l'ordre : un niveau se débloque
+ * quand le précédent est maîtrisé (toutes ses parties gagnées), et ses parties
+ * se jouent dans l'ordre.
+ */
+export function worldProgress(progress: Progress, world: World = WORLD): LevelProgress[] {
+  let unlocked = true
+  let levelIndex = 0
+  return world.stages.flatMap((stage) =>
+    stage.levels.map((entry: WorldLevel) => {
+      const stars = Array.from(
+        { length: entry.games },
+        (_, game) => progress.games[gameKey(entry.level.id, game)] ?? 0,
+      )
+      const won = stars.filter((count) => count > 0).length
+      const complete = won === entry.games
+      const status: ProgressStatus = !unlocked ? 'locked' : complete ? 'complete' : 'current'
+      if (!complete) unlocked = false
+      const rating = complete ? Math.min(...stars) : null
+      const game = status === 'locked' ? null : complete ? stars.indexOf(rating!) : stars.indexOf(0)
+      return { levelIndex: levelIndex++, stars, won, status, rating, game }
+    }),
+  )
+}
+
+/** État d'une partie d'un niveau (cartes de la troisième étape, une par partie). */
+export function gameStatus(level: LevelProgress, game: number): ProgressStatus {
+  if (level.stars[game] > 0) return 'complete'
+  return level.status !== 'locked' && level.stars.indexOf(0) === game ? 'current' : 'locked'
+}
+
+/** Prochaine partie à jouer dans le monde ; `null` quand tout est maîtrisé. */
+export function nextSlot(progress: Progress, world: World = WORLD): Slot | null {
+  const current = worldProgress(progress, world).find((level) => level.status === 'current')
+  return current ? { levelIndex: current.levelIndex, game: current.game! } : null
+}
+
+/** Le boss s'affronte une fois tous les niveaux du monde maîtrisés. */
+export function bossUnlocked(progress: Progress, world: World = WORLD): boolean {
+  return worldProgress(progress, world).every((level) => level.status === 'complete')
+}

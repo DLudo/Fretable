@@ -5,6 +5,8 @@ import { ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
+import { WORLD } from '@/game/levels/levels'
+import { rememberWin } from '@/game/progress'
 import { endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
@@ -38,7 +40,29 @@ import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
 
+/**
+ * Suite d'une partie gagnée : la partie suivante du même niveau (lancée
+ * aussitôt), le niveau suivant (écran « prêt »), ou le boss.
+ */
+export interface NextGame {
+  kind: 'game' | 'level' | 'boss'
+  go: () => void
+}
+
+const NEXT_LABEL: Record<NextGame['kind'], string> = {
+  game: 'Partie suivante',
+  level: 'Niveau suivant',
+  boss: `Affronter ${WORLD.boss.name}`,
+}
+
 export interface GameScreenProps {
+  /** Niveau joué (index dans `LEVELS`) ; l'écran se remonte pour en changer. */
+  levelIndex?: number
+  /** Rang de la partie dans son niveau (à partir de 0), et parties qu'il compte. */
+  game?: number
+  games?: number
+  /** Suite proposée après une victoire ; `null` : rejouer seulement. */
+  next?: NextGame | null
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
   /** Retour à l'accueil, proposé à la fin de la partie. */
@@ -50,9 +74,21 @@ export interface GameScreenProps {
  * Écran de jeu : assemble HUD, manche, piano, révélations et overlays.
  * Toute la logique vit dans `useGame` ; ce composant ne fait que du câblage.
  */
-export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
-  const game = useGame()
+export function GameScreen({
+  levelIndex = 0,
+  game: gameIndex = 0,
+  games,
+  next = null,
+  modeSwitch,
+  onHome,
+  className,
+}: GameScreenProps) {
+  const game = useGame({ initialLevel: levelIndex })
   const { state } = game
+  const { level } = state
+  // Le rang de la partie suit le titre du niveau : bref dans le bandeau, en toutes lettres sur les panneaux.
+  const hudTitle = games ? `${level.title} · ${gameIndex + 1}/${games}` : level.title
+  const panelTitle = games ? `${level.title} · partie ${gameIndex + 1} sur ${games}` : level.title
   const layout = useMemo(() => createNeckLayout({ tuning: game.tuning }), [game.tuning])
   const playing = state.phase === 'playing'
 
@@ -109,6 +145,21 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
       : []
     game.start({ ...perksFor(inventory), partition })
   }
+  // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
+  const nextAction = next && {
+    label: NEXT_LABEL[next.kind],
+    onClick: () => {
+      next.go()
+      if (next.kind === 'game') startGame()
+    },
+  }
+
+  // Progression dans le monde : une partie gagnée retient ses étoiles (la meilleure note reste).
+  const winStars = state.phase === 'won' ? rateGame(state).stars : null
+  useEffect(() => {
+    if (winStars !== null) rememberWin(level.id, gameIndex, winStars)
+  }, [winStars, level.id, gameIndex, state.endedAt])
+
   const resumeGame = () => {
     void requestLandscape()
     game.resume()
@@ -120,7 +171,7 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
     if (!overlayVisible) return
     if (state.phase === 'ready' || state.phase === 'lost') startGame()
     else if (state.phase === 'won') {
-      if (game.hasNextLevel) game.nextLevel()
+      if (nextAction) nextAction.onClick()
       else startGame()
     }
   }
@@ -259,6 +310,7 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
         triadBoost={ringRunning}
         scoreBoost={scoreBoost}
         leading={modeSwitch}
+        title={hudTitle}
         className="shrink-0"
       />
       <main
@@ -303,9 +355,9 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
           visible={overlayVisible}
           coins={coins}
           scoreBoost={scoreBoost}
-          hasNextLevel={game.hasNextLevel}
+          title={panelTitle}
+          next={nextAction}
           onStart={startGame}
-          onNextLevel={game.nextLevel}
           onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeGame} />

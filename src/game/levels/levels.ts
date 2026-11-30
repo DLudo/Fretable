@@ -1,12 +1,14 @@
-import type { RatingRules } from '@/game/config'
+import { GAME_FEEL, NOTATION, type RatingRules } from '@/game/config'
+import { noteName } from '@/game/music/notes'
+import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 
 /**
- * Level design : chaque niveau est une donnée pure.
- * Ajouter un niveau = ajouter une entrée à `LEVELS`.
+ * Level design : chaque niveau est une donnée pure, rangé dans un monde (voir
+ * `WORLD`), lui-même découpé en étapes.
  */
 export interface LevelConfig {
   id: string
-  /** Numéro affiché (1, 2, 3…). */
+  /** Numéro du niveau dans son monde (les six cordes de la première étape partagent le 1). */
   number: number
   title: string
   /** Nombre de notes à trouver pour valider le niveau. */
@@ -21,17 +23,162 @@ export interface LevelConfig {
   rating?: Partial<RatingRules>
 }
 
-export const LEVELS: readonly LevelConfig[] = [
-  {
-    id: 'level-1',
-    number: 1,
-    title: 'Niveau 1',
-    targetCount: 24,
-    durationMs: 120_000,
-    frets: { min: 1, max: 12 },
-    strings: [0, 1, 2, 3, 4, 5],
-  },
-]
+/**
+ * Notes à trouver pour qu'une partie de `durationMs` se gagne tout juste à
+ * `reactionMs` de réaction moyenne, sans erreur. Chaque bonne réponse, sauf la
+ * dernière, est suivie de sa révélation (`GAME_FEEL.holdAfterCorrectMs`), qui
+ * court sur le temps de la partie : n notes prennent n × réaction + (n − 1) ×
+ * révélation. Le compte est arrondi au plus proche.
+ */
+export function notesForPace(durationMs: number, reactionMs: number): number {
+  const hold = GAME_FEEL.holdAfterCorrectMs
+  return Math.max(1, Math.round((durationMs + hold) / (reactionMs + hold)))
+}
+
+/** Réaction moyenne la plus lente (ms) qui gagne encore le niveau, sans erreur. */
+export function maxAverageReactionMs(
+  level: Pick<LevelConfig, 'targetCount' | 'durationMs'>,
+): number {
+  const hold = GAME_FEEL.holdAfterCorrectMs
+  return (level.durationMs - (level.targetCount - 1) * hold) / level.targetCount
+}
+
+/** Un niveau du monde et le nombre de parties gagnées qu'il faut pour le maîtriser. */
+export interface WorldLevel {
+  level: LevelConfig
+  games: number
+}
+
+/**
+ * Forme d'une étape, qui dicte ses cartes : une par corde, une par position,
+ * ou une par partie quand l'étape tient en un seul niveau.
+ */
+export type StageKind = 'strings' | 'positions' | 'neck'
+
+export interface Stage {
+  id: string
+  number: number
+  title: string
+  kind: StageKind
+  levels: readonly WorldLevel[]
+}
+
+export interface World {
+  id: string
+  name: string
+  /** Palier du monde dans la progression (`tier` sur `tiers`). */
+  tier: number
+  tiers: number
+  /**
+   * Temps de réaction moyen visé (ms) : il règle la difficulté de chaque
+   * niveau, quelle que soit sa durée (voir `notesForPace`).
+   */
+  targetReactionMs: number
+  stages: readonly Stage[]
+  /** Boss final, à affronter une fois toutes les étapes maîtrisées (mode boss). */
+  boss: { name: string; stage: string }
+}
+
+const ALL_STRINGS = [0, 1, 2, 3, 4, 5] as const
+const ALL_FRETS = { min: 1, max: 12 } as const
+
+/** Monde du palier intermédiaire : 4,65 s de réaction moyenne par note. */
+const TARGET_REACTION_MS = 4650
+
+const paced = (level: Omit<LevelConfig, 'targetCount'>): LevelConfig => ({
+  ...level,
+  targetCount: notesForPace(level.durationMs, TARGET_REACTION_MS),
+})
+
+/** Nom d'une corde à vide (« Mi grave », « La »… « Mi aigu »). */
+function stringName(stringIndex: number): string {
+  const name = noteName(pitchClassAt(STANDARD_TUNING, stringIndex, 0), NOTATION)
+  if (stringIndex === 0) return `${name} grave`
+  if (stringIndex === STANDARD_TUNING.strings.length - 1) return `${name} aigu`
+  return name
+}
+
+const ORDINALS = ['1re', '2e', '3e']
+
+/** Positions de la deuxième étape : les cases qu'elles couvrent, de la tête vers la caisse. */
+const POSITIONS = [
+  { min: 1, max: 5 },
+  { min: 5, max: 8 },
+  { min: 8, max: 12 },
+] as const
+
+export const WORLD: World = {
+  id: 'nails-butcher',
+  name: 'Nails Butcher',
+  tier: 4,
+  tiers: 8,
+  targetReactionMs: TARGET_REACTION_MS,
+  stages: [
+    {
+      id: 'strings-of-the-swamps',
+      number: 1,
+      title: 'Strings of the swamps',
+      kind: 'strings',
+      // Les notes corde par corde : cinq parties de 30 s pour chacune des six cordes.
+      levels: ALL_STRINGS.map((stringIndex) => ({
+        games: 5,
+        level: paced({
+          id: `string-${stringIndex}`,
+          number: 1,
+          title: `Corde de ${stringName(stringIndex)}`,
+          durationMs: 30_000,
+          frets: ALL_FRETS,
+          strings: [stringIndex],
+        }),
+      })),
+    },
+    {
+      id: 'putrid-boxes',
+      number: 2,
+      title: 'Putrid boxes',
+      kind: 'positions',
+      // Le manche par positions : dix parties de 45 s pour chacune des trois.
+      levels: POSITIONS.map((frets, i) => ({
+        games: 10,
+        level: paced({
+          id: `position-${i + 1}`,
+          number: 2 + i,
+          title: `${ORDINALS[i]} position`,
+          durationMs: 45_000,
+          frets,
+          strings: ALL_STRINGS,
+        }),
+      })),
+    },
+    {
+      id: 'neck-of-madness',
+      number: 3,
+      title: 'Neck of madness',
+      kind: 'neck',
+      // Tout le manche : quinze parties de 2 minutes.
+      levels: [
+        {
+          games: 15,
+          level: paced({
+            id: 'neck',
+            number: 5,
+            title: 'Tout le manche',
+            durationMs: 120_000,
+            frets: ALL_FRETS,
+            strings: ALL_STRINGS,
+          }),
+        },
+      ],
+    },
+  ],
+  boss: { name: 'Nails Butcher', stage: 'Abomination' },
+}
+
+/** Niveaux du monde, dans l'ordre où ils se débloquent. */
+export const WORLD_LEVELS: readonly WorldLevel[] = WORLD.stages.flatMap((stage) => stage.levels)
+
+/** Niveaux de partie classique, dans l'ordre du monde ; l'index sert d'identifiant au moteur. */
+export const LEVELS: readonly LevelConfig[] = WORLD_LEVELS.map(({ level }) => level)
 
 export function getLevel(index: number): LevelConfig {
   const level = LEVELS[index]
@@ -39,6 +186,11 @@ export function getLevel(index: number): LevelConfig {
   return level
 }
 
-export function hasNextLevel(index: number): boolean {
-  return index + 1 < LEVELS.length
+export function levelIndexOf(id: string): number {
+  const index = LEVELS.findIndex((level) => level.id === id)
+  if (index < 0) throw new RangeError(`Niveau inexistant : ${id}`)
+  return index
 }
+
+/** Tout le manche (toutes les cordes, cases 1 à 12) : le terrain du boss final. */
+export const FULL_NECK_LEVEL: LevelConfig = getLevel(levelIndexOf('neck'))

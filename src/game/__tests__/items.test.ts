@@ -14,17 +14,21 @@ import {
   perksFor,
   setArmed,
 } from '@/game/items'
+import { levelIndexOf } from '@/game/levels/levels'
 import { PLAYER_PROFILES, simulateClassicGame, type PlayerProfile } from '@/game/sim/simulate'
 
 import { testState } from './fixtures'
 
 describe('lampes en surchauffe : un pari', () => {
+  // Calibrées sur les parties les plus longues, tout le manche en 2 minutes : sur
+  // une partie courte, les lampes rapportent moins que leur prix.
+  const neck = levelIndexOf('neck')
   /** Pièces gagnées en moyenne sur des parties simulées, score multiplié par `multiplier`. */
   const averageGain = (profile: PlayerProfile, multiplier: number) => {
     const games = 200
     let gain = 0
     for (let seed = 1; seed <= games; seed++) {
-      const { score } = simulateClassicGame(profile, seed)
+      const { score } = simulateClassicGame(profile, seed, neck)
       gain += coinsForScore(score * multiplier) - coinsForScore(score)
     }
     return gain / games

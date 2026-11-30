@@ -180,12 +180,12 @@ export const RATING_RULES = {
    * côté temps (0,63 = 63 %). Figée : raccourcir le compte à rebours rend donc
    * les étoiles plus exigeantes, en même temps que le niveau. 63 % correspond
    * à une allure de 1,5 s par note sans erreur, sur 6 notes en 30 s comme sur
-   * les 24 notes en 2 minutes du niveau 1.
+   * les 24 notes en 2 minutes de « Tout le manche ».
    */
   referenceTimeShare: 0.63,
   /**
    * Allure étalon (ms par note, sans erreur) : le score qu'elle rapporte, combo
-   * compris, vaut la note maximale côté score (18 000 points au niveau 1).
+   * compris, vaut la note maximale côté score (18 000 points sur 24 notes).
    */
   referencePaceMs: 1500,
   /** Étoiles au plus quand le coup de pouce a servi (3 : aucun plafond). */

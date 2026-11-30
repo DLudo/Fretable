@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { ChevronLeft, ChevronRight, Skull, Swords } from 'lucide-react'
+
+import { SubScreen } from '@/components/screen'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { NOTATION } from '@/game/config'
+import { WORLD, type Stage } from '@/game/levels/levels'
+import { noteName } from '@/game/music/notes'
+import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
+import {
+  gameStatus,
+  useProgress,
+  worldProgress,
+  type LevelProgress,
+  type Slot,
+} from '@/game/progress'
+import { cn } from '@/lib/utils'
+import { LevelCard } from './LevelCard'
+
+export interface WorldScreenProps {
+  /** Retour à l'accueil (bouton, ou touche Échap). */
+  onBack: () => void
+  /** Lance une partie d'un niveau. */
+  onPlay: (slot: Slot) => void
+  /** Lance le combat contre le boss du monde. */
+  onBoss: () => void
+}
+
+/** Premier niveau (index dans `LEVELS`) de chaque étape. */
+const STAGE_OFFSETS = WORLD.stages.map((_, i) =>
+  WORLD.stages.slice(0, i).reduce((count, stage) => count + stage.levels.length, 0),
+)
+/** Pages du monde : une par étape, puis celle du boss. */
+const PAGES = WORLD.stages.length + 1
+const BOSS_PAGE = WORLD.stages.length
+/** Glissé horizontal (px) qui tourne la page sur écran tactile. */
+const SWIPE_PX = 60
+
+const stageOf = (levelIndex: number) =>
+  STAGE_OFFSETS.findLastIndex((offset) => offset <= levelIndex)
+
+/**
+ * Écran du monde : ses étapes, une page chacune, puis son boss. Chaque niveau
+ * se débloque quand le précédent est maîtrisé ; ses cartes lancent la partie
+ * à jouer (la suivante, ou la plus faible d'un niveau maîtrisé, pour
+ * l'améliorer). Flèches, touches ← → ou glissé pour changer de page ; la page
+ * de départ est celle du niveau en cours.
+ */
+export function WorldScreen({ onBack, onPlay, onBoss }: WorldScreenProps): ReactNode {
+  const progress = useProgress()
+  const levels = useMemo(() => worldProgress(progress), [progress])
+  const bossOpen = levels.every((level) => level.status === 'complete')
+  const [page, setPage] = useState(() => {
+    const current = levels.find((level) => level.status === 'current')
+    return current ? stageOf(current.levelIndex) : BOSS_PAGE
+  })
+  const [direction, setDirection] = useState(1)
+  const reduceMotion = useReducedMotion()
+
+  const turn = (step: number) => {
+    const next = page + step
+    if (next < 0 || next >= PAGES) return
+    setDirection(step)
+    setPage(next)
+  }
+  const turnRef = useRef(turn)
+  useEffect(() => {
+    turnRef.current = turn
+  })
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'ArrowLeft') turnRef.current(-1)
+      else if (event.key === 'ArrowRight') turnRef.current(1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const swipeFrom = useRef<number | null>(null)
+  const offset = reduceMotion ? 0 : 32
+
+  return (
+    <SubScreen
+      slot="world-screen"
+      eyebrow="Monde actuel"
+      title={WORLD.name}
+      onBack={onBack}
+      trailing={
+        <Badge variant="outline" className="ml-auto">
+          Palier {WORLD.tier} / {WORLD.tiers}
+        </Badge>
+      }
+      className="flex flex-col overflow-hidden py-4 sm:py-6 short:py-2"
+    >
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 items-stretch gap-1 sm:gap-4">
+        <PageArrow side="previous" disabled={page === 0} onClick={() => turn(-1)} />
+        <div
+          className="flex min-h-0 min-w-0 flex-1 touch-pan-y flex-col"
+          onPointerDown={(event) => (swipeFrom.current = event.clientX)}
+          onPointerUp={(event) => {
+            if (swipeFrom.current === null) return
+            const dx = event.clientX - swipeFrom.current
+            swipeFrom.current = null
+            if (Math.abs(dx) >= SWIPE_PX) turn(dx < 0 ? 1 : -1)
+          }}
+        >
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
+            <motion.section
+              key={page}
+              data-slot="world-page"
+              data-page={page === BOSS_PAGE ? 'boss' : WORLD.stages[page].id}
+              className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 short:gap-2.5"
+              initial={{ opacity: 0, x: direction * offset }}
+              animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: 'easeOut' } }}
+              exit={{ opacity: 0, x: -direction * offset, transition: { duration: 0.14 } }}
+            >
+              {page === BOSS_PAGE ? (
+                <BossPage open={bossOpen} onFight={onBoss} />
+              ) : (
+                <StagePage
+                  stage={WORLD.stages[page]}
+                  levels={levels.slice(
+                    STAGE_OFFSETS[page],
+                    STAGE_OFFSETS[page] + WORLD.stages[page].levels.length,
+                  )}
+                  onPlay={onPlay}
+                />
+              )}
+            </motion.section>
+          </AnimatePresence>
+          <PageDots page={page} onSelect={(next) => turn(next - page)} />
+        </div>
+        <PageArrow side="next" disabled={page === PAGES - 1} onClick={() => turn(1)} />
+      </div>
+    </SubScreen>
+  )
+}
+
+function PageArrow({
+  side,
+  disabled,
+  onClick,
+}: {
+  side: 'previous' | 'next'
+  disabled: boolean
+  onClick: () => void
+}) {
+  const Icon = side === 'previous' ? ChevronLeft : ChevronRight
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={side === 'previous' ? 'Étape précédente' : 'Étape suivante'}
+      disabled={disabled}
+      onClick={onClick}
+      className="size-10 shrink-0 self-center disabled:opacity-0"
+    >
+      <Icon className="size-7" />
+    </Button>
+  )
+}
+
+/** Repère des pages : une pastille par étape, puis le boss. */
+function PageDots({ page, onSelect }: { page: number; onSelect: (page: number) => void }) {
+  return (
+    <nav
+      aria-label="Étapes du monde"
+      className="flex shrink-0 justify-center gap-1 pt-4 short:pt-1.5"
+    >
+      {Array.from({ length: PAGES }, (_, i) => (
+        <button
+          key={i}
+          type="button"
+          aria-label={i === BOSS_PAGE ? 'Boss' : `Étape ${i + 1}`}
+          aria-current={i === page ? 'step' : undefined}
+          onClick={() => onSelect(i)}
+          className="group flex h-5 w-5 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span
+            className={cn(
+              'rounded-full transition-all duration-200',
+              i === page
+                ? 'h-1.5 w-4 bg-foreground'
+                : 'size-1.5 bg-muted-foreground/40 group-hover:bg-muted-foreground',
+            )}
+          />
+        </button>
+      ))}
+    </nav>
+  )
+}
+
+function PageTitle({
+  eyebrow,
+  title,
+  large = false,
+}: {
+  eyebrow: string
+  title: string
+  large?: boolean
+}) {
+  return (
+    <header className="flex shrink-0 flex-col items-center gap-1.5 text-center short:gap-0.5">
+      <p className="text-sm text-muted-foreground short:text-xs">{eyebrow}</p>
+      <h2
+        className={cn(
+          'font-bold tracking-tight',
+          large ? 'text-5xl sm:text-7xl short:text-4xl' : 'text-3xl sm:text-4xl short:text-2xl',
+        )}
+      >
+        {title}
+      </h2>
+    </header>
+  )
+}
+
+function StagePage({
+  stage,
+  levels,
+  onPlay,
+}: {
+  stage: Stage
+  levels: readonly LevelProgress[]
+  onPlay: (slot: Slot) => void
+}) {
+  const play = (levelIndex: number, game: number | null) =>
+    game === null ? undefined : () => onPlay({ levelIndex, game })
+  return (
+    <>
+      <PageTitle eyebrow={`Étape ${stage.number}`} title={stage.title} />
+      {stage.kind === 'strings' && (
+        <div className="grid w-full max-w-lg grid-cols-3 gap-x-5 gap-y-5 short:max-w-none short:grid-cols-6 short:gap-x-3">
+          {stage.levels.map(({ level }, i) => {
+            const progress = levels[i]
+            const stringIndex = level.strings[0]
+            return (
+              <LevelCard
+                key={level.id}
+                status={progress.status}
+                heading={noteName(pitchClassAt(STANDARD_TUNING, stringIndex, 0), NOTATION)}
+                caption={`corde ${STANDARD_TUNING.strings.length - stringIndex}`}
+                stars={progress.rating}
+                games={progress.stars}
+                name={level.title}
+                onSelect={play(progress.levelIndex, progress.game)}
+              />
+            )
+          })}
+        </div>
+      )}
+      {stage.kind === 'positions' && (
+        <div className="grid w-full max-w-lg grid-cols-3 gap-5 short:max-w-md short:gap-4">
+          {stage.levels.map(({ level }, i) => {
+            const progress = levels[i]
+            const [rank, word] = level.title.split(' ')
+            return (
+              <LevelCard
+                key={level.id}
+                status={progress.status}
+                heading={
+                  <span className="flex flex-col items-center">
+                    {rank}
+                    <span className="text-base font-semibold tracking-normal short:text-sm">
+                      {word}
+                    </span>
+                  </span>
+                }
+                caption={`cases ${level.frets.min} à ${level.frets.max}`}
+                stars={progress.rating}
+                games={progress.stars}
+                name={`${level.title}, cases ${level.frets.min} à ${level.frets.max}`}
+                onSelect={play(progress.levelIndex, progress.game)}
+              />
+            )
+          })}
+        </div>
+      )}
+      {stage.kind === 'neck' &&
+        stage.levels.map(({ level, games }, i) => {
+          const progress = levels[i]
+          return (
+            // Une carte par partie, dans une grille qui défile.
+            <div
+              key={level.id}
+              data-slot="world-games"
+              className="min-h-0 w-full max-w-lg flex-1 overflow-y-auto px-1 py-1"
+            >
+              <div className="grid grid-cols-3 gap-4 short:grid-cols-5 short:gap-2.5">
+                {Array.from({ length: games }, (_, game) => (
+                  <LevelCard
+                    key={game}
+                    status={gameStatus(progress, game)}
+                    heading={game + 1}
+                    stars={progress.stars[game] || null}
+                    name={`${level.title}, partie ${game + 1}`}
+                    onSelect={
+                      gameStatus(progress, game) === 'locked'
+                        ? undefined
+                        : () => onPlay({ levelIndex: progress.levelIndex, game })
+                    }
+                    cardClassName="h-28 short:h-16"
+                  />
+                ))}
+              </div>
+            </div>
+          )
+        })}
+    </>
+  )
+}
+
+function BossPage({ open, onFight }: { open: boolean; onFight: () => void }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 short:gap-2.5">
+      <PageTitle eyebrow={WORLD.boss.stage} title={WORLD.boss.name} large />
+      {/* En attendant l'illustration du boss : son emblème. */}
+      <div
+        aria-hidden
+        className="flex size-36 items-center justify-center rounded-full border border-border bg-card/60 short:size-20"
+      >
+        <Skull className="size-16 text-muted-foreground/70 short:size-9" strokeWidth={1.25} />
+      </div>
+      <div className="flex flex-col items-center gap-2 short:gap-1">
+        <Button size="lg" disabled={!open} onClick={onFight}>
+          <Swords aria-hidden />
+          Combattre
+        </Button>
+        {!open && (
+          <p className="text-xs text-muted-foreground">
+            Maîtrise les trois étapes pour l’affronter.
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}

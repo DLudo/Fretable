@@ -29,7 +29,7 @@ export interface PlayerProfile {
 
 /**
  * Profils de référence pour l'équilibrage, calés sur l'expérience du jeu : un
- * joueur « très fort » marque environ 60 000 points au niveau 1, soit 6 000
+ * joueur « très fort » marque environ 60 000 points sur tout le manche en 2 minutes, soit 6 000
  * pièces de plus avec un score doublé.
  */
 export const PLAYER_PROFILES = {
