@@ -297,20 +297,20 @@ export const BOSS_RULES = {
  */
 export const ITEM_RULES = {
   /**
-   * Lampes en surchauffe, à usage unique : le score de la partie est doublé,
-   * et les pièces qu'il rapporte avec lui ; les étoiles, elles, se jugent sur
-   * le score de base. Leur prix reste au-dessus du gain maximal possible d'une
-   * partie (voir `maxClassicScore`) : elles ne rapportent jamais plus de pièces
-   * qu'elles n'en coûtent, ce qu'un test vérifie à chaque changement de réglage.
+   * Lampes en surchauffe, à usage unique : un pari. Le score de la partie est
+   * multiplié, et les pièces qu'il rapporte avec lui ; les étoiles, elles, se
+   * jugent sur le score de base. Calibré sur des parties simulées (voir
+   * `simulateClassicGame`) : un joueur moyen récupère à peu près sa mise
+   * (entre 10 000 et 15 000 pièces de gain), un bon joueur la dépasse (entre
+   * 15 000 et 20 000) ; un test le vérifie à chaque changement de réglage.
    */
-  lamps: { price: 15_000, scoreMultiplier: 2 },
+  lamps: { price: 15_000, scoreMultiplier: 5 },
   /**
    * Partition (« Partoche de l’enfer »), à usage unique : les notes ordinaires de la partie sont tirées
    * parmi les `notes` cases les plus fragiles du joueur (écran Statistiques),
    * et chacune trouvée vaut double (`multiplier`). Comme le combo et l'anneau
    * d'une triade, ce ×2 ne s'ajoute à aucun autre : une note vaut au plus
-   * double, si bien que la borne de `maxClassicScore` tient. Les étoiles se
-   * jugent sans lui.
+   * double. Les étoiles se jugent sans lui.
    */
   partition: { price: 20_000, notes: 12, multiplier: 2 },
   /**

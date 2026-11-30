@@ -1,4 +1,3 @@
-export { maxClassicScore } from './bounds'
 export {
   CONSUMABLES,
   UPGRADES,

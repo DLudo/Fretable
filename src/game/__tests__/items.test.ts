@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { coinsForScore, creditWallet, readWallet, resetWallet } from '@/game/coins'
-import { COMBO_RULES, ITEM_RULES, RATING_RULES } from '@/game/config'
+import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 import { gameReducer } from '@/game/engine/reducer'
 import { comboCapacityMs, stepCombo } from '@/game/engine/scoring'
 import { NO_PERKS } from '@/game/engine/types'
@@ -10,28 +10,46 @@ import {
   consumeArmed,
   hasUpgrade,
   isArmed,
-  maxClassicScore,
   ownedCount,
   perksFor,
   setArmed,
 } from '@/game/items'
-import { LEVELS } from '@/game/levels/levels'
+import { PLAYER_PROFILES, simulateClassicGame, type PlayerProfile } from '@/game/sim/simulate'
 
 import { testState } from './fixtures'
 
-describe('lampes en surchauffe', () => {
-  it('coûtent toujours plus que tout ce qu’elles peuvent rapporter', () => {
-    for (const level of LEVELS) {
-      const max = maxClassicScore(level)
-      const gain = coinsForScore(max * ITEM_RULES.lamps.scoreMultiplier) - coinsForScore(max)
-      expect(ITEM_RULES.lamps.price).toBeGreaterThan(gain)
+describe('lampes en surchauffe : un pari', () => {
+  /** Pièces gagnées en moyenne sur des parties simulées, score multiplié par `multiplier`. */
+  const averageGain = (profile: PlayerProfile, multiplier: number) => {
+    const games = 200
+    let gain = 0
+    for (let seed = 1; seed <= games; seed++) {
+      const { score } = simulateClassicGame(profile, seed)
+      gain += coinsForScore(score * multiplier) - coinsForScore(score)
     }
+    return gain / games
+  }
+  const lampsGain = (profile: PlayerProfile) =>
+    averageGain(profile, ITEM_RULES.lamps.scoreMultiplier)
+
+  it('se calent sur l’expérience du jeu : un joueur très fort tire 6 000 pièces d’un score doublé', () => {
+    expect(averageGain(PLAYER_PROFILES.expert, 2)).toBeGreaterThan(5000)
+    expect(averageGain(PLAYER_PROFILES.expert, 2)).toBeLessThan(7000)
+    expect(averageGain(PLAYER_PROFILES.good, 2)).toBeLessThan(
+      averageGain(PLAYER_PROFILES.expert, 2),
+    )
   })
 
-  it('se mesurent à une borne bien au-dessus d’une partie parfaite à l’allure étalon', () => {
-    // 18 000 points à 1,5 s par note sans faute (niveau 1) : la borne est loin au-dessus.
-    expect(maxClassicScore(LEVELS[0])).toBeGreaterThan(18_000 * 3)
-    expect(RATING_RULES.referencePaceMs).toBe(1500)
+  it('rendent à peu près sa mise à un joueur moyen', () => {
+    const gain = lampsGain(PLAYER_PROFILES.average)
+    expect(gain).toBeGreaterThanOrEqual(10_000)
+    expect(gain).toBeLessThan(ITEM_RULES.lamps.price)
+  })
+
+  it('font gagner un bon joueur, de 15 000 à 20 000 pièces', () => {
+    const gain = lampsGain(PLAYER_PROFILES.good)
+    expect(gain).toBeGreaterThanOrEqual(ITEM_RULES.lamps.price)
+    expect(gain).toBeLessThanOrEqual(20_000)
   })
 })
 
