@@ -74,31 +74,45 @@ describe('maîtrise d’une case', () => {
     expect(masteryOf(entry(few))?.level).toBe('unsettled')
   })
 
-  it('est maîtrisée quand les réponses sont justes et vives', () => {
-    const mastery = masteryOf(entry(play(Array.from({ length: 5 }, () => at(true, 1200)))))
-    expect(mastery).toMatchObject({
-      accuracy: 1,
-      averageMs: 1200,
-      speed: 1,
-      score: 1,
-      level: 'mastered',
-    })
+  it('est maîtrisée à 8 réponses justes sur 10, trouvées en une seconde au plus', () => {
+    const answers = [
+      ...Array.from({ length: 8 }, () => at(true, 900)),
+      at(false, null),
+      at(false, 1500),
+    ]
+    const mastery = masteryOf(entry(play(answers)))
+    expect(mastery).toMatchObject({ accuracy: 0.8, averageMs: 900, speed: 1, score: 1 })
+    expect(mastery?.level).toBe('mastered')
   })
 
-  it('pèse la lenteur : justes mais lentes, les réponses restent en progrès', () => {
-    const mastery = masteryOf(entry(play(Array.from({ length: 5 }, () => at(true, 4500)))))
+  it('reste en progrès à 7 sur 10, même vif', () => {
+    const answers = [
+      ...Array.from({ length: 7 }, () => at(true, 800)),
+      ...Array.from({ length: 3 }, () => at(false, null)),
+    ]
+    const mastery = masteryOf(entry(play(answers)))
+    expect(mastery?.score).toBeCloseTo(0.7 / STATS_RULES.masteredAccuracy)
+    expect(mastery?.level).toBe('learning')
+  })
+
+  it('reste en progrès sans faute au-delà d’une seconde', () => {
+    const mastery = masteryOf(entry(play(Array.from({ length: 10 }, () => at(true, 1200)))))
     expect(mastery?.accuracy).toBe(1)
     expect(mastery?.speed).toBeCloseTo(
-      (STATS_RULES.slowMs - 4500) / (STATS_RULES.slowMs - STATS_RULES.fastMs),
+      (STATS_RULES.slowMs - 1200) / (STATS_RULES.slowMs - STATS_RULES.fastMs),
     )
     expect(mastery?.level).toBe('learning')
   })
 
-  it('est fragile quand les réponses sont surtout fausses ou laissées filer', () => {
-    const stats = play([at(false, 2000), at(false, null), at(true, 4000), at(false, 3000)])
-    const mastery = masteryOf(entry(stats))
+  it('juge une case sur son point faible : lente ou peu sûre, elle est fragile', () => {
+    // Sans faute, mais plus de 2 s en moyenne.
+    const slow = masteryOf(entry(play(Array.from({ length: 5 }, () => at(true, 2500)))))
+    expect(slow?.level).toBe('weak')
+    // Vive, mais à peine plus d'une réponse juste sur trois.
+    const unsure = play([at(false, 2000), at(false, null), at(true, 700), at(false, 900)])
+    const mastery = masteryOf(entry(unsure))
     expect(mastery?.accuracy).toBe(0.25)
-    expect(mastery?.averageMs).toBe(4000)
+    expect(mastery?.averageMs).toBe(700)
     expect(mastery?.level).toBe('weak')
   })
 
@@ -137,7 +151,7 @@ describe('résumé de la carte', () => {
   it('désigne les cases fragiles à travailler, de la plus faible à la moins faible', () => {
     const stats = play([
       ...Array.from({ length: 3 }, () => at(false, null, 0, 1)),
-      ...Array.from({ length: 3 }, () => at(true, 4000, 0, 2)),
+      ...Array.from({ length: 3 }, () => at(true, 1500, 0, 2)),
       ...Array.from({ length: 3 }, () => at(true, 1000, 0, 3)),
       at(false, null, 0, 4),
     ])

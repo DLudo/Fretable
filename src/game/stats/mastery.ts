@@ -74,9 +74,12 @@ export interface Mastery {
   accuracy: number
   /** Temps de réaction moyen des dernières réponses justes (ms), `null` s'il n'y en a pas. */
   averageMs: number | null
-  /** Vitesse (0 → 1) : 1 à l'allure étalon ou plus vite, 0 à `slowMs` ou au-delà. */
+  /** Vitesse (0 → 1) : 1 à `fastMs` ou plus vite, 0 à `slowMs` ou au-delà. */
   speed: number
-  /** Maîtrise (0 → 1) : réussite et vitesse mêlées selon `accuracyWeight`. */
+  /**
+   * Maîtrise (0 → 1) : celle du point faible de la case, la plus basse de la
+   * réussite (rapportée à `masteredAccuracy`) et de la vitesse ; 1 : maîtrisée.
+   */
   score: number
   /** Dernières réponses prises en compte. */
   samples: number
@@ -97,11 +100,11 @@ export function masteryOf(stats: PositionStats | undefined): Mastery | null {
     averageMs === null
       ? 0
       : clamp01((STATS_RULES.slowMs - averageMs) / (STATS_RULES.slowMs - STATS_RULES.fastMs))
-  const score = STATS_RULES.accuracyWeight * accuracy + (1 - STATS_RULES.accuracyWeight) * speed
+  const score = Math.min(clamp01(accuracy / STATS_RULES.masteredAccuracy), speed)
   const level: MasteryLevel =
     recent.length < STATS_RULES.minAttempts
       ? 'unsettled'
-      : score >= STATS_RULES.masteredAt
+      : score >= 1
         ? 'mastered'
         : score < STATS_RULES.weakBelow
           ? 'weak'

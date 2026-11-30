@@ -197,24 +197,26 @@ export type RatingRules = typeof RATING_RULES
 /**
  * Carte du manche (écran Statistiques) : chaque case est jugée sur ses
  * dernières réponses en partie classique, pour suivre le niveau actuel du
- * joueur plutôt que tout son historique. La maîtrise mêle la réussite et la
- * vitesse des réponses justes.
+ * joueur plutôt que tout son historique.
+ *
+ * Une case maîtrisée remplit deux exigences à la fois : assez de réponses
+ * justes (`masteredAccuracy`) et des réponses justes rapides en moyenne
+ * (`fastMs`). En deçà, sa maîtrise est celle de son point faible : la plus
+ * basse de deux notes, la réussite rapportée à l'exigence et la vitesse.
  */
 export const STATS_RULES = {
   /** Dernières réponses retenues par case. */
   window: 10,
   /** Réponses en deçà desquelles une case n'est pas encore jugée (« à confirmer »). */
   minAttempts: 3,
-  /** Temps de réaction (ms) jugé pleinement fluide : l'allure étalon des trois étoiles. */
-  fastMs: RATING_RULES.referencePaceMs,
-  /** Temps de réaction (ms) au-delà duquel une réponse juste ne compte plus pour la vitesse. */
-  slowMs: 5000,
-  /** Poids de la réussite dans la maîtrise ; la vitesse pèse le complément. */
-  accuracyWeight: 0.6,
-  /** Maîtrise sous laquelle une case est fragile. */
-  weakBelow: 0.4,
-  /** Maîtrise à partir de laquelle une case est maîtrisée. */
-  masteredAt: 0.75,
+  /** Part de réponses justes exigée pour la maîtrise : 8 sur 10. */
+  masteredAccuracy: 0.8,
+  /** Temps de réaction moyen (ms) exigé pour la maîtrise : une seconde au plus. */
+  fastMs: 1000,
+  /** Temps de réaction moyen (ms) où la vitesse tombe à zéro : le seuil des réponses rapides du combo. */
+  slowMs: COMBO_RULES.fastReactionMs,
+  /** Maîtrise sous laquelle une case est fragile : moins de 4 sur 10, ou plus de 2 s en moyenne. */
+  weakBelow: 0.5,
 } as const
 
 /**
