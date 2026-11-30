@@ -205,8 +205,11 @@ export type RatingRules = typeof RATING_RULES
  * basse de deux notes, la réussite rapportée à l'exigence et la vitesse.
  */
 export const STATS_RULES = {
-  /** Dernières réponses retenues par case. */
-  window: 10,
+  /**
+   * Parties classiques retenues pour la carte du manche : les dernières seulement,
+   * car les angles morts d'un joueur évoluent et son historique entier les masquerait.
+   */
+  games: 5,
   /** Réponses en deçà desquelles une case n'est pas encore jugée (« à confirmer »). */
   minAttempts: 3,
   /** Part de réponses justes exigée pour la maîtrise : 8 sur 10. */

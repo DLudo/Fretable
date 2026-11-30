@@ -78,18 +78,18 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
   const { inventory } = useWallet()
   const [scoreBoost, setScoreBoost] = useState(1)
 
+  // Identifiant de la partie en cours : il regroupe ses réponses sur la carte
+  // du manche et garantit qu'elle ne crédite ses pièces qu'une fois.
+  const gameKey =
+    state.startedAt === null ? null : gameCoinKey(`classic:${state.levelIndex}`, state.startedAt)
+
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
   const ended = state.phase === 'won' || state.phase === 'lost'
-  const coins = useCoinReward(
-    ended && state.startedAt !== null
-      ? gameCoinKey(`classic:${state.levelIndex}`, state.startedAt)
-      : null,
-    {
-      score: state.score * scoreBoost,
-      stars: state.phase === 'won' ? rateGame(state).stars : 0,
-    },
-  )
+  const coins = useCoinReward(ended ? gameKey : null, {
+    score: state.score * scoreBoost,
+    stars: state.phase === 'won' ? rateGame(state).stars : 0,
+  })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
@@ -211,14 +211,15 @@ export function GameScreen({ modeSwitch, onHome, className }: GameScreenProps) {
     }))
   }, [run, triad, locked])
 
-  // Carte du manche (écran Statistiques) : chaque réponse est retenue sur sa case.
+  // Carte du manche (écran Statistiques) : chaque réponse est retenue avec sa
+  // partie, dont seules les dernières comptent.
   useEffect(
     () =>
       game.events.on('guess', (result) => {
         const answer = answerOf(result)
-        if (answer) rememberAnswer(answer)
+        if (answer && gameKey) rememberAnswer(gameKey, answer)
       }),
-    [game.events],
+    [game.events, gameKey],
   )
 
   // Impact physique du manche, à chaque tentative.

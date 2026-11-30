@@ -118,7 +118,7 @@ describe('composition d’une partition', () => {
       ...answers(0, 1, true, 1000), // maîtrisée
       ...answers(0, 2, false, null), // la plus fragile
       ...answers(0, 3, true, 1500), // en progrès
-    ].reduce(recordAnswer, EMPTY_STATS)
+    ].reduce((stats, answer) => recordAnswer(stats, 'partie', answer), EMPTY_STATS)
     const chosen = partitionPositions(stats, positions, ITEM_RULES.partition.notes, () => 0.5)
     expect(chosen).toHaveLength(ITEM_RULES.partition.notes)
     expect(chosen.slice(0, 2)).toEqual([

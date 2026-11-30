@@ -1,7 +1,9 @@
 export {
   answerOf,
+  attemptsByPosition,
   boardPositions,
   EMPTY_STATS,
+  masteryMap,
   masteryOf,
   partitionPositions,
   positionKey,
@@ -12,9 +14,10 @@ export {
   type Attempt,
   type BoardPosition,
   type FretboardStats,
+  type GameRecord,
   type Mastery,
   type MasteryLevel,
-  type PositionStats,
+  type RecordedAnswer,
   type StatsSummary,
 } from './mastery'
 export { readStats, rememberAnswer, resetStats, useFretboardStats } from './store'

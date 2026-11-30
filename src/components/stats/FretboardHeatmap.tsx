@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 
 import type { NeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
-import { masteryOf, positionKey, type BoardPosition, type FretboardStats } from '@/game/stats'
+import { positionKey, type BoardPosition, type Mastery } from '@/game/stats'
 import { cn } from '@/lib/utils'
 import { heatColor, LEVEL_LABEL, masteryFacts, positionName } from './heatmap'
 
@@ -10,7 +10,8 @@ export interface FretboardHeatmapProps {
   layout: NeckLayout
   projection: BoardProjection
   positions: readonly BoardPosition[]
-  stats: FretboardStats
+  /** Maîtrise des cases jouées (clé `positionKey`), d'après les dernières parties. */
+  masteries: ReadonlyMap<string, Mastery>
   selected: BoardPosition | null
   onSelect: (position: BoardPosition) => void
 }
@@ -25,7 +26,7 @@ export function FretboardHeatmap({
   layout,
   projection,
   positions,
-  stats,
+  masteries,
   selected,
   onSelect,
 }: FretboardHeatmapProps): ReactNode {
@@ -35,7 +36,7 @@ export function FretboardHeatmap({
     <div data-slot="stats-heatmap" className="absolute inset-0">
       {positions.map((position) => {
         const key = positionKey(position)
-        const mastery = masteryOf(stats.positions[key])
+        const mastery = masteries.get(key)
         const level = mastery?.level ?? 'unplayed'
         const { x, y } = projection.toPx(layout.position(position.stringIndex, position.fret))
         const isSelected =

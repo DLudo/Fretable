@@ -8,17 +8,18 @@ import { SubScreen } from '@/components/screen'
 import { Button } from '@/components/ui/button'
 import { createNeckLayout, type NeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
+import { STATS_RULES } from '@/game/config'
 import { LEVELS } from '@/game/levels/levels'
 import { STANDARD_TUNING } from '@/game/music/tuning'
 import {
   boardPositions,
-  masteryOf,
+  masteryMap,
   positionKey,
   summarize,
   useFretboardStats,
   weakestPositions,
   type BoardPosition,
-  type FretboardStats,
+  type Mastery,
   type MasteryLevel,
 } from '@/game/stats'
 import { FretboardHeatmap } from './FretboardHeatmap'
@@ -34,16 +35,26 @@ export interface StatsScreenProps {
 /** Cases fragiles proposées sous la carte, de la plus faible à la moins faible. */
 const WEAKEST_SHOWN = 3
 
+/** Légende de la carte : les parties (classiques) sur lesquelles elle se fonde. */
+function windowCaption(games: number): string {
+  if (games === 0) return `Sur tes ${STATS_RULES.games} dernières parties`
+  if (games === 1) return 'D’après ta dernière partie'
+  return `D’après tes ${games} dernières parties`
+}
+
 /**
  * Statistiques du joueur : sa progression sur le manche. Une carte de chaleur
- * colore chaque case selon sa maîtrise (réussite et vitesse de ses dernières
- * réponses en partie classique), du rouge des cases fragiles au vert des cases
- * maîtrisées ; un bilan chiffré la précède, le détail d'une case la suit.
+ * colore chaque case selon sa maîtrise (réussite et vitesse de ses réponses
+ * dans ses dernières parties classiques, `STATS_RULES.games` au plus), du
+ * rouge des cases fragiles au vert des cases maîtrisées ; un bilan chiffré de
+ * ces parties la précède, le détail d'une case la suit. La carte reflète ainsi
+ * le niveau du moment : un angle mort comblé depuis longtemps n'y pèse plus.
  */
 export function StatsScreen({ onBack, onPlay }: StatsScreenProps): ReactNode {
   const stats = useFretboardStats()
   const layout = useMemo(() => createNeckLayout({ tuning: STANDARD_TUNING }), [])
   const positions = useMemo(() => boardPositions(LEVELS), [])
+  const masteries = useMemo(() => masteryMap(stats), [stats])
   const summary = useMemo(() => summarize(stats, positions), [stats, positions])
   const weakest = useMemo(
     () => weakestPositions(stats, positions, WEAKEST_SHOWN),
@@ -58,12 +69,12 @@ export function StatsScreen({ onBack, onPlay }: StatsScreenProps): ReactNode {
         layout={layout}
         projection={projection}
         positions={positions}
-        stats={stats}
+        masteries={masteries}
         selected={selected}
         onSelect={setSelected}
       />
     ),
-    [layout, positions, stats, selected],
+    [layout, positions, masteries, selected],
   )
 
   return (
@@ -90,15 +101,20 @@ export function StatsScreen({ onBack, onPlay }: StatsScreenProps): ReactNode {
 
         <section aria-labelledby={titleId} className="flex flex-col gap-3 short:gap-2">
           <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-            <h2 id={titleId} className="text-lg font-semibold short:text-base">
-              Carte du manche
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              <h2 id={titleId} className="text-lg font-semibold short:text-base">
+                Carte du manche
+              </h2>
+              <p data-slot="stats-window" className="text-xs text-muted-foreground">
+                {windowCaption(summary.games)}
+              </p>
+            </div>
             <HeatLegend />
           </div>
           <Fretboard layout={layout} marker={null} overlay={overlay} />
           <PositionPanel
             layout={layout}
-            stats={stats}
+            masteries={masteries}
             selected={selected}
             weakest={weakest}
             onSelect={setSelected}
@@ -117,7 +133,8 @@ function EmptyNotice({ onPlay }: { onPlay: () => void }) {
     >
       <p className="max-w-xl text-muted-foreground">
         Ta carte est encore vierge : chaque réponse en partie classique colorera sa case, du rouge
-        des notes fragiles au vert des notes maîtrisées.
+        des notes fragiles au vert des notes maîtrisées. Seules tes {STATS_RULES.games} dernières
+        parties comptent : la carte suit ton niveau du moment.
       </p>
       <Button onClick={onPlay}>
         <Play aria-hidden />
@@ -169,18 +186,18 @@ function HeatLegend() {
 
 function PositionPanel({
   layout,
-  stats,
+  masteries,
   selected,
   weakest,
   onSelect,
 }: {
   layout: NeckLayout
-  stats: FretboardStats
+  masteries: ReadonlyMap<string, Mastery>
   selected: BoardPosition | null
   weakest: readonly BoardPosition[]
   onSelect: (position: BoardPosition) => void
 }) {
-  const mastery = selected && masteryOf(stats.positions[positionKey(selected)])
+  const mastery = selected && masteries.get(positionKey(selected))
   return (
     <div
       data-slot="stats-detail"

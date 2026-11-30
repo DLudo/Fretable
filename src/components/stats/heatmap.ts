@@ -38,7 +38,7 @@ export function positionName(layout: NeckLayout, { stringIndex, fret }: BoardPos
 /** Bilan chiffré d'une case : réponses récentes, réussite, temps moyen. */
 export function masteryFacts(mastery: Mastery): string {
   const facts = [
-    `${mastery.samples} réponse${mastery.samples > 1 ? 's' : ''} récente${mastery.samples > 1 ? 's' : ''}`,
+    `${mastery.samples} réponse${mastery.samples > 1 ? 's' : ''}`,
     `${formatPercent(mastery.accuracy)} justes`,
   ]
   if (mastery.averageMs !== null) facts.push(`${formatSeconds(mastery.averageMs)} en moyenne`)
