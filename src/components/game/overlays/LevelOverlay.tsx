@@ -2,7 +2,12 @@ import { type ReactNode } from 'react'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
 import { ArrowRight, Play, RotateCcw } from 'lucide-react'
 
-import { clockResolutionOf, formatClock, formatDurationWords } from '@/components/game/hud'
+import {
+  clockResolutionOf,
+  formatClock,
+  formatDurationWords,
+  formatSeconds,
+} from '@/components/game/hud'
 import { CoinBalance, CoinConversion } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory/ActiveItems'
 import { Button } from '@/components/ui/button'
@@ -10,7 +15,7 @@ import { Kbd } from '@/components/ui/kbd'
 import type { CoinReceipt } from '@/game/coins'
 import { NOTATION } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { playedMs } from '@/game/engine/selectors'
+import { gameReactionMs, playedMs } from '@/game/engine/selectors'
 import { remainingMs } from '@/game/engine/useCountdown'
 import type { GameState } from '@/game/engine/types'
 import { noteName } from '@/game/music/notes'
@@ -178,6 +183,7 @@ function WonPanel({
   // Temps de jeu, pauses déduites, à la précision du minuteur figé du HUD :
   // les deux totalisent la durée du niveau (temps accordé en plus).
   const elapsed = playedMs(state)
+  const reactionMs = gameReactionMs(state.results)
   const resolution = clockResolutionOf(remainingMs(state, endedAt ?? 0), 'ceil')
   return (
     <Panel
@@ -229,11 +235,13 @@ function WonPanel({
           className="mt-3 mb-4 compact:mt-2 compact:mb-3"
         />
       )}
-      <dl data-slot="level-overlay-stats" className="grid grid-cols-3 divide-x rounded-lg border">
+      <dl data-slot="level-overlay-stats" className="grid grid-cols-4 divide-x rounded-lg border">
         {/* Tronqué : avec le minuteur du HUD (arrondi au-dessus), le total fait la durée du niveau. */}
         <Stat label="Temps" value={formatClock(elapsed, 'floor', resolution)} />
+        <Stat label="Réaction" value={reactionMs === null ? '—' : formatSeconds(reactionMs)} />
         <Stat label="Erreurs" value={state.mistakes} />
-        <Stat label="Meilleure série" value={state.bestStreak} />
+        {/* Libellé court : quatre colonnes tiennent sur une ligne, même sur téléphone. */}
+        <Stat label="Série max" value={state.bestStreak} />
       </dl>
     </Panel>
   )

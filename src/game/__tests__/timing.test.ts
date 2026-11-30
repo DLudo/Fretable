@@ -5,6 +5,7 @@ import {
   countdownDigit,
   deadlineAt,
   endScreenAt,
+  gameReactionMs,
   playedMs,
   playStartsAt,
   startCountdownMs,
@@ -137,5 +138,40 @@ describe('temps de jeu', () => {
     expect(playedMs({ startedAt: 1000, endedAt: 61_000, pausedMs: 20_000 })).toBe(40_000)
     expect(playedMs({ startedAt: 1000, endedAt: 61_000 })).toBe(60_000)
     expect(playedMs({ startedAt: 1000, endedAt: null })).toBe(0)
+  })
+})
+
+describe('temps de réaction de la partie', () => {
+  const result = (overrides: Partial<GuessResult>): GuessResult => ({
+    id: 1,
+    challenge: { id: 1, stringIndex: 0, fret: 1, pc: 5 },
+    guess: 5,
+    correct: true,
+    streak: 1,
+    at: 0,
+    reactionMs: 1000,
+    basePoints: 400,
+    multiplier: 1,
+    points: 400,
+    comboTriggered: false,
+    assisted: false,
+    ...overrides,
+  })
+
+  it('fait la moyenne des bonnes réponses, triades comprises', () => {
+    expect(
+      gameReactionMs([
+        result({ reactionMs: 800 }),
+        result({ reactionMs: 1400, bonus: 'triad' }),
+        result({ reactionMs: 300, correct: false, guess: 6 }),
+        result({ reactionMs: null, correct: false, guess: null }),
+        result({ reactionMs: 400, bonus: 'scale' }),
+      ]),
+    ).toBe(1100)
+  })
+
+  it('reste vide sans bonne réponse', () => {
+    expect(gameReactionMs([])).toBeNull()
+    expect(gameReactionMs([result({ correct: false, guess: 6 })])).toBeNull()
   })
 })

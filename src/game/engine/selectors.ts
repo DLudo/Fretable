@@ -1,5 +1,5 @@
 import { GAME_FEEL, SCALE_RULES } from '@/game/config'
-import type { GameState } from './types'
+import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
 export function totalDurationMs(state: Pick<GameState, 'level' | 'bonusTimeMs'>): number {
@@ -50,6 +50,21 @@ export function playedMs(
   const { startedAt, endedAt, pausedMs = 0 } = state
   if (startedAt === null || endedAt === null) return 0
   return Math.max(0, endedAt - startedAt - pausedMs)
+}
+
+/**
+ * Temps de réaction moyen d'une partie, celui de l'écran de fin : la moyenne
+ * des bonnes réponses (une erreur n'a rien trouvé), notes de triade comprises,
+ * mais sans le parcours de gamme, dont la forme s'affiche d'avance. Même
+ * mesure que le temps moyen de l'écran Statistiques. `null` sans bonne réponse.
+ */
+export function gameReactionMs(results: readonly GuessResult[]): number | null {
+  const times = results.flatMap((result) =>
+    result.correct && result.reactionMs !== null && result.bonus !== 'scale'
+      ? [result.reactionMs]
+      : [],
+  )
+  return times.length ? times.reduce((sum, ms) => sum + ms, 0) / times.length : null
 }
 
 /** Durée du décompte 3, 2, 1 avant la première note (ms). */
