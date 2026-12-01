@@ -113,7 +113,7 @@ export interface BossScreenProps {
  */
 export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
   const boss = useBossGame()
-  const { state, start, press, suspend, resume } = boss
+  const { state, start, press, release, suspend, resume } = boss
   const playing = state.phase === 'playing'
   const layout = useMemo(() => createNeckLayout({ tuning: boss.tuning }), [boss.tuning])
   // Sur écran tactile, sans clavier, on joue au piano.
@@ -168,7 +168,11 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
     if (suspended) resumeFight()
     else if (overlayVisible && !playing) startFight()
   }
-  const { sharpMode, pressed } = useKeyboardControls({ onNote: press, onConfirm: confirm })
+  const { sharpMode, pressed } = useKeyboardControls({
+    onNote: press,
+    onRelease: release,
+    onConfirm: confirm,
+  })
 
   // Mêmes retours qu'en mode classique : impact du manche et révélation de la note.
   const { ref: boardRef, impact } = useBoardImpact()
@@ -349,6 +353,7 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
           >
             <Piano
               onPress={press}
+              onRelease={release}
               pressed={pressed}
               sharpMode={sharpMode}
               feedback={pianoFeedback}

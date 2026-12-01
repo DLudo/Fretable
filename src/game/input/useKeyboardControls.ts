@@ -6,6 +6,8 @@ import { resolveKey, type KeyResolution } from './keymap'
 export interface KeyboardControlsOptions {
   /** Note jouée au clavier. */
   onNote?: (pc: PitchClass) => void
+  /** Touche relâchée (notes tenues du boss) ; aussi quand la fenêtre perd le focus. */
+  onRelease?: (pc: PitchClass) => void
   /** Maj + Mi / Maj + Si : aucune touche noire. */
   onNoSharp?: (natural: PitchClass) => void
   /** Entrée ou Espace (démarrer, rejouer…). */
@@ -68,13 +70,21 @@ export function useKeyboardControls(options: KeyboardControlsOptions): KeyboardC
 
     const onKeyUp = (event: KeyboardEvent) => {
       setSharpMode(event.shiftKey)
-      if (held.current.delete(event.code || event.key.toLowerCase())) syncPressed()
+      const code = event.code || event.key.toLowerCase()
+      const pc = held.current.get(code)
+      if (pc === undefined) return
+      held.current.delete(code)
+      syncPressed()
+      // Une autre touche physique peut encore tenir la même note.
+      if (![...held.current.values()].includes(pc)) handlers.current.onRelease?.(pc)
     }
 
     const reset = () => {
       setSharpMode(false)
+      const released = new Set(held.current.values())
       held.current.clear()
       syncPressed()
+      released.forEach((pc) => handlers.current.onRelease?.(pc))
     }
 
     window.addEventListener('keydown', onKeyDown)

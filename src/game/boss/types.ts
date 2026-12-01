@@ -15,6 +15,20 @@ export interface BossNote {
    * triple si frappée, sans effet sur la vie, le boss ni le combo.
    */
   bonus?: true
+  /**
+   * Note tenue (`BOSS_RULES.hold`) : frappée à temps, sa touche se maintient
+   * tant de ms après `hitAt`, pendant que les notes suivantes se jouent.
+   */
+  holdMs?: number
+}
+
+/** Issue du maintien d'une note tenue : tenue jusqu'au bout, ou lâchée trop tôt. */
+export interface BossHoldOutcome {
+  result: 'held' | 'dropped'
+  /** Fin du maintien (relâchement, ou terme atteint). */
+  at: number
+  /** Points rapportés (0 si lâchée). */
+  points: number
 }
 
 /** Jugement d'une note : réussie (selon la précision), fausse ou manquée. */
@@ -58,6 +72,13 @@ export interface BossState {
   bestCombo: number
   startedAt: number | null
   endedAt: number | null
+  /**
+   * Note tenue en cours de maintien : sa frappe a réussi, sa touche doit rester
+   * enfoncée jusqu'à son terme. Une seule à la fois.
+   */
+  holding: { index: number; pc: PitchClass } | null
+  /** Issue du maintien de chaque note tenue (même index que `notes`), `null` sinon ou en cours. */
+  holds: readonly (BossHoldOutcome | null)[]
   /** Dernière note jugée, pour les retours (piano, étiquette). */
   lastHit: (BossHit & { index: number }) | null
   /**
@@ -78,6 +99,8 @@ export type BossAction =
   | { type: 'start'; now: number; notes: readonly BossNote[] }
   /** Frappe d'une touche à l'instant `at`. Trop tôt (avant la fenêtre), elle ne fait rien. */
   | { type: 'press'; pc: PitchClass; at: number }
+  /** Relâchement d'une touche : met fin au maintien d'une note tenue sur cette touche. */
+  | { type: 'release'; pc: PitchClass; at: number }
   /** Le temps passe : toute note dont la fenêtre est close sans frappe est manquée. */
   | { type: 'tick'; at: number }
   /** Suspend le combat en cours (voir `BossState.suspendedAt`). */

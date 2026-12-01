@@ -27,7 +27,28 @@ export function createBossState(rules: BossRules = BOSS_RULES): BossState {
     lastHit: null,
     lastIgnored: null,
     suspendedAt: null,
+    holding: null,
+    holds: [],
   }
+}
+
+/** Terme du maintien en cours : `hitAt` de la note tenue, plus sa durée ; `null` sans maintien. */
+export function holdEndsAt(state: Pick<BossState, 'holding' | 'notes'>): number | null {
+  if (!state.holding) return null
+  const note = state.notes[state.holding.index]
+  return note.hitAt + (note.holdMs ?? 0)
+}
+
+/**
+ * Prochain instant où le temps seul décide de quelque chose : la fin de la
+ * fenêtre de la note à jouer (raté), ou le terme du maintien en cours (tenu).
+ */
+export function nextBossEventAt(state: BossState, rules: BossRules = BOSS_RULES): number | null {
+  if (state.phase !== 'playing' || state.suspendedAt !== null) return null
+  const times = [nextMissAt(state, rules), holdEndsAt(state)].filter(
+    (at): at is number => at !== null,
+  )
+  return times.length ? Math.min(...times) : null
 }
 
 /** Précision d'une bonne frappe, selon son écart à l'instant parfait. */
@@ -88,8 +109,18 @@ export function bossReducer(
     case 'suspend': {
       if (state.phase !== 'playing') return state
       // Les fenêtres déjà closes se jugent d'abord : la suspension n'en rouvre aucune.
-      const swept = sweep(state, action.at, rules)
+      // Un maintien en cours compte pour tenu : le joueur ne peut pas le garder.
+      let swept = sweep(state, action.at, rules)
+      if (swept.holding) swept = endHold(swept, 'held', action.at, rules)
       return swept.phase === 'playing' ? { ...swept, suspendedAt: action.at } : swept
+    }
+
+    case 'release': {
+      const swept = sweep(state, action.at, rules)
+      if (swept.phase !== 'playing' || swept.holding?.pc !== action.pc) return swept
+      // Relâchée avant son terme (à la marge près), la note tenue est lâchée.
+      const early = holdEndsAt(swept)! - action.at > rules.hold.releaseGraceMs
+      return endHold(swept, early ? 'dropped' : 'held', action.at, rules)
     }
 
     case 'resume': {
@@ -114,6 +145,7 @@ export function bossReducer(
         phase: 'playing',
         notes: action.notes,
         hits: action.notes.map(() => null),
+        holds: action.notes.map(() => null),
         startedAt: action.now,
       }
 
@@ -181,9 +213,46 @@ function tooSoon(state: BossState, at: number, pc: PitchClass, rules: BossRules)
   return ignore(state, at, state.cursor, 'early')
 }
 
-/** Juge « raté » chaque note dont la fenêtre s'est close avant `at`. */
+/**
+ * Fin du maintien en cours : tenu, il rapporte ses points (multipliés par le
+ * combo) et rend un peu de vie ; lâché, il coûte un raté et rompt le combo.
+ */
+function endHold(
+  state: BossState,
+  result: 'held' | 'dropped',
+  at: number,
+  rules: BossRules,
+): BossState {
+  const { index } = state.holding!
+  const held = result === 'held'
+  const points = held ? rules.hold.points * bossMultiplier(state.combo, rules) : 0
+  const life = Math.min(
+    rules.life.max,
+    Math.max(0, state.life + (held ? rules.hold.heal : -rules.life.miss)),
+  )
+  const holds = state.holds.slice()
+  holds[index] = { result, at, points }
+  const lost = life <= 0
+  return {
+    ...state,
+    holding: null,
+    holds,
+    life,
+    score: state.score + points,
+    combo: held ? state.combo : 0,
+    phase: lost ? 'lost' : state.phase,
+    endedAt: lost ? at : state.endedAt,
+  }
+}
+
+/**
+ * Le temps passe jusqu'à `at` : le maintien arrivé à son terme compte pour
+ * tenu, puis chaque note dont la fenêtre s'est close est jugée « raté ».
+ */
 function sweep(state: BossState, at: number, rules: BossRules): BossState {
   let next = state
+  const holdEnd = holdEndsAt(next)
+  if (holdEnd !== null && at >= holdEnd) next = endHold(next, 'held', holdEnd, rules)
   while (next.phase === 'playing') {
     const note = next.notes[next.cursor]
     if (!note) break
@@ -227,10 +296,15 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
   // K.O., ou partition épuisée sans que le boss tombe (garde-fou : la partition
   // est taillée pour que le combat se termine avant, voir `bossChartLength`).
   const lost = !won && (life <= 0 || cursor >= state.notes.length)
+  // Note tenue frappée à temps : son maintien commence. Le combat fini, plus rien ne se tient.
+  const note = state.notes[index]
+  const holding =
+    lost || won ? null : success && !bonus && note?.holdMs ? { index, pc: note.pc } : state.holding
   return {
     ...state,
     phase: lost ? 'lost' : won ? 'won' : 'playing',
     endedAt: lost || won ? hit.at : null,
+    holding,
     hits,
     cursor,
     life,

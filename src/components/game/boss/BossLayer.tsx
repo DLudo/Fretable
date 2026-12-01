@@ -19,6 +19,7 @@ import {
   type BossJudgement,
   type BossNote,
   type BossState,
+  type VisibleBossNote,
 } from '@/game/boss'
 import type { NeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
@@ -169,7 +170,9 @@ export function BossLayer({ state, layout, projection, floorRef }: BossLayerProp
   // le temps du rappel, qui seul s'y voit encore.
   if (ignored?.reason === 'late' && hintFor !== null && !shown.some((v) => v.note.id === hintFor)) {
     const hit = state.hits[ignored.index]
-    if (hit) shown.push({ note: state.notes[ignored.index], hit, current: false, rank: -1 })
+    if (hit) {
+      shown.push({ note: state.notes[ignored.index], hit, current: false, rank: -1, hold: null })
+    }
   }
   shown.sort((a, b) => Number(a.current) - Number(b.current))
 
@@ -194,11 +197,12 @@ export function BossLayer({ state, layout, projection, floorRef }: BossLayerProp
         </defs>
       )}
       <g clipPath={floor !== null ? `url(#${clipId})` : undefined}>
-        {shown.map(({ note, hit, current, rank }) => (
+        {shown.map(({ note, hit, current, rank, hold }) => (
           <BossNoteView
             key={note.id}
             note={note}
             hit={hit}
+            hold={hold}
             current={current}
             rank={rank}
             // Depuis le dernier jugement, chaque anneau en vol monte d'un cran.
@@ -224,6 +228,7 @@ export function BossLayer({ state, layout, projection, floorRef }: BossLayerProp
 function BossNoteView({
   note,
   hit,
+  hold,
   current,
   rank,
   sinceAdvance,
@@ -236,6 +241,8 @@ function BossNoteView({
 }: {
   note: BossNote
   hit: BossHit | null
+  /** Note tenue : maintien en cours et son issue (`null` pour une note ordinaire). */
+  hold: VisibleBossNote['hold']
   /** La note à jouer maintenant ; les autres notes en vol sont atténuées. */
   current: boolean
   /** Rang dans la file des notes en vol (0 : à jouer) ; -1 si jugée. */
@@ -259,8 +266,19 @@ function BossNoteView({
 
   const appear = clamp01((now - note.launchAt) / APPEAR_MS)
   const since = hit ? now - hit.at : 0
+  // Note tenue : en cours de maintien, rien ne s'efface ; son issue venue, tout
+  // s'efface à partir de cet instant.
+  const holding = hold?.active === true
+  const outcome = hold?.outcome ?? null
+  const sinceOutcome = outcome ? now - outcome.at : 0
   // Jugée, la note s'efface : couloir et anneau en quelques dixièmes de seconde.
-  const fade = hit ? clamp01(1 - since / 300) : 1
+  const fade = holding
+    ? 1
+    : outcome
+      ? clamp01(1 - sinceOutcome / 300)
+      : hit
+        ? clamp01(1 - since / 300)
+        : 1
   const success = hit !== null && isSuccess(hit.judgement)
   const bonus = note.bonus === true
   const tint = bonus ? BONUS_COLOR : 'var(--boss-ghost)'
@@ -272,6 +290,36 @@ function BossNoteView({
   const ghostOpacity =
     hit === null ? 1 : hit.judgement === 'miss' ? clamp01(1 - since / BOSS_RULES.fadeMs) : 0
   const ghostPx = lerpPoint(launchPx, targetPx, ghostProgress(note, now, BOSS_RULES.travelMs))
+
+  // Note tenue : une traînée épaisse (la largeur du point) court derrière le
+  // fantôme, aussi longue que le maintien. Frappée, sa tête reste sur la cible
+  // et la traînée s'y engouffre jusqu'au terme ; lâchée, elle se fige et
+  // s'efface ; manquée, elle suit le fantôme.
+  const holdMs = note.holdMs ?? 0
+  const tailAt = outcome?.result === 'dropped' ? outcome.at : now
+  const tailPx = lerpPoint(
+    launchPx,
+    targetPx,
+    Math.min(
+      1,
+      Math.max(
+        0,
+        ghostProgress({ launchAt: note.launchAt + holdMs, hitAt: note.hitAt + holdMs }, tailAt),
+      ),
+    ),
+  )
+  const headPx = hit === null || hit.judgement === 'miss' ? ghostPx : targetPx
+  const bodyOpacity = !holdMs
+    ? 0
+    : hit === null
+      ? appear * (current ? 0.95 : 0.75)
+      : holding
+        ? 0.95
+        : outcome?.result === 'dropped'
+          ? 0.5 * clamp01(1 - sinceOutcome / BOSS_RULES.fadeMs)
+          : hit.judgement === 'miss'
+            ? 0.5 * clamp01(1 - since / BOSS_RULES.fadeMs)
+            : 0
 
   // En attente de leur tour, fantôme et couloir des notes suivantes restent en retrait.
   const presence =
@@ -287,6 +335,7 @@ function BossNoteView({
   return (
     <g
       data-slot="boss-note"
+      data-hold={hold ? (holding ? 'active' : (outcome?.result ?? 'pending')) : undefined}
       data-judgement={hit?.judgement}
       data-current={current || undefined}
       data-rank={rank >= 0 ? rank : undefined}
@@ -305,12 +354,55 @@ function BossNoteView({
         strokeWidth={r * 0.18}
         strokeLinecap="round"
       />
+      {bodyOpacity > 0 && (
+        // Moins atténuée que les autres notes à venir : un maintien s'annonce de loin.
+        <g data-slot="boss-hold-body" opacity={bodyOpacity}>
+          {/* Liseré orangé : le feu du maintien, annoncé dès l'approche. */}
+          <line
+            x1={headPx.x}
+            y1={headPx.y}
+            x2={tailPx.x}
+            y2={tailPx.y}
+            stroke="var(--combo-fire)"
+            strokeOpacity={holding ? 0.9 : outcome ? 0 : 0.6}
+            strokeWidth={r * 2.2}
+            strokeLinecap="round"
+          />
+          <line
+            x1={headPx.x}
+            y1={headPx.y}
+            x2={tailPx.x}
+            y2={tailPx.y}
+            stroke={holding ? 'var(--combo-fire)' : outcome ? 'var(--muted-foreground)' : tint}
+            strokeWidth={r * 1.8}
+            strokeLinecap="round"
+          />
+          {/* Âme de la traînée : un filet clair, qui s'embrase pendant le maintien. */}
+          <line
+            x1={headPx.x}
+            y1={headPx.y}
+            x2={tailPx.x}
+            y2={tailPx.y}
+            stroke={holding ? 'var(--combo-fire-spark)' : 'var(--background)'}
+            strokeOpacity={holding ? 0.9 : 0.35}
+            strokeWidth={r * 0.6}
+            strokeLinecap="round"
+          />
+        </g>
+      )}
       <circle
         data-slot="boss-target"
         cx={targetPx.x}
         cy={targetPx.y}
-        // Réussie, la cible s'ouvre comme une onde en s'effaçant.
-        r={r * (1 + (success && !reduceMotion ? clamp01(since / LABEL_MS) * 0.9 : 0))}
+        // Réussie, la cible s'ouvre comme une onde en s'effaçant (une note tenue, à son terme).
+        r={
+          r *
+          (1 +
+            (success && !reduceMotion && !holdMs ? clamp01(since / LABEL_MS) * 0.9 : 0) +
+            (outcome?.result === 'held' && !reduceMotion
+              ? clamp01(sinceOutcome / LABEL_MS) * 0.9
+              : 0))
+        }
         fill={bonus ? BONUS_COLOR : 'var(--marker)'}
         fillOpacity={0.14 * appear * fade * ringRank}
         stroke={
@@ -323,8 +415,13 @@ function BossNoteView({
               : 'var(--marker)'
         }
         strokeWidth={r * (current ? 0.26 : 0.2)}
-        strokeOpacity={appear * ringRank * (success ? clamp01(1 - since / LABEL_MS) : fade)}
+        strokeOpacity={
+          appear * ringRank * (success && !holdMs ? clamp01(1 - since / LABEL_MS) : fade)
+        }
       />
+      {holding && (
+        <HoldFire x={targetPx.x} y={targetPx.y} r={r} now={now} reduceMotion={reduceMotion} />
+      )}
       {ghostOpacity > 0 && (
         <g data-slot="boss-ghost" opacity={ghostOpacity * presence}>
           <circle
@@ -364,7 +461,26 @@ function BossNoteView({
           {HINT_LABEL[hint.reason]}
         </text>
       )}
-      {hit && since < LABEL_MS && (
+      {outcome && sinceOutcome < LABEL_MS && (
+        <text
+          data-slot="boss-hold-label"
+          data-result={outcome.result}
+          x={targetPx.x}
+          y={targetPx.y - r * 3.4 - (reduceMotion ? 0 : (sinceOutcome / LABEL_MS) * r * 1.2)}
+          textAnchor="middle"
+          fontSize={Math.max(12, r * 1.35)}
+          fontWeight={800}
+          fill={outcome.result === 'held' ? 'var(--combo-fire)' : 'var(--feedback-error)'}
+          opacity={clamp01(1 - sinceOutcome / LABEL_MS)}
+          stroke="var(--background)"
+          strokeWidth={Math.max(2, r * 0.3)}
+          paintOrder="stroke"
+          strokeLinejoin="round"
+        >
+          {outcome.result === 'held' ? 'Tenu !' : 'Lâché'}
+        </text>
+      )}
+      {hit && since < LABEL_MS && !outcome && (
         <text
           data-slot="boss-label"
           x={targetPx.x}
@@ -383,6 +499,67 @@ function BossNoteView({
           {bonus && success ? `Bonus ×${hit.multiplier}` : LABEL[hit.judgement]}
         </text>
       )}
+    </g>
+  )
+}
+
+/** Étincelles autour d'une note tenue, en éventail tournant. */
+const FIRE_SPARKS = 16
+
+/**
+ * Note tenue en plein maintien : elle brûle sur sa cible, halo orangé qui
+ * palpite et gerbe d'étincelles, jusqu'au terme du maintien (dessin à l'image
+ * près, sur l'horloge du calque).
+ */
+function HoldFire({
+  x,
+  y,
+  r,
+  now,
+  reduceMotion,
+}: {
+  x: number
+  y: number
+  r: number
+  now: number
+  reduceMotion: boolean
+}) {
+  const throb = reduceMotion ? 0.5 : 0.5 + 0.5 * Math.sin(now / 90)
+  return (
+    <g data-slot="boss-hold-fire">
+      <circle
+        cx={x}
+        cy={y}
+        r={r * 4.2}
+        fill="var(--combo-fire-glow)"
+        opacity={0.16 + 0.14 * throb}
+      />
+      <circle cx={x} cy={y} r={r * 2.6} fill="var(--combo-fire-glow)" opacity={0.3 + 0.2 * throb} />
+      <circle cx={x} cy={y} r={r * 1.7} fill="var(--combo-fire)" opacity={0.55 + 0.25 * throb} />
+      {!reduceMotion &&
+        Array.from({ length: FIRE_SPARKS }, (_, k) => {
+          const phase = (now / 600 + (k * 7) / FIRE_SPARKS) % 1
+          const angle = (k / FIRE_SPARKS) * Math.PI * 2 + now / 800
+          const distance = r * (1.1 + 3.2 * phase)
+          return (
+            <circle
+              key={k}
+              cx={x + Math.cos(angle) * distance}
+              cy={y + Math.sin(angle) * distance}
+              r={r * 0.2 * (1 - phase) + r * 0.05}
+              fill="var(--combo-fire-spark)"
+              opacity={1 - phase}
+            />
+          )
+        })}
+      <circle
+        cx={x}
+        cy={y}
+        r={r * 0.95}
+        fill="var(--combo-fire)"
+        stroke="var(--combo-fire-spark)"
+        strokeWidth={r * 0.18}
+      />
     </g>
   )
 }

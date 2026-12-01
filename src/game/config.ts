@@ -275,6 +275,25 @@ export const BOSS_RULES = {
    */
   bonus: { chance: 0.3, travelMs: 2500, multiplier: 3, earlyMs: 350, lateMs: 600 },
   /**
+   * Notes tenues, façon StepMania : une note naturelle du boss sur cinq
+   * (`chance` ; jamais un dièse, dont la touche Maj tenue changerait les autres
+   * notes au clavier) se frappe puis se maintient `durationMs`, pendant que les autres continuent
+   * d'arriver et se jouent avec d'autres doigts. Tenue jusqu'au bout (au plus
+   * `releaseGraceMs` d'avance), elle rapporte `points` (multipliés par le
+   * combo) et rend `heal` de vie ; lâchée trop tôt, elle coûte un raté de vie
+   * et rompt le combo. Une seule à la fois ; pendant qu'elle dure, et
+   * `keyGapMs` après, aucune autre note ne demande sa touche, ni ne monte dans
+   * son couloir.
+   */
+  hold: {
+    chance: 0.2,
+    durationMs: 4000,
+    releaseGraceMs: 150,
+    points: 1000,
+    heal: 3,
+    keyGapMs: 300,
+  },
+  /**
    * Étoiles d'une victoire, selon la vie restante quand le boss tombe, en
    * `parts` de la vie maximale : plus de `threeStarsAbove` parts (2/3), trois
    * étoiles ; au moins `twoStarsFrom` (1/3), deux ; en deçà, une. Une défaite
