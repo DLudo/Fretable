@@ -64,6 +64,11 @@ export interface GuessResult {
    * multipliée (combo et anneau de triade ne se cumulent pas avec ce ×2).
    */
   partition?: true
+  /**
+   * Note trouvée sous le combo enflammé d'un gardien (voir `GUARDIAN_RULES`) :
+   * triplée au lieu de doublée. Les étoiles n'en retiennent que le double.
+   */
+  fire?: true
 }
 
 /**

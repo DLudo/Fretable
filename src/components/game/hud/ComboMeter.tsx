@@ -13,6 +13,8 @@ export interface ComboMeterProps {
   pausedAt?: number | null
   /** Bonus des amplis (`Perks.comboBonusMs`) : la jauge contient d'autant plus. */
   bonusMs?: number
+  /** Combo enflammé (gardien) : la jauge passe à l'orangé de flamme. */
+  fire?: boolean
   className?: string
 }
 
@@ -49,6 +51,7 @@ export function ComboMeter({
   combo,
   pausedAt = null,
   bonusMs = 0,
+  fire = false,
   className,
 }: ComboMeterProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -83,13 +86,22 @@ export function ComboMeter({
           <span
             ref={fill}
             data-slot="combo-meter-fill"
-            className="block h-full origin-left rounded-[inherit] bg-combo shadow-[0_0_10px_1px_var(--combo-glow)]"
+            data-fire={fire || undefined}
+            className={cn(
+              'block h-full origin-left rounded-[inherit] transition-colors duration-300',
+              fire
+                ? 'bg-combo-fire shadow-[0_0_10px_1px_var(--combo-fire-glow)]'
+                : 'bg-combo shadow-[0_0_10px_1px_var(--combo-glow)]',
+            )}
           />
           {recharge > 0 && !reduceMotion && (
             <motion.span
               key={recharge}
               data-slot="combo-meter-flash"
-              className="absolute inset-0 rounded-[inherit] bg-combo-spark"
+              className={cn(
+                'absolute inset-0 rounded-[inherit]',
+                fire ? 'bg-combo-fire-spark' : 'bg-combo-spark',
+              )}
               initial={{ opacity: 0.9 }}
               animate={{ opacity: 0 }}
               transition={{ duration: duration.slow, ease: ease.outQuart }}

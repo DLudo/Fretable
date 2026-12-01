@@ -22,7 +22,7 @@ import { testState } from './fixtures'
 describe('lampes en surchauffe : un pari', () => {
   // Calibrées sur les parties les plus longues, tout le manche en 2 minutes : sur
   // une partie courte, les lampes rapportent moins que leur prix.
-  const neck = levelIndexOf('neck')
+  const neck = levelIndexOf('neck-1')
   /** Pièces gagnées en moyenne sur des parties simulées, score multiplié par `multiplier`. */
   const averageGain = (profile: PlayerProfile, multiplier: number) => {
     const games = 200

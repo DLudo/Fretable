@@ -9,13 +9,7 @@ import { NOTATION } from '@/game/config'
 import { WORLD, type Stage } from '@/game/levels/levels'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
-import {
-  gameStatus,
-  useProgress,
-  worldProgress,
-  type LevelProgress,
-  type Slot,
-} from '@/game/progress'
+import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
 import { cn } from '@/lib/utils'
 import { LevelCard } from './LevelCard'
 
@@ -277,36 +271,31 @@ function StagePage({
           })}
         </div>
       )}
-      {stage.kind === 'neck' &&
-        stage.levels.map(({ level, games }, i) => {
-          const progress = levels[i]
-          return (
-            // Une carte par partie, dans une grille qui défile.
-            <div
-              key={level.id}
-              data-slot="world-games"
-              className="min-h-0 w-full max-w-lg flex-1 overflow-y-auto px-1 py-1"
-            >
-              <div className="grid grid-cols-3 gap-4 short:grid-cols-5 short:gap-2.5">
-                {Array.from({ length: games }, (_, game) => (
-                  <LevelCard
-                    key={game}
-                    status={gameStatus(progress, game)}
-                    heading={game + 1}
-                    stars={progress.stars[game] || null}
-                    name={`${level.title}, partie ${game + 1}`}
-                    onSelect={
-                      gameStatus(progress, game) === 'locked'
-                        ? undefined
-                        : () => onPlay({ levelIndex: progress.levelIndex, game })
-                    }
-                    cardClassName="h-28 short:h-16"
-                  />
-                ))}
-              </div>
-            </div>
-          )
-        })}
+      {stage.kind === 'neck' && (
+        // Une carte par niveau, numérotée, dans une grille qui défile ; les gardiens portent leur crâne.
+        <div
+          data-slot="world-games"
+          className="min-h-0 w-full max-w-lg flex-1 overflow-y-auto px-1 py-1"
+        >
+          <div className="grid grid-cols-3 gap-4 short:grid-cols-5 short:gap-2.5">
+            {stage.levels.map(({ level }, i) => {
+              const progress = levels[i]
+              return (
+                <LevelCard
+                  key={level.id}
+                  status={progress.status}
+                  heading={i + 1}
+                  stars={progress.rating}
+                  name={level.title}
+                  guardian={level.guardian}
+                  onSelect={play(progress.levelIndex, progress.game)}
+                  cardClassName="h-28 short:h-16"
+                />
+              )
+            })}
+          </div>
+        </div>
+      )}
     </>
   )
 }

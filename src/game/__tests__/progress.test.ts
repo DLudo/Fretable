@@ -4,7 +4,6 @@ import { WORLD_LEVELS } from '@/game/levels/levels'
 import {
   bossUnlocked,
   EMPTY_PROGRESS,
-  gameStatus,
   nextSlot,
   readProgress,
   recordWin,
@@ -79,36 +78,19 @@ describe('progression dans le monde', () => {
     expect(nextSlot(progress)).toEqual({ levelIndex: POSITION + 1, game: 0 })
   })
 
-  it('donne à chaque partie du dernier niveau son état, pour ses cartes', () => {
-    const neck = WORLD_LEVELS.length - 1
-    let progress = EMPTY_PROGRESS
-    for (let i = 0; i < neck; i++) {
-      progress = winAll(
-        progress,
-        i,
-        Array.from({ length: WORLD_LEVELS[i].games }, () => 2),
-      )
-    }
-    progress = winAll(progress, neck, [2])
-    const level = worldProgress(progress)[neck]
-    expect([0, 1, 2].map((game) => gameStatus(level, game))).toEqual([
-      'complete',
-      'current',
-      'locked',
-    ])
+  it('enchaîne les quinze niveaux de tout le manche, puis ouvre le boss', () => {
+    const first = WORLD_LEVELS.findIndex(({ level }) => level.id === 'neck-1')
+    const progress = winAll(unlockUpTo(first), first, [2])
+    expect(
+      worldProgress(progress)
+        .slice(first, first + 3)
+        .map((level) => level.status),
+    ).toEqual(['complete', 'current', 'locked'])
     expect(bossUnlocked(progress)).toBe(false)
-    const done = winAll(
-      progress,
-      neck,
-      Array.from({ length: WORLD_LEVELS[neck].games }, () => 3),
-    )
+    const last = WORLD_LEVELS.length - 1
+    const done = winAll(unlockUpTo(last), last, [3])
     expect(nextSlot(done)).toBeNull()
     expect(bossUnlocked(done)).toBe(true)
-  })
-
-  it('verrouille toutes les parties d’un niveau à débloquer', () => {
-    const level = worldProgress(EMPTY_PROGRESS).at(-1)!
-    expect(gameStatus(level, 0)).toBe('locked')
   })
 })
 

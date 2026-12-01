@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
-import { ArrowRight, Play, RotateCcw } from 'lucide-react'
+import { ArrowRight, Play, RotateCcw, Skull } from 'lucide-react'
 
 import {
   clockResolutionOf,
@@ -13,7 +13,7 @@ import { ActiveItems } from '@/components/inventory/ActiveItems'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import type { CoinReceipt } from '@/game/coins'
-import { NOTATION } from '@/game/config'
+import { GUARDIAN_RULES, NOTATION } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
 import { gameReactionMs, playedMs } from '@/game/engine/selectors'
 import { remainingMs } from '@/game/engine/useCountdown'
@@ -164,6 +164,7 @@ function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
         data-slot="level-overlay-controls"
         className="flex flex-col gap-3 text-sm text-muted-foreground"
       >
+        {level.guardian && <GuardianNotice />}
         <p className="pointer-coarse:hidden short:hidden">
           Clique sur le piano ou joue au clavier :
         </p>
@@ -173,6 +174,24 @@ function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
         <CoinBalance className="mt-1" />
       </div>
     </Panel>
+  )
+}
+
+/** Règles d'un gardien, annoncées avant la partie : le combo en feu et la prime. */
+function GuardianNotice() {
+  return (
+    <div
+      data-slot="level-overlay-guardian"
+      className="flex items-start gap-2.5 rounded-lg border border-combo-fire/40 bg-combo-fire/10 p-2.5 text-foreground"
+    >
+      <Skull aria-hidden className="mt-0.5 size-4 shrink-0 text-combo-fire" />
+      <p className="text-xs leading-snug">
+        <strong className="font-semibold">Gardien.</strong> Sous combo, après{' '}
+        {GUARDIAN_RULES.fire.streak} bonnes réponses d’affilée, le combo s’enflamme : chaque note
+        vaut le triple. Sa première victoire rapporte{' '}
+        {GUARDIAN_RULES.bonusCoins.toLocaleString('fr-FR')} pièces de plus.
+      </p>
+    </div>
   )
 }
 

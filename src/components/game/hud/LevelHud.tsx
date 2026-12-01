@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
 import { FileMusic, Flame } from 'lucide-react'
 
-import { ITEM_RULES } from '@/game/config'
+import { COMBO_RULES, GUARDIAN_RULES, ITEM_RULES } from '@/game/config'
+import { comboTier } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
 import { spring } from '@/theme/motion'
@@ -64,6 +65,8 @@ export function LevelHud({
 }: LevelHudProps): ReactNode {
   const { level, correctCount, phase, score, combo, assist, scaleRun } = state
   const pulseId = useRisePulse(correctCount)
+  // Gardien : le combo s'enflamme (×3, orangé) après une longue série.
+  const fire = phase === 'playing' && comboTier(state) === 'fire'
   const reduceMotion = useReducedMotion()
 
   return (
@@ -90,6 +93,8 @@ export function LevelHud({
             score={score * scoreBoost}
             comboActive={combo !== null && scaleRun === null}
             triadBoost={triadBoost}
+            comboFire={fire}
+            multiplier={fire ? GUARDIAN_RULES.fire.multiplier : COMBO_RULES.multiplier}
             className="short:shrink-0"
           />
           <ItemChip
@@ -159,6 +164,7 @@ export function LevelHud({
             combo={combo}
             pausedAt={state.pausedAt ?? state.suspendedAt}
             bonusMs={state.perks.comboBonusMs}
+            fire={fire}
           />
         </div>
       </div>

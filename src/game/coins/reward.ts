@@ -10,6 +10,8 @@ export interface CoinReward {
   completion: number
   /** Étoiles qui ont valu la prime (0 sans prime). */
   stars: number
+  /** Prime d'un gardien vaincu pour la première fois (voir `GUARDIAN_RULES`) ; absente sinon. */
+  guardian?: number
   total: number
 }
 
@@ -26,13 +28,21 @@ export function completionCoins(stars: number, rules: CoinRules = COIN_RULES): n
 
 /**
  * Pièces d'une partie terminée : son score converti, plus la prime de ses
- * étoiles. Une défaite vaut zéro étoile : seul son score est converti.
+ * étoiles et, s'il y a lieu, celle d'un gardien. Une défaite vaut zéro
+ * étoile : seul son score est converti.
  */
 export function coinReward(
-  { score, stars }: { score: number; stars: number },
+  { score, stars, guardian = 0 }: { score: number; stars: number; guardian?: number },
   rules: CoinRules = COIN_RULES,
 ): CoinReward {
   const fromScore = coinsForScore(score, rules)
   const completion = completionCoins(stars, rules)
-  return { fromScore, completion, stars: completion > 0 ? stars : 0, total: fromScore + completion }
+  const prime = Math.max(0, Math.floor(guardian))
+  return {
+    fromScore,
+    completion,
+    stars: completion > 0 ? stars : 0,
+    ...(prime > 0 ? { guardian: prime } : {}),
+    total: fromScore + completion + prime,
+  }
 }

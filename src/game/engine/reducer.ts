@@ -1,4 +1,4 @@
-import { ASSIST_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
@@ -159,10 +159,17 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             { now: action.now, correct, reactionMs },
             state.perks.comboBonusMs,
           )
+      // Gardien : le combo s'enflamme après une longue série de bonnes réponses,
+      // comme celui du boss ; la note qui l'atteint n'en profite pas encore.
+      const fire =
+        state.level.guardian === true &&
+        step.multiplier > 1 &&
+        state.streak >= GUARDIAN_RULES.fire.streak
+      const comboMultiplier = fire ? GUARDIAN_RULES.fire.multiplier : step.multiplier
       const boosted =
         triadNote && correct
-          ? Math.max(step.multiplier, triadMultiplier(reactionMs))
-          : step.multiplier
+          ? Math.max(comboMultiplier, triadMultiplier(reactionMs))
+          : comboMultiplier
       // Note de la partition trouvée : elle vaut double, sans s'ajouter au combo
       // ni à l'anneau d'une triade (hors coup de pouce, jamais multiplié).
       const partitionNote =
@@ -192,6 +199,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ...(partitionNote && boosted < ITEM_RULES.partition.multiplier
           ? { partition: true as const }
           : {}),
+        ...(fire && correct ? { fire: true as const } : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount

@@ -2,7 +2,6 @@ export {
   bossUnlocked,
   EMPTY_PROGRESS,
   gameKey,
-  gameStatus,
   MAX_STARS,
   nextSlot,
   recordWin,

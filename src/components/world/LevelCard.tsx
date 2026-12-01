@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Lock, Star } from 'lucide-react'
+import { Lock, Skull, Star } from 'lucide-react'
 
 import { MAX_STARS, type ProgressStatus } from '@/game/progress'
 import { cn } from '@/lib/utils'
@@ -22,6 +22,8 @@ export interface LevelCardProps {
   games?: readonly number[]
   /** Nom complet, pour les lecteurs d'écran (« Corde de La »). */
   name: string
+  /** Gardien (voir `GUARDIAN_RULES`) : un crâne orangé le signale, même verrouillé. */
+  guardian?: boolean
   onSelect?: () => void
   className?: string
   /** Classes du bouton de la carte (sa hauteur, notamment). */
@@ -41,6 +43,7 @@ export function LevelCard({
   stars = null,
   games,
   name,
+  guardian = false,
   onSelect,
   className,
   cardClassName,
@@ -49,6 +52,7 @@ export function LevelCard({
   const won = games?.filter((count) => count > 0).length ?? 0
   const summary = [
     name,
+    guardian ? 'gardien' : null,
     STATUS_LABEL[status],
     stars ? `${stars} étoile${stars > 1 ? 's' : ''} sur ${MAX_STARS}` : null,
     games && games.length > 1 && !locked
@@ -61,6 +65,7 @@ export function LevelCard({
     <div
       data-slot="level-card"
       data-status={status}
+      data-guardian={guardian || undefined}
       className={cn('flex flex-col gap-2', className)}
     >
       <button
@@ -80,6 +85,16 @@ export function LevelCard({
       >
         {locked && (
           <Lock aria-hidden className="absolute top-2 right-2 size-3.5 text-muted-foreground/50" />
+        )}
+        {guardian && (
+          <Skull
+            aria-hidden
+            data-slot="level-card-guardian"
+            className={cn(
+              'absolute top-2 left-2 size-4 text-combo-fire drop-shadow-[0_0_6px_var(--combo-fire-glow)] short:top-1.5 short:left-1.5 short:size-3.5',
+              locked && 'opacity-60 drop-shadow-none',
+            )}
+          />
         )}
         <span className="text-4xl leading-none font-bold tracking-tight short:text-3xl">
           {heading}

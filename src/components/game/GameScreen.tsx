@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { RevealLayer } from '@/effects'
-import { ComboAura } from '@/effects/ambient'
+import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
-import { ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
 import { WORLD } from '@/game/levels/levels'
-import { rememberWin } from '@/game/progress'
-import { endScreenAt } from '@/game/engine/selectors'
+import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { consumeArmed, perksFor } from '@/game/items'
@@ -124,9 +124,12 @@ export function GameScreen({
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
   const ended = state.phase === 'won' || state.phase === 'lost'
+  // Gardien : sa première victoire paie une prime (fixée au départ de la partie).
+  const [guardianBonus, setGuardianBonus] = useState(0)
   const coins = useCoinReward(ended ? gameKey : null, {
     score: state.score * scoreBoost,
     stars: state.phase === 'won' ? rateGame(state).stars : 0,
+    guardian: state.phase === 'won' ? guardianBonus : 0,
   })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
@@ -145,6 +148,8 @@ export function GameScreen({
     const partition = used.includes('partition')
       ? partitionPositions(readStats(), boardPositions([state.level]), ITEM_RULES.partition.notes)
       : []
+    const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
+    setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
     game.start({ ...perksFor(inventory), partition })
   }
   // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
@@ -288,11 +293,22 @@ export function GameScreen({
   } = useBoardFit(layout.viewBox.width / layout.viewBox.height)
 
   // L'aura du combo passe sous les révélations, et les points jaillissent par-dessus.
+  // Sur un gardien, elle s'enflamme avec le combo ; elle garde sa couleur le
+  // temps de s'éteindre.
   const comboActive = playing && state.combo !== null
+  const tier = playing ? comboTier(state) : null
+  const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
+  if (tier && tier !== auraTier) setAuraTier(tier)
+  const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
-        <ComboAura active={comboActive} layout={layout} projection={projection} />
+        <ComboAura
+          active={comboActive}
+          layout={layout}
+          projection={projection}
+          config={auraConfig}
+        />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
@@ -302,7 +318,7 @@ export function GameScreen({
         />
       </>
     ),
-    [comboActive, state.lastResult, layout, scoreBoost],
+    [comboActive, auraConfig, state.lastResult, layout, scoreBoost],
   )
 
   return (
@@ -323,7 +339,7 @@ export function GameScreen({
         <div
           ref={boardRef}
           data-slot="game-board"
-          data-combo={comboActive || undefined}
+          data-combo={tier ?? undefined}
           className="relative w-full"
           style={{ maxWidth: boardMaxWidth }}
         >

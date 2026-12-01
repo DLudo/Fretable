@@ -292,6 +292,19 @@ export const BOSS_RULES = {
 } as const
 
 /**
+ * Gardiens : les parties 5, 10 et 15 de Neck of madness, les plus rapides de
+ * leur acte. Leur combo peut s'enflammer exactement comme celui du boss : combo
+ * en cours, après `fire.streak` bonnes réponses d'affilée, les notes suivantes
+ * valent `fire.multiplier` au lieu du double, jusqu'à la prochaine erreur ou
+ * la fin du combo. Les étoiles se jugent sans ce supplément. La première
+ * victoire sur un gardien rapporte `bonusCoins` pièces de plus.
+ */
+export const GUARDIAN_RULES = {
+  bonusCoins: 5000,
+  fire: { streak: BOSS_RULES.combo.fireCount, multiplier: BOSS_RULES.combo.fireMultiplier },
+} as const
+
+/**
  * Objets de l'inventaire, payés en pièces. Ils n'agissent, pour l'heure, qu'en
  * partie classique : le boss a ses propres règles de combo et de score.
  */

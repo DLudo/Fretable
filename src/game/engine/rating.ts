@@ -1,4 +1,11 @@
-import { GAME_FEEL, ITEM_RULES, RATING_RULES, type RatingRules } from '@/game/config'
+import {
+  COMBO_RULES,
+  GAME_FEEL,
+  GUARDIAN_RULES,
+  ITEM_RULES,
+  RATING_RULES,
+  type RatingRules,
+} from '@/game/config'
 import type { LevelConfig } from '@/game/levels/levels'
 import { basePoints, stepCombo, type ComboStep } from './scoring'
 import { playedMs } from './selectors'
@@ -75,6 +82,8 @@ export function retainedScore(results: readonly GuessResult[]): number {
     if (r.bonus === 'scale') continue
     // La partition double des notes que rien d'autre n'aurait multipliées : la notation l'ignore.
     if (r.partition) own += r.points / ITEM_RULES.partition.multiplier
+    // Le combo enflammé d'un gardien triple : la notation n'en retient que le double du combo.
+    else if (r.fire) own += (r.points * COMBO_RULES.multiplier) / GUARDIAN_RULES.fire.multiplier
     else if (!r.assisted) own += r.points
     else if (r.correct) {
       assistedPoints += r.points

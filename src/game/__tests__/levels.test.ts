@@ -19,9 +19,11 @@ describe('difficulté réglée sur un temps de réaction', () => {
     expect(6 * 4650 + 5 * GAME_FEEL.holdAfterCorrectMs).toBeLessThanOrEqual(30_000)
   })
 
-  it('cale chaque niveau du monde sur sa réaction cible, quelle que soit sa durée', () => {
-    for (const level of LEVELS) {
-      expect(Math.abs(maxAverageReactionMs(level) - WORLD.targetReactionMs)).toBeLessThan(200)
+  it('cale cordes et positions sur la réaction cible du monde, quelle que soit leur durée', () => {
+    for (const { levels } of WORLD.stages.slice(0, 2)) {
+      for (const { level } of levels) {
+        expect(Math.abs(maxAverageReactionMs(level) - WORLD.targetReactionMs)).toBeLessThan(200)
+      }
     }
   })
 })
@@ -64,12 +66,34 @@ describe('monde Nails Butcher', () => {
     }
   })
 
-  it('puis tout le manche : quinze parties de 2 minutes, avant le boss', () => {
-    const [neck] = WORLD.stages[2].levels
-    expect(neck.games).toBe(15)
-    expect(neck.level).toBe(FULL_NECK_LEVEL)
+  it('puis tout le manche : quinze parties de 2 minutes, de plus en plus rapides, avant le boss', () => {
+    const neck = WORLD.stages[2].levels
+    expect(neck).toHaveLength(15)
+    expect(neck[0].level).toBe(FULL_NECK_LEVEL)
     expect(FULL_NECK_LEVEL).toMatchObject({ number: 5, durationMs: 120_000, targetCount: 24 })
+    for (const { level, games } of neck) {
+      expect(games).toBe(1)
+      expect(level).toMatchObject({ durationMs: 120_000, strings: [0, 1, 2, 3, 4, 5] })
+    }
+    // L'allure monte en dents de scie : un répit suit chaque gardien.
+    expect(neck.map(({ level }) => level.targetCount)).toEqual([
+      24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 30, 30, 32, 33,
+    ])
+    expect(maxAverageReactionMs(neck[14].level)).toBeLessThan(3300)
     expect(WORLD.boss).toMatchObject({ name: 'Nails Butcher', stage: 'Abomination' })
+  })
+
+  it('clôt chaque acte de cinq parties par un gardien, le plus rapide de l’acte', () => {
+    const neck = WORLD.stages[2].levels.map(({ level }) => level)
+    expect(neck.flatMap((level, i) => (level.guardian ? [i + 1] : []))).toEqual([5, 10, 15])
+    expect(neck.map((level) => level.title).filter((title) => title.startsWith('Gardien'))).toEqual(
+      ['Gardien I · 5/15', 'Gardien II · 10/15', 'Gardien III · 15/15'],
+    )
+    for (const act of [0, 5, 10]) {
+      const counts = neck.slice(act, act + 5).map((level) => level.targetCount)
+      expect(counts[4]).toBe(Math.max(...counts))
+    }
+    expect(LEVELS.filter((level) => level.guardian)).toHaveLength(3)
   })
 
   it('range ses niveaux dans l’ordre du déblocage, chacun sous un identifiant unique', () => {

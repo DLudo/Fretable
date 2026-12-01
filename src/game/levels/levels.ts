@@ -21,6 +21,11 @@ export interface LevelConfig {
   strings: readonly number[]
   /** Réglages de notation propres au niveau (sinon `RATING_RULES`). */
   rating?: Partial<RatingRules>
+  /**
+   * Gardien (voir `GUARDIAN_RULES`) : un niveau plus rapide, dont le combo
+   * peut s'enflammer comme celui du boss, et dont la première victoire paie une prime.
+   */
+  guardian?: boolean
 }
 
 /**
@@ -51,7 +56,7 @@ export interface WorldLevel {
 
 /**
  * Forme d'une étape, qui dicte ses cartes : une par corde, une par position,
- * ou une par partie quand l'étape tient en un seul niveau.
+ * ou une par niveau numéroté (tout le manche).
  */
 export type StageKind = 'strings' | 'positions' | 'neck'
 
@@ -85,9 +90,12 @@ const ALL_FRETS = { min: 1, max: 12 } as const
 /** Monde du palier intermédiaire : 4,65 s de réaction moyenne par note. */
 const TARGET_REACTION_MS = 4650
 
-const paced = (level: Omit<LevelConfig, 'targetCount'>): LevelConfig => ({
+const paced = (
+  level: Omit<LevelConfig, 'targetCount'>,
+  reactionMs = TARGET_REACTION_MS,
+): LevelConfig => ({
   ...level,
-  targetCount: notesForPace(level.durationMs, TARGET_REACTION_MS),
+  targetCount: notesForPace(level.durationMs, reactionMs),
 })
 
 /** Nom d'une corde à vide (« Mi grave », « La »… « Mi aigu »). */
@@ -99,6 +107,31 @@ function stringName(stringIndex: number): string {
 }
 
 const ORDINALS = ['1re', '2e', '3e']
+const ROMAN = ['I', 'II', 'III']
+
+/**
+ * Neck of madness, partie par partie : l'allure visée (réaction moyenne, ms)
+ * monte en dents de scie, de celle du palier à celle du suivant. Trois actes
+ * de cinq parties, chacun clos par un gardien (le plus rapide de l'acte) et
+ * suivi d'un répit.
+ */
+const NECK_OF_MADNESS: readonly { reactionMs: number; guardian?: boolean }[] = [
+  { reactionMs: TARGET_REACTION_MS },
+  { reactionMs: TARGET_REACTION_MS },
+  { reactionMs: 4300 },
+  { reactionMs: 4300 },
+  { reactionMs: 4000, guardian: true },
+  { reactionMs: 4300 },
+  { reactionMs: 4000 },
+  { reactionMs: 3800 },
+  { reactionMs: 3800 },
+  { reactionMs: 3600, guardian: true },
+  { reactionMs: 3800 },
+  { reactionMs: 3600 },
+  { reactionMs: 3600 },
+  { reactionMs: 3400 },
+  { reactionMs: 3200, guardian: true },
+]
 
 /** Positions de la deuxième étape : les cases qu'elles couvrent, de la tête vers la caisse. */
 const POSITIONS = [
@@ -155,20 +188,25 @@ export const WORLD: World = {
       number: 3,
       title: 'Neck of madness',
       kind: 'neck',
-      // Tout le manche : quinze parties de 2 minutes.
-      levels: [
-        {
-          games: 15,
-          level: paced({
-            id: 'neck',
-            number: 5,
-            title: 'Tout le manche',
-            durationMs: 120_000,
-            frets: ALL_FRETS,
-            strings: ALL_STRINGS,
-          }),
-        },
-      ],
+      // Tout le manche : quinze parties de 2 minutes, de plus en plus rapides.
+      levels: (() => {
+        let guardians = 0
+        return NECK_OF_MADNESS.map(({ reactionMs, guardian = false }, i) => ({
+          games: 1,
+          level: paced(
+            {
+              id: `neck-${i + 1}`,
+              number: 5,
+              title: `${guardian ? `Gardien ${ROMAN[guardians++]}` : 'Tout le manche'} · ${i + 1}/${NECK_OF_MADNESS.length}`,
+              durationMs: 120_000,
+              frets: ALL_FRETS,
+              strings: ALL_STRINGS,
+              ...(guardian ? { guardian } : {}),
+            },
+            reactionMs,
+          ),
+        }))
+      })(),
     },
   ],
   boss: { name: 'Nails Butcher', stage: 'Abomination' },
@@ -192,5 +230,5 @@ export function levelIndexOf(id: string): number {
   return index
 }
 
-/** Tout le manche (toutes les cordes, cases 1 à 12) : le terrain du boss final. */
-export const FULL_NECK_LEVEL: LevelConfig = getLevel(levelIndexOf('neck'))
+/** Tout le manche (toutes les cordes, cases 1 à 12), à l'allure du palier : le terrain du boss final. */
+export const FULL_NECK_LEVEL: LevelConfig = getLevel(levelIndexOf('neck-1'))

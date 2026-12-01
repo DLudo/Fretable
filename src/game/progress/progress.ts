@@ -82,12 +82,6 @@ export function worldProgress(progress: Progress, world: World = WORLD): LevelPr
   )
 }
 
-/** État d'une partie d'un niveau (cartes de la troisième étape, une par partie). */
-export function gameStatus(level: LevelProgress, game: number): ProgressStatus {
-  if (level.stars[game] > 0) return 'complete'
-  return level.status !== 'locked' && level.stars.indexOf(0) === game ? 'current' : 'locked'
-}
-
 /** Prochaine partie à jouer dans le monde ; `null` quand tout est maîtrisé. */
 export function nextSlot(progress: Progress, world: World = WORLD): Slot | null {
   const current = worldProgress(progress, world).find((level) => level.status === 'current')

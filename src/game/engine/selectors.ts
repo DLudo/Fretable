@@ -1,4 +1,4 @@
-import { GAME_FEEL, SCALE_RULES } from '@/game/config'
+import { GAME_FEEL, GUARDIAN_RULES, SCALE_RULES } from '@/game/config'
 import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
@@ -65,6 +65,20 @@ export function gameReactionMs(results: readonly GuessResult[]): number | null {
       : [],
   )
   return times.length ? times.reduce((sum, ms) => sum + ms, 0) / times.length : null
+}
+
+/**
+ * Palier du combo en cours, pour la prochaine réponse : bleu (`combo`), ou
+ * enflammé (`fire`) sur un gardien après une longue série de bonnes réponses ;
+ * `null` sans combo.
+ */
+export function comboTier(
+  state: Pick<GameState, 'combo' | 'streak' | 'level'>,
+): 'combo' | 'fire' | null {
+  if (state.combo === null) return null
+  return state.level.guardian === true && state.streak >= GUARDIAN_RULES.fire.streak
+    ? 'fire'
+    : 'combo'
 }
 
 /** Durée du décompte 3, 2, 1 avant la première note (ms). */
