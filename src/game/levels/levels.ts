@@ -119,14 +119,14 @@ export const WORLD: World = {
       number: 1,
       title: 'Strings of the swamps',
       kind: 'strings',
-      // Les notes corde par corde : cinq parties de 30 s pour chacune des six cordes.
+      // Les notes corde par corde : une partie de 2 minutes pour chacune des six cordes.
       levels: ALL_STRINGS.map((stringIndex) => ({
-        games: 5,
+        games: 1,
         level: paced({
           id: `string-${stringIndex}`,
           number: 1,
           title: `Corde de ${stringName(stringIndex)}`,
-          durationMs: 30_000,
+          durationMs: 120_000,
           frets: ALL_FRETS,
           strings: [stringIndex],
         }),

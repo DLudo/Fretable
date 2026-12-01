@@ -51,7 +51,7 @@ export function LevelCard({
     name,
     STATUS_LABEL[status],
     stars ? `${stars} étoile${stars > 1 ? 's' : ''} sur ${MAX_STARS}` : null,
-    games && !locked
+    games && games.length > 1 && !locked
       ? `${won} partie${won > 1 ? 's' : ''} gagnée${won > 1 ? 's' : ''} sur ${games.length}`
       : null,
   ]
@@ -89,7 +89,8 @@ export function LevelCard({
         )}
         {stars !== null && stars > 0 && <StarRow count={stars} />}
       </button>
-      {games && !locked && <GameBar games={games} />}
+      {/* Une seule partie : ses étoiles sont celles de la carte, la barre n'apprendrait rien. */}
+      {games && games.length > 1 && !locked && <GameBar games={games} />}
     </div>
   )
 }

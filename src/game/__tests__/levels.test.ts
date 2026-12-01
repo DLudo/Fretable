@@ -31,14 +31,14 @@ describe('monde Nails Butcher', () => {
     expect(WORLD).toMatchObject({ tier: 4, tiers: 8, targetReactionMs: 4650 })
   })
 
-  it('maîtrise les notes corde par corde : six cordes, cinq parties de 30 s chacune', () => {
+  it('maîtrise les notes corde par corde : six cordes, une partie de 2 minutes chacune', () => {
     const [strings] = WORLD.stages
     expect(strings.levels.map(({ level }) => level.strings)).toEqual([[0], [1], [2], [3], [4], [5]])
     for (const { level, games } of strings.levels) {
-      expect(games).toBe(5)
+      expect(games).toBe(1)
       expect(level).toMatchObject({
-        durationMs: 30_000,
-        targetCount: 6,
+        durationMs: 120_000,
+        targetCount: 24,
         frets: { min: 1, max: 12 },
       })
     }

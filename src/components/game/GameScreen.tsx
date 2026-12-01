@@ -87,8 +87,10 @@ export function GameScreen({
   const { state } = game
   const { level } = state
   // Le rang de la partie suit le titre du niveau : bref dans le bandeau, en toutes lettres sur les panneaux.
-  const hudTitle = games ? `${level.title} · ${gameIndex + 1}/${games}` : level.title
-  const panelTitle = games ? `${level.title} · partie ${gameIndex + 1} sur ${games}` : level.title
+  // Un niveau d'une seule partie n'a pas de rang à montrer.
+  const ranked = games !== undefined && games > 1
+  const hudTitle = ranked ? `${level.title} · ${gameIndex + 1}/${games}` : level.title
+  const panelTitle = ranked ? `${level.title} · partie ${gameIndex + 1} sur ${games}` : level.title
   const layout = useMemo(() => createNeckLayout({ tuning: game.tuning }), [game.tuning])
   const playing = state.phase === 'playing'
 
