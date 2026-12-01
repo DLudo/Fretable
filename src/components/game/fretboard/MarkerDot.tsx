@@ -2,16 +2,17 @@ import { useState } from 'react'
 import { motion, type Transition } from 'motion/react'
 
 import { cn } from '@/lib/utils'
-import { duration, ease, spring } from '@/theme/motion'
+import { duration, ease } from '@/theme/motion'
 
-/** Apparition « note suivante ! » : pop très raide, posé en moins de 250 ms. */
-const POP_IN: Transition = spring.pop
+/**
+ * Apparition : un simple agrandissement, bref et sans dépassement, pour que
+ * la position se lise aussitôt (un ressort qui oscille obligeait à attendre).
+ */
+const GROW_IN: Transition = { duration: 0.1, ease: ease.outQuart }
 /** Disparition éclair : un effet de révélation prend le relais au même endroit. */
 const EXIT: Transition = { duration: duration.instant, ease: ease.inQuad }
 /** Respiration du halo : faible amplitude, en boucle. */
 const PULSE: Transition = { duration: duration.pulse, ease: ease.inOut, repeat: Infinity }
-/** Onde de choc à l'apparition. */
-const SHOCKWAVE: Transition = { duration: duration.reveal, ease: ease.outExpo }
 /** Étincelles de la triade : chacune part du point, s'éloigne et s'éteint, en boucle décalée. */
 const SPARK_COUNT = 8
 const SPARK_SECONDS = 1.5
@@ -107,7 +108,7 @@ export function MarkerDot({
       animate={{
         scale: 1,
         opacity: 1,
-        transition: reduceMotion ? { duration: duration.fast } : POP_IN,
+        transition: reduceMotion ? { duration: duration.fast } : GROW_IN,
       }}
       exit={{ scale: 0.4, opacity: 0, transition: EXIT }}
     >
@@ -134,21 +135,6 @@ export function MarkerDot({
         animate={reduceMotion ? undefined : { scale: [1, 1.12, 1], opacity: [0.7, 1, 0.7] }}
         transition={PULSE}
       />
-      {!reduceMotion && (
-        <motion.circle
-          data-slot="fretboard-marker-shockwave"
-          cx={cx}
-          cy={cy}
-          r={r}
-          fill="none"
-          className="stroke-marker"
-          strokeWidth={r * 0.22}
-          style={CENTERED}
-          initial={{ scale: 0.9, opacity: 0.9 }}
-          animate={{ scale: 2.5, opacity: 0 }}
-          transition={SHOCKWAVE}
-        />
-      )}
       <circle
         data-slot="fretboard-marker-shadow"
         cx={cx}
