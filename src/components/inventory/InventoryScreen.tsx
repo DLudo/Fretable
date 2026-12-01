@@ -13,7 +13,8 @@ export interface InventoryScreenProps {
 /**
  * Inventaire du joueur, qui fait aussi boutique : les consommables, à usage
  * unique, et les améliorations permanentes, payés avec les pièces gagnées en
- * jouant. Les objets n'agissent que sur les parties classiques.
+ * jouant. Les consommables agissent aussi contre le boss ; l'ampli, en partie
+ * classique seulement.
  */
 export function InventoryScreen({ onBack }: InventoryScreenProps): ReactNode {
   return (
@@ -28,12 +29,12 @@ export function InventoryScreen({ onBack }: InventoryScreenProps): ReactNode {
       <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-2 md:gap-6">
         <ItemSection
           title="Consommables"
-          hint="À usage unique : active-en un avant une partie classique, il sera consommé à son départ ; le médiator, lui, attend la partie où il te sauve."
+          hint="À usage unique : active-en un avant une partie ou un combat contre le boss, il sera consommé à son départ ; le médiator, lui, attend la partie où il te sauve."
           items={CONSUMABLES}
         />
         <ItemSection
           title="Améliorations permanentes"
-          hint="Achetées une fois, elles agissent sur toutes tes parties classiques."
+          hint="Achetées une fois, elles agissent sur toutes tes parties classiques (le boss n’a pas de jauge de combo)."
           items={UPGRADES}
         />
       </div>

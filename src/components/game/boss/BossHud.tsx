@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Heart, Skull } from 'lucide-react'
+import { AudioWaveform, Beer, FileMusic, Flame, Heart, HeartPulse, Skull } from 'lucide-react'
 
+import { ItemChip } from '@/components/game/hud/ItemChip'
 import { ScoreCounter } from '@/components/game/hud/ScoreCounter'
-import { BOSS_RULES } from '@/game/config'
+import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { bossComboTier, bossMultiplier, type BossState } from '@/game/boss'
 import { cn } from '@/lib/utils'
 import { LifeBar } from './LifeBar'
@@ -11,6 +12,12 @@ export interface BossHudProps {
   state: BossState
   /** Élément posé en tête de la ligne, à gauche du titre (interrupteur de mode). */
   leading?: ReactNode
+  /** Lampes en surchauffe : score affiché multiplié (1 : aucun effet). */
+  scoreBoost?: number
+  /** Partoche de l'enfer active : ses notes valent double. */
+  partition?: boolean
+  /** Bière active : multiplicateur de la chance des notes bonus (1 : aucun effet). */
+  bonusChance?: number
   className?: string
 }
 
@@ -21,7 +28,14 @@ export interface BossHudProps {
  * à chaque réussite et tombe à zéro quand le boss est vaincu ; le compteur dit
  * combien de coups lui ont été portés.
  */
-export function BossHud({ state, leading, className }: BossHudProps): ReactNode {
+export function BossHud({
+  state,
+  leading,
+  scoreBoost = 1,
+  partition = false,
+  bonusChance = 1,
+  className,
+}: BossHudProps): ReactNode {
   const total = BOSS_RULES.bossLife
   // Palier du combo pour la prochaine note : la pastille du score en affiche le multiplicateur.
   const tier = state.phase === 'playing' ? bossComboTier(state.combo) : null
@@ -38,10 +52,60 @@ export function BossHud({ state, leading, className }: BossHudProps): ReactNode 
             Boss final
           </span>
           <ScoreCounter
-            score={state.score}
+            score={state.score * scoreBoost}
             comboActive={tier !== null}
             comboFire={tier === 'fire'}
             multiplier={bossMultiplier(state.combo)}
+            className="short:shrink-0"
+          />
+          {/* Consommables du combat, à côté du score, comme en partie classique. */}
+          <ItemChip
+            active={scoreBoost > 1}
+            icon={Flame}
+            value={`×${scoreBoost}`}
+            label="Lampes en surchauffe : score multiplié par"
+            tone="bg-combo-fire text-combo-fire-foreground"
+            slot="boss-score-boost"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={partition}
+            icon={FileMusic}
+            value={`×${ITEM_RULES.partition.multiplier}`}
+            label="Partoche de l’enfer : tes notes les plus fragiles, chacune frappée multipliée par"
+            tone="bg-assist text-assist-foreground"
+            slot="boss-partition"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.revive && !state.revived}
+            icon={HeartPulse}
+            value=""
+            label="Médiator neuf : une seconde chance au K.O."
+            tone="bg-feedback-success text-feedback-success-foreground"
+            slot="boss-pick"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={bonusChance > 1}
+            icon={Beer}
+            value={`×${bonusChance}`}
+            label="Bière : chance de note bonus multipliée par"
+            tone="bg-triad text-triad-foreground"
+            slot="boss-beer"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.echo}
+            icon={AudioWaveform}
+            value={state.echoHeld ? '1/2' : ''}
+            label={
+              state.echoHeld
+                ? 'Pédale d’écho : un échec encaissé, le prochain rompt le combo'
+                : 'Pédale d’écho : un échec isolé ne rompt pas le combo'
+            }
+            tone="bg-combo text-combo-foreground"
+            slot="boss-echo"
             className="short:shrink-0"
           />
           <span

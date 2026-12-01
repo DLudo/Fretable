@@ -2,13 +2,21 @@ import type { ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { HeartPulse } from 'lucide-react'
 
-import type { Revival } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
 import { duration, ease, spring } from '@/theme/motion'
 
+/** Ce que le médiator neuf vient de rendre : temps, vies, ou part de la vie (boss). */
+export interface RevivalNotice {
+  id: number
+  bonusMs?: number
+  lives?: number
+  /** Contre le boss : part de la vie maximale rendue (0,5 : la moitié). */
+  lifeShare?: number
+}
+
 export interface ReviveBannerProps {
-  /** Annonce du médiator neuf en cours ; elle dure tant que le temps est figé. */
-  revival: Revival | null
+  /** Annonce du médiator neuf en cours ; `null` : rien à annoncer. */
+  revival: RevivalNotice | null
   className?: string
 }
 
@@ -19,7 +27,9 @@ export interface ReviveBannerProps {
  */
 export function ReviveBanner({ revival, className }: ReviveBannerProps): ReactNode {
   const reduceMotion = useReducedMotion()
-  const seconds = revival ? Math.round(revival.bonusMs / 1000) : 0
+  const seconds = Math.round((revival?.bonusMs ?? 0) / 1000)
+  const lives = revival?.lives ?? 0
+  const lifeShare = revival?.lifeShare ?? 0
   return (
     <AnimatePresence>
       {revival && (
@@ -44,9 +54,14 @@ export function ReviveBanner({ revival, className }: ReviveBannerProps): ReactNo
               +{seconds} s
             </span>
           )}
-          {revival.lives > 0 && (
+          {lives > 0 && (
             <span data-slot="revive-banner-lives" className="font-semibold tabular-nums">
-              +{revival.lives} {revival.lives > 1 ? 'vies' : 'vie'}
+              +{lives} {lives > 1 ? 'vies' : 'vie'}
+            </span>
+          )}
+          {lifeShare > 0 && (
+            <span data-slot="revive-banner-life" className="font-semibold tabular-nums">
+              vie à {Math.round(lifeShare * 100)} %
             </span>
           )}
         </motion.div>

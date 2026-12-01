@@ -4,9 +4,11 @@ import type { Random } from '@/game/engine/challenge'
 import { FULL_NECK_LEVEL, getLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
+import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import type { FretPosition } from '@/game/engine/types'
 import { createBossChart } from './chart'
 import { bossReducer, createBossState, nextBossEventAt } from './reducer'
-import type { BossAction, BossState } from './types'
+import { NO_BOSS_PERKS, type BossAction, type BossPerks, type BossState } from './types'
 
 const now = () => performance.now()
 
@@ -21,6 +23,15 @@ export function missCheckDelay(missAt: number, now: number): number | null {
 
 /** Réducteur aux réglages par défaut (`BOSS_RULES`), à la signature attendue par React. */
 const reduce = (state: BossState, action: BossAction): BossState => bossReducer(state, action)
+
+/** Consommables d'un combat : ceux du réducteur, et ceux qui façonnent la partition. */
+export interface BossLoadout {
+  perks?: BossPerks
+  /** Partoche de l'enfer : cases d'où tirer les notes du boss. */
+  positions?: readonly FretPosition[]
+  /** Bière : chance d'une note bonus multipliée (bornée à 1). */
+  bonusChance?: number
+}
 
 export interface BossGameOptions {
   tuning?: Tuning
@@ -42,10 +53,20 @@ export function useBossGame(options: BossGameOptions = {}) {
   const level = options.levelIndex === undefined ? FULL_NECK_LEVEL : getLevel(options.levelIndex)
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
 
-  const start = useCallback(() => {
-    const t = now()
-    dispatch({ type: 'start', now: t, notes: createBossChart(level, tuning, random, t) })
-  }, [level, tuning, random])
+  const start = useCallback(
+    ({ perks = NO_BOSS_PERKS, positions, bonusChance = 1 }: BossLoadout = {}) => {
+      const t = now()
+      const rules = {
+        ...BOSS_RULES,
+        bonus: { ...BOSS_RULES.bonus, chance: Math.min(1, BOSS_RULES.bonus.chance * bonusChance) },
+      }
+      // Médiator neuf : la vie qu'il rendra allonge la partition d'autant.
+      const extraLife = perks.revive ? BOSS_RULES.life.max * ITEM_RULES.pick.bossLifeShare : 0
+      const notes = createBossChart(level, tuning, random, t, rules, { positions, extraLife })
+      dispatch({ type: 'start', now: t, notes, perks })
+    },
+    [level, tuning, random],
+  )
 
   const press = useCallback((pc: PitchClass) => dispatch({ type: 'press', pc, at: now() }), [])
   const release = useCallback((pc: PitchClass) => dispatch({ type: 'release', pc, at: now() }), [])

@@ -16,6 +16,7 @@ import {
 } from '@/components/game/overlays'
 import { CoinBalance, CoinConversion } from '@/components/game/coins'
 import { formatLife } from '@/components/game/hud'
+import { ActiveItems } from '@/components/inventory/ActiveItems'
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import type { CoinReceipt } from '@/game/coins'
@@ -34,6 +35,8 @@ export interface BossOverlayProps {
   onStart: () => void
   /** Retour à l'accueil, proposé à la fin du combat. */
   onHome?: () => void
+  /** Lampes en surchauffe : le score affiché est multiplié. */
+  scoreBoost?: number
   className?: string
 }
 
@@ -48,6 +51,7 @@ export function BossOverlay({
   touch = false,
   onStart,
   onHome,
+  scoreBoost = 1,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -77,7 +81,13 @@ export function BossOverlay({
             {phase === 'ready' ? (
               <ReadyPanel touch={touch} onStart={onStart} />
             ) : (
-              <EndPanel state={state} coins={coins} onStart={onStart} onHome={onHome} />
+              <EndPanel
+                state={state}
+                coins={coins}
+                scoreBoost={scoreBoost}
+                onStart={onStart}
+                onHome={onHome}
+              />
             )}
           </PresenceLayer>
         </PresenceLayer>
@@ -126,6 +136,7 @@ function ReadyPanel({ touch, onStart }: { touch: boolean; onStart: () => void })
             <KeyboardMap onTouch />
           </>
         )}
+        <ActiveItems boss className="mt-1" />
         <CoinBalance className="mt-1" />
       </div>
     </Panel>
@@ -154,11 +165,13 @@ function bonusTally(state: BossState): string {
 function EndPanel({
   state,
   coins,
+  scoreBoost,
   onStart,
   onHome,
 }: {
   state: BossState
   coins: CoinReceipt | null
+  scoreBoost: number
   onStart: () => void
   onHome?: () => void
 }) {
@@ -192,7 +205,7 @@ function EndPanel({
         )}
       >
         {won && <RatingStars rating={rateBossFight(state)} />}
-        <ScoreLine score={state.score} />
+        <ScoreLine score={state.score * scoreBoost} />
       </div>
       {coins && (
         <CoinConversion

@@ -20,7 +20,28 @@ export interface BossNote {
    * tant de ms après `hitAt`, pendant que les notes suivantes se jouent.
    */
   holdMs?: number
+  /**
+   * Partoche de l'enfer : note tirée parmi les cases les plus fragiles du
+   * joueur ; frappée, elle vaut au moins double.
+   */
+  partition?: true
 }
+
+/**
+ * Consommables du joueur pour un combat (voir `ITEM_RULES`). Le score
+ * multiplié des lampes ne regarde que l'affichage et les pièces ; la bière et
+ * la partoche agissent sur la partition, à sa création.
+ */
+export interface BossPerks {
+  /** Médiator neuf : au premier K.O., le joueur se relève (`ITEM_RULES.pick.bossLifeShare`). */
+  revive: boolean
+  /** Pédale d'écho : un échec isolé ne rompt pas le combo. */
+  echo: boolean
+  /** Cordes neuves : durée (ms) des noms de notes, comptée dès l'arrivée de la première note. */
+  revealMs: number
+}
+
+export const NO_BOSS_PERKS: BossPerks = { revive: false, echo: false, revealMs: 0 }
 
 /** Issue du maintien d'une note tenue : tenue jusqu'au bout, ou lâchée trop tôt. */
 export interface BossHoldOutcome {
@@ -93,10 +114,23 @@ export interface BossState {
    * notes pas encore jugées partent d'autant plus tard.
    */
   suspendedAt: number | null
+  /** Consommables actifs pour ce combat. */
+  perks: BossPerks
+  /** Pédale d'écho : l'échec précédent a été pardonné au combo. */
+  echoHeld: boolean
+  /** Le médiator neuf a déjà relevé le joueur dans ce combat. */
+  revived: boolean
+  /** Dernière résurrection par le médiator neuf : son instant, pour l'annonce. */
+  revival: { id: number; at: number } | null
+  /**
+   * Cordes neuves : les noms des notes restent affichés jusqu'à cet instant
+   * (repoussé par une suspension) ; `null` sans elles.
+   */
+  revealUntil: number | null
 }
 
 export type BossAction =
-  | { type: 'start'; now: number; notes: readonly BossNote[] }
+  | { type: 'start'; now: number; notes: readonly BossNote[]; perks?: BossPerks }
   /** Frappe d'une touche à l'instant `at`. Trop tôt (avant la fenêtre), elle ne fait rien. */
   | { type: 'press'; pc: PitchClass; at: number }
   /** Relâchement d'une touche : met fin au maintien d'une note tenue sur cette touche. */

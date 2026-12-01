@@ -352,8 +352,9 @@ export const MODIFIER_RULES = {
 } as const
 
 /**
- * Objets de l'inventaire, payés en pièces. Ils n'agissent, pour l'heure, qu'en
- * partie classique : le boss a ses propres règles de combo et de score.
+ * Objets de l'inventaire, payés en pièces. Les consommables agissent en partie
+ * classique comme contre le boss, adaptés à ses règles (voir chacun) ; l'ampli,
+ * dont le boss n'a pas de jauge à allonger, en partie classique seulement.
  */
 export const ITEM_RULES = {
   /**
@@ -384,9 +385,11 @@ export const ITEM_RULES = {
    * gardien) et ne se consume qu'à ce moment-là : le joueur se relève là où il
    * était tombé, notes trouvées et score conservés, avec `timeShare` du temps
    * initial du niveau pour compléter les notes qui manquent (et ses vies
-   * rendues). Une fois par partie ; l'annonce fige le temps `introMs`.
+   * rendues). Une fois par partie ; l'annonce fige le temps `introMs`. Contre
+   * le boss, au K.O., il se relève avec `bossLifeShare` de sa vie maximale,
+   * sans pause : la partition continue.
    */
-  pick: { price: 20_000, timeShare: 0.5, introMs: 1800 },
+  pick: { price: 20_000, timeShare: 0.5, introMs: 1800, bossLifeShare: 0.5 },
   /**
    * Cordes neuves, à usage unique : pendant les `revealMs` premières
    * millisecondes de jeu (pauses non comprises), le nom de chaque note s'inscrit

@@ -12,7 +12,14 @@ const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
  * Objets qui agiront sur la prochaine partie classique, rappelés avant son
  * départ : consommables activés, améliorations acquises. Rien sans objet.
  */
-export function ActiveItems({ className }: { className?: string }): ReactNode {
+export function ActiveItems({
+  boss = false,
+  className,
+}: {
+  /** Contre le boss : l'ampli, sans jauge de combo à allonger, n'y est pas rappelé. */
+  boss?: boolean
+  className?: string
+}): ReactNode {
   const { inventory } = useWallet()
   const lamps = isArmed(inventory, 'lamps')
   const partition = isArmed(inventory, 'partition')
@@ -20,7 +27,7 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
   const strings = isArmed(inventory, 'strings')
   const beer = isArmed(inventory, 'beer')
   const echo = isArmed(inventory, 'echo')
-  const amp = hasUpgrade(inventory, 'amp50')
+  const amp = !boss && hasUpgrade(inventory, 'amp50')
   if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp) return null
   return (
     <ul
@@ -56,13 +63,13 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
       {beer && (
         <li className="inline-flex items-center gap-1 rounded-full bg-triad px-2 py-0.5 font-medium text-triad-foreground">
           <Beer aria-hidden className="size-3.5" />
-          Bière : triades ×{ITEM_RULES.beer.triadChanceMultiplier}
+          Bière : {boss ? 'notes bonus' : 'triades'} ×{ITEM_RULES.beer.triadChanceMultiplier}
         </li>
       )}
       {echo && (
         <li className="inline-flex items-center gap-1 rounded-full bg-combo px-2 py-0.5 font-medium text-combo-foreground">
           <AudioWaveform aria-hidden className="size-3.5" />
-          Pédale d’écho : une erreur pardonnée au combo
+          Pédale d’écho : {boss ? 'un échec pardonné' : 'une erreur pardonnée'} au combo
         </li>
       )}
       {amp && (
