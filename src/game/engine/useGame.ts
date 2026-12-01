@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
 import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
-import { hasNextLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
-import { createAssistChallenge, createChallenge, type Random } from './challenge'
+import {
+  createAssistChallenge,
+  createChallenge,
+  createChallengeAmong,
+  type Random,
+} from './challenge'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -14,7 +18,14 @@ import {
   type GameEventSnapshot,
 } from './events'
 import { createInitialState, gameReducer } from './reducer'
-import { deadlineAt, playStartsAt, scaleNoteDeadlineAt, startCountdownMs } from './selectors'
+import { drawLevel } from './modifiers'
+import {
+  deadlineAt,
+  noteDeadlineAt,
+  playStartsAt,
+  scaleNoteDeadlineAt,
+  startCountdownMs,
+} from './selectors'
 import {
   canStartTriad,
   createTriadVoicing,
@@ -22,7 +33,15 @@ import {
   scaleChallenge,
   triadChallenge,
 } from './triad'
-import type { AssistState, Challenge, GameState, TriadPlan } from './types'
+import {
+  NO_PERKS,
+  type AssistState,
+  type Challenge,
+  type FretPosition,
+  type GameState,
+  type Perks,
+  type TriadPlan,
+} from './types'
 
 export interface UseGameOptions {
   tuning?: Tuning
@@ -40,13 +59,13 @@ export interface GameController {
    * Une partie s'ouvre sur `phase: starting` (décompte 3, 2, 1), puis `phase: playing` et la première note.
    */
   events: GameEventBus
-  /** Démarre (ou redémarre) le niveau courant, après le décompte 3, 2, 1. */
-  start(): void
+  /**
+   * Démarre (ou redémarre) le niveau courant, après le décompte 3, 2, 1, avec
+   * les bonus du joueur (`perks`, aucun par défaut).
+   */
+  start(perks?: Perks): void
   /** Propose une réponse ; ignorée hors partie ou pendant une révélation. */
   guess(pc: PitchClass): void
-  /** Passe au niveau suivant s'il existe. */
-  nextLevel(): void
-  hasNextLevel: boolean
   /** Suspend la partie en cours (décompte compris) ; sans effet hors partie. */
   suspend(): void
   /** Reprend une partie suspendue, là où elle s'était arrêtée. */
@@ -63,26 +82,56 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   // Identifiants uniques sur toute la session : deux révélations ne partagent jamais une clé.
   const nextId = useRef(0)
+  // Avec une partition (ou sur un niveau qui vise les cases fragiles), les
+  // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
+  // section de cases en cours.
+  const { partition, focus } = state.perks
+  const { level, startedAt, pausedMs, pausedAt } = state
   const makeChallenge = useCallback(
-    (previous: Challenge | null, assist: AssistState | null = null) =>
+    (
+      previous: Challenge | null,
+      assist: AssistState | null = null,
+      positions: readonly FretPosition[] = partition.length > 0 ? partition : focus,
+    ) =>
       assist
         ? createAssistChallenge(
             ++nextId.current,
-            state.level,
+            level,
             tuning,
             random,
             assist.pc,
             previous,
             ASSIST_RULES.samePosition,
           )
-        : createChallenge(++nextId.current, state.level, tuning, random, previous),
-    [state.level, tuning, random],
+        : positions.length > 0
+          ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
+          : createChallenge(
+              ++nextId.current,
+              drawLevel({ level, startedAt, pausedMs, pausedAt }, now()),
+              tuning,
+              random,
+              previous,
+            ),
+    [level, startedAt, pausedMs, pausedAt, tuning, random, partition, focus],
   )
 
-  const start = useCallback(() => {
-    if (startCountdownMs() > 0) dispatch({ type: 'prepare', now: now() })
-    else dispatch({ type: 'start', now: now(), challenge: makeChallenge(null) })
-  }, [makeChallenge])
+  const start = useCallback(
+    (perks: Perks = NO_PERKS) => {
+      if (startCountdownMs() > 0) dispatch({ type: 'prepare', now: now(), perks })
+      else
+        dispatch({
+          type: 'start',
+          now: now(),
+          challenge: makeChallenge(
+            null,
+            null,
+            perks.partition.length > 0 ? perks.partition : perks.focus,
+          ),
+          perks,
+        })
+    },
+    [makeChallenge],
+  )
 
   const guess = useCallback(
     (pc: PitchClass) => dispatch({ type: 'guess', pc, now: now(), roll: random() }),
@@ -91,10 +140,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   const suspend = useCallback(() => dispatch({ type: 'suspend', now: now() }), [])
   const resume = useCallback(() => dispatch({ type: 'resume', now: now() }), [])
-
-  const nextLevel = useCallback(() => {
-    if (hasNextLevel(state.levelIndex)) dispatch({ type: 'load', levelIndex: state.levelIndex + 1 })
-  }, [state.levelIndex])
 
   // Fin du décompte : la partie démarre sur la première note, et le temps se met à courir.
   const playAt = playStartsAt(state)
@@ -111,7 +156,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { level, scaleRun, triadCooldown, triadIntro } = state
+  const { scaleRun, triadCooldown, triadIntro, challengeShownAt } = state
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
@@ -130,7 +175,16 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
+    // Au métronome, la note suivante tombe sur la mesure suivante, quelle que
+    // soit l'heure de la réponse ; sinon, après la révélation.
+    const metronome = level.modifiers?.metronome
+    const ordinary = !lastResult.challenge.triad && !lastResult.challenge.scale
+    const hold =
+      metronome && ordinary && challengeShownAt !== null
+        ? Math.max(0, challengeShownAt + metronome.intervalMs - now())
+        : lastResult.correct
+          ? GAME_FEEL.holdAfterCorrectMs
+          : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
@@ -189,6 +243,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     tuning,
     random,
     makeChallenge,
+    challengeShownAt,
   ])
 
   // Expiration du temps imparti (reprogrammée quand du temps est accordé).
@@ -201,6 +256,17 @@ export function useGame(options: UseGameOptions = {}): GameController {
     )
     return () => window.clearTimeout(timer)
   }, [phase, deadline])
+
+  // Anneau ou métronome : le délai de la note ordinaire s'écoule, elle est manquée.
+  const noteDeadline = noteDeadlineAt(state)
+  useEffect(() => {
+    if (noteDeadline === null) return
+    const timer = window.setTimeout(
+      () => dispatch({ type: 'noteTimeUp', now: Math.max(now(), noteDeadline) }),
+      Math.max(0, noteDeadline - now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [noteDeadline])
 
   // Parcours de gamme : l'anneau de la note en attente se vide, elle est manquée.
   const scaleDeadline = scaleNoteDeadlineAt(state)
@@ -270,8 +336,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     events,
     start,
     guess,
-    nextLevel,
-    hasNextLevel: hasNextLevel(state.levelIndex),
     suspend,
     resume,
   }

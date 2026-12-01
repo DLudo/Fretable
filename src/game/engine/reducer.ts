@@ -1,16 +1,18 @@
-import { ASSIST_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
-import { deadlineAt, scaleNoteDeadlineAt } from './selectors'
+import { livesLeft } from './modifiers'
+import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from './selectors'
 import { canStartTriad, triadMultiplier } from './triad'
-import type {
-  GameAction,
-  GameState,
-  GuessResult,
-  ScaleRunState,
-  TriadOutcome,
-  TriadState,
+import {
+  NO_PERKS,
+  type GameAction,
+  type GameState,
+  type GuessResult,
+  type ScaleRunState,
+  type TriadOutcome,
+  type TriadState,
 } from './types'
 
 export function createInitialState(levelIndex = 0): GameState {
@@ -41,6 +43,7 @@ export function createInitialState(levelIndex = 0): GameState {
     lastScaleRun: null,
     pausedAt: null,
     pausedMs: 0,
+    perks: NO_PERKS,
     suspendedAt: null,
     startingAt: null,
     startedAt: null,
@@ -109,6 +112,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         level: state.level,
         phase: 'starting',
         startingAt: action.now,
+        perks: action.perks ?? NO_PERKS,
       }
 
     case 'start':
@@ -120,6 +124,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         challenge: action.challenge,
         challengeShownAt: action.now,
         startedAt: action.now,
+        perks: action.perks ?? (state.phase === 'starting' ? state.perks : NO_PERKS),
       }
 
     case 'guess': {
@@ -135,6 +140,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (isExpired(state, action.now)) {
         return timeUp(state, deadlineAt(state)!)
       }
+      // Délai de la note (anneau, métronome) déjà écoulé : elle est manquée.
+      const noteDeadline = noteDeadlineAt(state)
+      if (noteDeadline !== null && action.now >= noteDeadline) {
+        return missNote(state, noteDeadline)
+      }
       const correct = action.pc === state.challenge.pc
       const streak = correct ? state.streak + 1 : 0
       const reactionMs = Math.max(0, action.now - (state.challengeShownAt ?? action.now))
@@ -149,11 +159,34 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const correctCount = state.correctCount + (correct && (!assisted || completesAssist) ? 1 : 0)
       const step: ComboStep = assisted
         ? { combo: null, fastStreak: 0, multiplier: 1, triggered: false }
-        : stepCombo(state.combo, state.fastStreak, { now: action.now, correct, reactionMs })
-      const multiplier =
+        : stepCombo(
+            state.combo,
+            state.fastStreak,
+            { now: action.now, correct, reactionMs },
+            state.perks.comboBonusMs,
+          )
+      // Gardien : le combo s'enflamme après une longue série de bonnes réponses,
+      // comme celui du boss ; la note qui l'atteint n'en profite pas encore.
+      const fire =
+        state.level.guardian === true &&
+        step.multiplier > 1 &&
+        state.streak >= GUARDIAN_RULES.fire.streak
+      const comboMultiplier = fire ? GUARDIAN_RULES.fire.multiplier : step.multiplier
+      const boosted =
         triadNote && correct
-          ? Math.max(step.multiplier, triadMultiplier(reactionMs))
-          : step.multiplier
+          ? Math.max(comboMultiplier, triadMultiplier(reactionMs))
+          : comboMultiplier
+      // Note de la partition trouvée : elle vaut double, sans s'ajouter au combo
+      // ni à l'anneau d'une triade (hors coup de pouce, jamais multiplié).
+      const partitionNote =
+        correct &&
+        !assisted &&
+        state.perks.partition.some(
+          (p) => p.stringIndex === state.challenge!.stringIndex && p.fret === state.challenge!.fret,
+        )
+      const multiplier = partitionNote
+        ? Math.max(boosted, ITEM_RULES.partition.multiplier)
+        : boosted
       const base = correct ? basePoints(reactionMs) : 0
       const result: GuessResult = {
         id: state.challenge.id,
@@ -169,6 +202,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         comboTriggered: step.triggered,
         assisted,
         ...(triadNote ? { bonus: 'triad' as const } : {}),
+        ...(partitionNote && boosted < ITEM_RULES.partition.multiplier
+          ? { partition: true as const }
+          : {}),
+        ...(fire && correct ? { fire: true as const } : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount
@@ -219,36 +256,39 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         fastStreak = 0
       }
 
-      return {
-        ...state,
-        phase: won ? 'won' : 'playing',
-        endedAt: won ? action.now : null,
-        locked: true,
-        correctCount,
-        mistakes: state.mistakes + (correct ? 0 : 1),
-        streak,
-        bestStreak: Math.max(state.bestStreak, streak),
-        score: state.score + result.points,
-        // La partie gagnée, combo et coup de pouce s'éteignent avec elle.
-        combo: won ? null : combo,
-        fastStreak,
-        assist: won ? null : assist,
-        assistUsed,
-        bonusTimeMs,
-        triad: won ? null : triad,
-        lastTriad,
-        // Une triade qui s'achève impose quelques notes ordinaires avant la suivante.
-        triadCooldown:
-          triadNote && triad === null
-            ? TRIAD_RULES.minNotesBetween
-            : triadNote
-              ? state.triadCooldown
-              : Math.max(0, state.triadCooldown - 1),
-        scaleRun,
-        pausedAt,
-        lastResult: result,
-        results,
-      }
+      return loseOnLives(
+        {
+          ...state,
+          phase: won ? 'won' : 'playing',
+          endedAt: won ? action.now : null,
+          locked: true,
+          correctCount,
+          mistakes: state.mistakes + (correct ? 0 : 1),
+          streak,
+          bestStreak: Math.max(state.bestStreak, streak),
+          score: state.score + result.points,
+          // La partie gagnée, combo et coup de pouce s'éteignent avec elle.
+          combo: won ? null : combo,
+          fastStreak,
+          assist: won ? null : assist,
+          assistUsed,
+          bonusTimeMs,
+          triad: won ? null : triad,
+          lastTriad,
+          // Une triade qui s'achève impose quelques notes ordinaires avant la suivante.
+          triadCooldown:
+            triadNote && triad === null
+              ? TRIAD_RULES.minNotesBetween
+              : triadNote
+                ? state.triadCooldown
+                : Math.max(0, state.triadCooldown - 1),
+          scaleRun,
+          pausedAt,
+          lastResult: result,
+          results,
+        },
+        action.now,
+      )
     }
 
     case 'announceTriad': {
@@ -312,6 +352,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.phase !== 'playing') return state
       return timeUp(state, action.now)
 
+    case 'noteTimeUp': {
+      const noteDeadline = noteDeadlineAt(state)
+      if (noteDeadline === null || action.now < noteDeadline) return state
+      return missNote(state, noteDeadline)
+    }
+
     case 'scaleNoteTimeUp': {
       // Anneau vide : la note du parcours est manquée, le parcours passe à la suivante.
       const scaleDeadline = scaleNoteDeadlineAt(state)
@@ -346,6 +392,68 @@ function resume(state: GameState, now: number): GameState {
     triadIntro: state.triadIntro && { ...state.triadIntro, at: state.triadIntro.at + suspendedFor },
     pausedMs: running ? state.pausedMs + suspendedFor : state.pausedMs,
     combo: running ? resumeCombo(state.combo, suspendedFor) : state.combo,
+  }
+}
+
+/**
+ * Note ordinaire manquée : son délai (anneau, métronome) s'est écoulé sans
+ * réponse. Elle compte comme une erreur, sans faire avancer la partie ; le
+ * combo continue (le temps seul l'épuise), mais la série repart de zéro.
+ */
+function missNote(state: GameState, now: number): GameState {
+  const challenge = state.challenge!
+  const step = stepCombo(
+    state.combo,
+    state.fastStreak,
+    { now, correct: false, reactionMs: 0 },
+    state.perks.comboBonusMs,
+  )
+  const result: GuessResult = {
+    id: challenge.id,
+    challenge,
+    guess: null,
+    correct: false,
+    streak: 0,
+    at: now,
+    reactionMs: null,
+    basePoints: 0,
+    multiplier: 1,
+    points: 0,
+    comboTriggered: false,
+    assisted: false,
+  }
+  return loseOnLives(
+    {
+      ...state,
+      locked: true,
+      mistakes: state.mistakes + 1,
+      streak: 0,
+      combo: step.combo,
+      fastStreak: step.fastStreak,
+      triadCooldown: Math.max(0, state.triadCooldown - 1),
+      lastResult: result,
+      results: [...state.results, result],
+    },
+    now,
+  )
+}
+
+/**
+ * Niveau à vies : la dernière erreur permise met fin à la partie, perdue, sur
+ * la révélation de la note fautive.
+ */
+function loseOnLives(state: GameState, now: number): GameState {
+  if (state.phase !== 'playing' || livesLeft(state) !== 0) return state
+  return {
+    ...state,
+    phase: 'lost',
+    endedAt: now,
+    combo: null,
+    assist: null,
+    triad: null,
+    scaleRun: null,
+    triadIntro: null,
+    pausedAt: null,
   }
 }
 
@@ -418,8 +526,9 @@ function advanceTriad(
 }
 
 /**
- * Réponse à une note du parcours de gamme : des points si elle est juste, rien
- * sinon (ni sur une fausse note, ni quand son anneau se vide, `pc` nul), et le
+ * Réponse à une note du parcours de gamme : juste, elle se paie au barème de son
+ * temps de réaction, comme toute réponse, mais sans multiplicateur ; rien sinon
+ * (ni sur une fausse note, ni quand son anneau se vide, `pc` nul), et le
  * parcours continue jusqu'au bout. Ni progression, ni série, ni
  * erreur comptée pour la partie, ni combo : sa jauge reste figée. À la dernière note, le supplément d'un
  * parcours sans faute s'ajoute et le temps reprend.
@@ -432,7 +541,9 @@ function guessScaleNote(
 ): GameState {
   const challenge = state.challenge!
   const correct = pc !== null && pc === challenge.pc
-  const points = correct ? SCALE_RULES.pointsPerNote : 0
+  // Anneau vide : pas de réponse, comme un temps écoulé (la bonne note est révélée).
+  const reactionMs = pc === null ? null : Math.max(0, now - (state.challengeShownAt ?? now))
+  const points = correct && reactionMs !== null ? basePoints(reactionMs) : 0
   const result: GuessResult = {
     id: challenge.id,
     challenge,
@@ -440,8 +551,7 @@ function guessScaleNote(
     correct,
     streak: state.streak,
     at: now,
-    // Anneau vide : pas de réponse, comme un temps écoulé (la bonne note est révélée).
-    reactionMs: pc === null ? null : Math.max(0, now - (state.challengeShownAt ?? now)),
+    reactionMs,
     basePoints: points,
     multiplier: 1,
     points,

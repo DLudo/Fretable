@@ -1,5 +1,6 @@
-import { GAME_FEEL, SCALE_RULES } from '@/game/config'
-import type { GameState } from './types'
+import { GAME_FEEL, GUARDIAN_RULES, SCALE_RULES } from '@/game/config'
+import { noteWindowMs } from './modifiers'
+import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
 export function totalDurationMs(state: Pick<GameState, 'level' | 'bonusTimeMs'>): number {
@@ -50,6 +51,55 @@ export function playedMs(
   const { startedAt, endedAt, pausedMs = 0 } = state
   if (startedAt === null || endedAt === null) return 0
   return Math.max(0, endedAt - startedAt - pausedMs)
+}
+
+/**
+ * Échéance de la note ordinaire en attente, quand le niveau lui impose un
+ * délai (anneau, métronome) : passé ce moment, elle est manquée. Ni les notes
+ * de triade, ni celles du parcours de gamme ou du coup de pouce n'en ont ;
+ * en pause ou suspendue, l'échéance attend la reprise.
+ */
+export function noteDeadlineAt(
+  state: Pick<
+    GameState,
+    'phase' | 'locked' | 'challenge' | 'challengeShownAt' | 'level' | 'pausedAt' | 'suspendedAt'
+  >,
+): number | null {
+  const { phase, locked, challenge, challengeShownAt, pausedAt, suspendedAt } = state
+  if (phase !== 'playing' || locked || !challenge || challengeShownAt === null) return null
+  if (challenge.triad || challenge.scale || challenge.assist) return null
+  if (pausedAt !== null || suspendedAt !== null) return null
+  const window = noteWindowMs(state.level)
+  return window === null ? null : challengeShownAt + window
+}
+
+/**
+ * Temps de réaction moyen d'une partie, celui de l'écran de fin : la moyenne
+ * des bonnes réponses (une erreur n'a rien trouvé), notes de triade comprises,
+ * mais sans le parcours de gamme, dont la forme s'affiche d'avance. Même
+ * mesure que le temps moyen de l'écran Statistiques. `null` sans bonne réponse.
+ */
+export function gameReactionMs(results: readonly GuessResult[]): number | null {
+  const times = results.flatMap((result) =>
+    result.correct && result.reactionMs !== null && result.bonus !== 'scale'
+      ? [result.reactionMs]
+      : [],
+  )
+  return times.length ? times.reduce((sum, ms) => sum + ms, 0) / times.length : null
+}
+
+/**
+ * Palier du combo en cours, pour la prochaine réponse : bleu (`combo`), ou
+ * enflammé (`fire`) sur un gardien après une longue série de bonnes réponses ;
+ * `null` sans combo.
+ */
+export function comboTier(
+  state: Pick<GameState, 'combo' | 'streak' | 'level'>,
+): 'combo' | 'fire' | null {
+  if (state.combo === null) return null
+  return state.level.guardian === true && state.streak >= GUARDIAN_RULES.fire.streak
+    ? 'fire'
+    : 'combo'
 }
 
 /** Durée du décompte 3, 2, 1 avant la première note (ms). */

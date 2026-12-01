@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { motion, useIsPresent } from 'motion/react'
-import { ArrowBigUp } from 'lucide-react'
+import { ArrowBigUp, House } from 'lucide-react'
 
 import { formatScore } from '@/components/game/hud'
 import {
@@ -11,11 +11,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import { NOTATION } from '@/game/config'
 import { keyHint } from '@/game/input/keymap'
 import { NATURAL_PCS, noteName } from '@/game/music/notes'
 import { cn } from '@/lib/utils'
+import { blurThen } from './transitions'
 
 /*
  * Briques communes aux écrans d'avant et d'après partie (niveau, boss).
@@ -131,5 +133,23 @@ export function KeyboardMap({ onTouch = false }: { onTouch?: boolean }) {
         pour jouer le dièse.
       </p>
     </>
+  )
+}
+
+/** Retour à l'accueil, parmi les actions d'un écran de fin. */
+export function HomeAction({
+  onHome,
+  variant = 'ghost',
+  className,
+}: {
+  onHome: () => void
+  variant?: 'ghost' | 'outline'
+  className?: string
+}) {
+  return (
+    <Button variant={variant} className={cn('w-full', className)} onClick={blurThen(onHome)}>
+      <House aria-hidden />
+      Retour à l’accueil
+    </Button>
   )
 }

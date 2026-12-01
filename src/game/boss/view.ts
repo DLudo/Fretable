@@ -1,5 +1,5 @@
 import { BOSS_RULES } from '@/game/config'
-import type { BossHit, BossNote, BossState } from './types'
+import type { BossHit, BossHoldOutcome, BossNote, BossState } from './types'
 
 /** Note à dessiner : en vol (`hit` nul) ou jugée, le temps de ses retours. */
 export interface VisibleBossNote {
@@ -9,6 +9,8 @@ export interface VisibleBossNote {
   current: boolean
   /** Rang dans la file des notes en vol : 0 pour celle à jouer, 1 pour la suivante… ; -1 si jugée. */
   rank: number
+  /** Note tenue : maintien en cours, et son issue une fois fini (`null` pour une note ordinaire). */
+  hold: { active: boolean; outcome: BossHoldOutcome | null } | null
 }
 
 /**
@@ -26,24 +28,35 @@ export function targetOpacity(rank: number): number {
 /**
  * Notes à dessiner à l'instant `now` : toutes celles en vol (parties et pas
  * encore jugées), la première étant celle à jouer, plus les notes jugées depuis
- * moins de `feedbackMs`, le temps de leurs retours. Combat fini, plus aucune
- * note en vol.
+ * moins de `feedbackMs`, le temps de leurs retours. Une note tenue reste à
+ * l'écran tant que dure son maintien, puis le temps du retour de son issue.
+ * Combat fini, plus aucune note en vol.
  */
 export function visibleBossNotes(
-  state: Pick<BossState, 'phase' | 'notes' | 'hits' | 'cursor'>,
+  state: Pick<BossState, 'phase' | 'notes' | 'hits' | 'cursor'> &
+    Partial<Pick<BossState, 'holding' | 'holds'>>,
   now: number,
   feedbackMs: number = BOSS_RULES.fadeMs,
 ): VisibleBossNote[] {
   const shown: VisibleBossNote[] = []
   state.notes.forEach((note, index) => {
     const hit = state.hits[index] ?? null
+    const hold = note.holdMs
+      ? {
+          active: state.holding?.index === index,
+          outcome: state.holds?.[index] ?? null,
+        }
+      : null
     if (hit) {
-      if (now - hit.at <= feedbackMs) shown.push({ note, hit, current: false, rank: -1 })
+      const lastAt = hold?.outcome?.at ?? hit.at
+      if (hold?.active || now - lastAt <= feedbackMs) {
+        shown.push({ note, hit, current: false, rank: -1, hold })
+      }
       return
     }
     if (state.phase === 'playing' && now >= note.launchAt) {
       const rank = index - state.cursor
-      shown.push({ note, hit, current: rank === 0, rank })
+      shown.push({ note, hit, current: rank === 0, rank, hold })
     }
   })
   return shown

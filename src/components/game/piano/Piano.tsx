@@ -19,6 +19,8 @@ export interface PianoFeedback {
 export interface PianoProps {
   /** Appui sur une touche (pointeur, ou touche focalisée + Entrée / Espace). */
   onPress: (pc: PitchClass) => void
+  /** Touche relâchée par le pointeur (notes tenues du boss). */
+  onRelease?: (pc: PitchClass) => void
   /** Notes maintenues au clavier d'ordinateur (état enfoncé). */
   pressed?: ReadonlySet<PitchClass>
   /** Maj maintenue : mode dièse. */
@@ -58,6 +60,7 @@ function feedbackFor(pc: PitchClass, feedback: PianoFeedback | null): PianoKeyFe
  */
 export function Piano({
   onPress,
+  onRelease,
   pressed = NO_KEYS,
   sharpMode = false,
   feedback = null,
@@ -99,6 +102,7 @@ export function Piano({
         feedbackKind={feedbackFor(pc, feedback)}
         nudgeId={nudge?.pc === pc ? nudge.id : null}
         onPress={handlePress}
+        onRelease={onRelease}
         style={box}
       />
     )

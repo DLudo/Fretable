@@ -6,6 +6,7 @@ import { PauseOverlay } from '@/components/game/overlays'
 import { Piano, type PianoFeedback } from '@/components/game/piano'
 import { useBoardFit } from '@/components/game/useBoardFit'
 import { useBoardImpact } from '@/components/game/useBoardImpact'
+import { ScorePopLayer, scorePopTone, type ScorePopTone } from '@/components/game/score-pops'
 import { RevealLayer } from '@/effects'
 import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward } from '@/game/coins'
@@ -98,6 +99,8 @@ function revealResultOf({
 export interface BossScreenProps {
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
+  /** Retour à l'accueil, proposé à la fin du combat. */
+  onHome?: () => void
   className?: string
 }
 
@@ -108,9 +111,9 @@ export interface BossScreenProps {
  * partis du même bas d'écran, jaillissent de son bord. Toute la logique vit
  * dans `useBossGame`.
  */
-export function BossScreen({ modeSwitch, className }: BossScreenProps) {
+export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
   const boss = useBossGame()
-  const { state, start, press, suspend, resume } = boss
+  const { state, start, press, release, suspend, resume } = boss
   const playing = state.phase === 'playing'
   const layout = useMemo(() => createNeckLayout({ tuning: boss.tuning }), [boss.tuning])
   // Sur écran tactile, sans clavier, on joue au piano.
@@ -165,7 +168,11 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
     if (suspended) resumeFight()
     else if (overlayVisible && !playing) startFight()
   }
-  const { sharpMode, pressed } = useKeyboardControls({ onNote: press, onConfirm: confirm })
+  const { sharpMode, pressed } = useKeyboardControls({
+    onNote: press,
+    onRelease: release,
+    onConfirm: confirm,
+  })
 
   // Mêmes retours qu'en mode classique : impact du manche et révélation de la note.
   const { ref: boardRef, impact } = useBoardImpact()
@@ -195,6 +202,15 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
     })
   }
   const reveal = revealed.result
+  // Points jaillis d'une note bonus : ambrés, comme elle a volé (sauf coup critique).
+  const popToneOf = useCallback(
+    (result: GuessResult): ScorePopTone => {
+      const tone = scorePopTone(result)
+      const bonus = notes.some((note) => note.id === result.challenge.id && note.bonus)
+      return bonus && tone !== 'crit' ? 'assist' : tone
+    },
+    [notes],
+  )
   // Le piano s'allume comme en partie classique : touche jouée, juste ou fausse,
   // et la bonne note sur une erreur ou un raté.
   const pianoFeedback = useMemo<PianoFeedback | null>(
@@ -242,9 +258,10 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
           floorRef={touch ? pianoRef : undefined}
         />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
+        <ScorePopLayer result={reveal} layout={layout} projection={projection} toneOf={popToneOf} />
       </>
     ),
-    [tier, auraConfig, state, reveal, layout, touch, pianoRef],
+    [tier, auraConfig, state, reveal, layout, touch, pianoRef, popToneOf],
   )
 
   // Annonce de chaque note à son départ, au moment où elle paraît à l'écran (soit
@@ -336,6 +353,7 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
           >
             <Piano
               onPress={press}
+              onRelease={release}
               pressed={pressed}
               sharpMode={sharpMode}
               feedback={pianoFeedback}
@@ -359,6 +377,7 @@ export function BossScreen({ modeSwitch, className }: BossScreenProps) {
           coins={coins}
           touch={touch}
           onStart={startFight}
+          onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeFight} />
       </main>

@@ -7,7 +7,7 @@ import {
   useTransform,
   type MotionValue,
 } from 'motion/react'
-import { Star } from 'lucide-react'
+import { Skull, Star } from 'lucide-react'
 
 import { formatScore } from '@/components/game/hud'
 import type { CoinReceipt } from '@/game/coins'
@@ -66,6 +66,9 @@ export function CoinConversion({
 }: CoinConversionProps): ReactNode {
   const reduceMotion = useReducedMotion() ?? false
   const { reward, before, after } = receipt
+  // Primes : celle des étoiles, et celle d'un gardien vaincu pour la première fois.
+  const guardian = reward.guardian ?? 0
+  const bonus = reward.completion + guardian
   const coins = useMotionValue(reduceMotion ? reward.total : 0)
   const balance = useMotionValue(reduceMotion ? after : before)
   const coinsText = useCount(coins)
@@ -109,7 +112,7 @@ export function CoinConversion({
       setStage('convert')
       await tween(coins, reward.fromScore, seconds)
       if (cancelled) return
-      if (reward.completion > 0) {
+      if (bonus > 0) {
         setStage('bonus')
         await sleep(BONUS_HOLD)
         if (cancelled) return
@@ -130,14 +133,18 @@ export function CoinConversion({
       cancelled = true
       running.forEach((r) => r.stop())
     }
-  }, [reduceMotion, delay, seconds, reward, before, after, coins, balance])
+  }, [reduceMotion, delay, seconds, reward, bonus, before, after, coins, balance])
 
   const summary =
     `${formatScore(reward.fromScore)} ${coinsWord(reward.fromScore)} pour le score` +
+    (reward.scoreMultiplier ? ` (multipliées par ${reward.scoreMultiplier})` : '') +
     (reward.completion > 0
       ? `, ${formatScore(reward.completion)} de prime pour ${reward.stars} étoile${reward.stars > 1 ? 's' : ''}`
       : '') +
+    (guardian > 0 ? `, ${formatScore(guardian)} de prime de gardien` : '') +
     `. Solde : ${formatScore(after)} ${coinsWord(after)}.`
+  // Prime de gardien : le crâne des gardiens de l'écran du monde.
+  const guardianMark = <Skull className="size-3.5" strokeWidth={2.25} aria-label="gardien" />
   const stars = (
     <span className="inline-flex">
       {Array.from({ length: reward.stars }, (_, i) => (
@@ -160,7 +167,7 @@ export function CoinConversion({
         aria-hidden
         data-slot="coin-conversion-row"
         className={cn(
-          'flex items-center gap-2 transition-opacity duration-300',
+          'flex flex-wrap items-center gap-x-2 gap-y-1 transition-opacity duration-300',
           !reached(stage, 'convert') && 'opacity-0',
         )}
       >
@@ -189,7 +196,7 @@ export function CoinConversion({
           <motion.span
             className="inline-block origin-left text-2xl font-semibold tracking-tight text-coin"
             animate={
-              stage === 'total' && reward.completion > 0 && !reduceMotion
+              stage === 'total' && bonus > 0 && !reduceMotion
                 ? { scale: [1, 1.2, 1] }
                 : { scale: 1 }
             }
@@ -198,27 +205,54 @@ export function CoinConversion({
             +<motion.span data-slot="coin-conversion-count">{coinsText}</motion.span>
           </motion.span>
           <span className="text-sm text-muted-foreground">{coinsWord(reward.total)}</span>
+          {reward.scoreMultiplier && (
+            <span
+              data-slot="coin-conversion-multiplier"
+              className="rounded-full border border-coin/50 px-1.5 text-xs font-semibold text-coin"
+            >
+              ×{reward.scoreMultiplier}
+            </span>
+          )}
         </span>
-        {reward.completion > 0 && (stage === 'bonus' || stage === 'merge') && (
-          <motion.span
-            data-slot="coin-conversion-bonus"
-            className="ml-1 inline-flex items-center gap-1 rounded-full bg-coin px-2 py-0.5 text-sm font-bold text-background shadow-[0_0_14px_var(--coin)] tabular-nums"
-            initial={{ scale: 0.2, opacity: 0, rotate: -14 }}
-            animate={
-              stage === 'merge'
-                ? { x: -72, scale: 0.3, opacity: 0, rotate: 0 }
-                : { x: 0, scale: 1, opacity: 1, rotate: 0 }
-            }
-            transition={
-              stage === 'merge' ? { duration: BONUS_FLIGHT, ease: ease.inQuad } : spring.pop
-            }
-          >
-            +{formatScore(reward.completion)}
-            {stars}
-          </motion.span>
-        )}
-        {/* La prime fondue, son détail reste lisible (et d'emblée en mouvement réduit). */}
-        {reward.completion > 0 && reached(stage, 'total') && (
+        {(stage === 'bonus' || stage === 'merge') &&
+          [
+            reward.completion > 0 && (
+              <>
+                +{formatScore(reward.completion)}
+                {stars}
+              </>
+            ),
+            guardian > 0 && (
+              <>
+                +{formatScore(guardian)}
+                {guardianMark}
+              </>
+            ),
+          ].map(
+            (content, i) =>
+              content && (
+                <motion.span
+                  key={i}
+                  data-slot={i === 0 ? 'coin-conversion-bonus' : 'coin-conversion-guardian'}
+                  className="ml-1 inline-flex items-center gap-1 rounded-full bg-coin px-2 py-0.5 text-sm font-bold text-background shadow-[0_0_14px_var(--coin)] tabular-nums"
+                  initial={{ scale: 0.2, opacity: 0, rotate: -14 }}
+                  animate={
+                    stage === 'merge'
+                      ? { x: -72, scale: 0.3, opacity: 0, rotate: 0 }
+                      : { x: 0, scale: 1, opacity: 1, rotate: 0 }
+                  }
+                  transition={
+                    stage === 'merge'
+                      ? { duration: BONUS_FLIGHT, ease: ease.inQuad }
+                      : { ...spring.pop, delay: i * 0.12 }
+                  }
+                >
+                  {content}
+                </motion.span>
+              ),
+          )}
+        {/* Les primes fondues, leur détail reste lisible (et d'emblée en mouvement réduit). */}
+        {bonus > 0 && reached(stage, 'total') && (
           <motion.span
             data-slot="coin-conversion-bonus-detail"
             className="inline-flex items-center gap-1 rounded-full border border-coin/50 px-1.5 py-0.5 text-xs font-semibold text-coin tabular-nums"
@@ -226,8 +260,20 @@ export function CoinConversion({
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: duration.base, ease: ease.outQuart }}
           >
-            dont +{formatScore(reward.completion)}
-            {stars}
+            dont
+            {reward.completion > 0 && (
+              <>
+                {' '}
+                +{formatScore(reward.completion)}
+                {stars}
+              </>
+            )}
+            {guardian > 0 && (
+              <>
+                {reward.completion > 0 && ' ·'} +{formatScore(guardian)}
+                {guardianMark}
+              </>
+            )}
           </motion.span>
         )}
       </div>

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useReducer } from 'react'
 
 import type { Random } from '@/game/engine/challenge'
-import { getLevel } from '@/game/levels/levels'
+import { FULL_NECK_LEVEL, getLevel } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { createBossChart } from './chart'
-import { bossReducer, createBossState, nextMissAt } from './reducer'
+import { bossReducer, createBossState, nextBossEventAt } from './reducer'
 import type { BossAction, BossState } from './types'
 
 const now = () => performance.now()
@@ -38,7 +38,8 @@ export interface BossGameOptions {
 export function useBossGame(options: BossGameOptions = {}) {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
-  const level = getLevel(options.levelIndex ?? 0)
+  // Le boss se joue sur tout le manche, sauf niveau imposé.
+  const level = options.levelIndex === undefined ? FULL_NECK_LEVEL : getLevel(options.levelIndex)
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
 
   const start = useCallback(() => {
@@ -47,13 +48,15 @@ export function useBossGame(options: BossGameOptions = {}) {
   }, [level, tuning, random])
 
   const press = useCallback((pc: PitchClass) => dispatch({ type: 'press', pc, at: now() }), [])
+  const release = useCallback((pc: PitchClass) => dispatch({ type: 'release', pc, at: now() }), [])
   const suspend = useCallback(() => dispatch({ type: 'suspend', at: now() }), [])
   const resume = useCallback(() => dispatch({ type: 'resume', at: now() }), [])
 
-  // Fenêtre de la note en cours close sans frappe : raté. Le minuteur revérifie
-  // tant que la fenêtre n'est pas réellement close, sans quoi un réveil précoce
-  // laisserait la note sans jugement (et la partie sans fin).
-  const missAt = nextMissAt(state)
+  // Fenêtre de la note en cours close sans frappe : raté ; maintien arrivé à
+  // son terme : tenu. Le minuteur revérifie tant que l'instant n'est pas
+  // réellement passé, sans quoi un réveil précoce laisserait la note sans
+  // jugement (et la partie sans fin).
+  const missAt = nextBossEventAt(state)
   useEffect(() => {
     if (missAt === null) return
     let timer = 0
@@ -67,5 +70,5 @@ export function useBossGame(options: BossGameOptions = {}) {
     return () => window.clearTimeout(timer)
   }, [missAt])
 
-  return { state, start, press, suspend, resume, tuning, level }
+  return { state, start, press, release, suspend, resume, tuning, level }
 }

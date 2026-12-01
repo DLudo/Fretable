@@ -49,6 +49,8 @@ export interface PianoKeyProps {
   /** Chaque nouvel id fait trembler la touche. */
   nudgeId: number | null
   onPress: (pc: PitchClass) => void
+  /** Dernier pointeur levé de la touche (notes tenues du boss). */
+  onRelease?: (pc: PitchClass) => void
   style?: CSSProperties
   className?: string
 }
@@ -133,6 +135,7 @@ export function PianoKey({
   feedbackKind,
   nudgeId,
   onPress,
+  onRelease,
   style,
   className,
 }: PianoKeyProps): ReactNode {
@@ -159,6 +162,7 @@ export function PianoKey({
   const release = (event: PointerEvent<HTMLButtonElement>) => {
     if (!pointers.current.delete(event.pointerId)) return
     setHeld(pointers.current.size > 0)
+    if (pointers.current.size === 0) onRelease?.(pc)
   }
 
   // Activation au clavier (touche focalisée + Entrée / Espace). Les clics issus

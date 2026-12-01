@@ -6,6 +6,8 @@ export {
   bossReducer,
   createBossState,
   gradeHit,
+  holdEndsAt,
+  nextBossEventAt,
   nextMissAt,
   windowOf,
   type BossRules,
@@ -13,6 +15,7 @@ export {
 export type {
   BossAction,
   BossHit,
+  BossHoldOutcome,
   BossJudged,
   BossJudgement,
   BossNote,

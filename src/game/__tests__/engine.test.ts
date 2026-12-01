@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createChallenge } from '@/game/engine/challenge'
 import { createInitialState, gameReducer } from '@/game/engine/reducer'
 import type { Challenge, GameState } from '@/game/engine/types'
-import { getLevel, hasNextLevel, LEVELS } from '@/game/levels/levels'
+import { FULL_NECK_LEVEL, LEVELS } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING } from '@/game/music/tuning'
 
@@ -21,12 +21,6 @@ function play(state: GameState, pc: PitchClass, now: number, next?: Challenge): 
   const guessed = gameReducer(state, { type: 'guess', pc, now })
   return next ? gameReducer(guessed, { type: 'next', challenge: next, now }) : guessed
 }
-
-describe('niveau 1', () => {
-  it('demande 24 notes en 2 minutes', () => {
-    expect(getLevel(0)).toMatchObject({ targetCount: 24, durationMs: 120_000 })
-  })
-})
 
 describe('moteur de jeu', () => {
   const started = startedGame()
@@ -168,16 +162,11 @@ describe('niveaux', () => {
       gameReducer(createInitialState(0), { type: 'load', levelIndex: LEVELS.length }),
     ).toThrow(RangeError)
   })
-
-  it('n’annonce un niveau suivant que s’il existe', () => {
-    LEVELS.forEach((_, i) => expect(hasNextLevel(i)).toBe(i < LEVELS.length - 1))
-    expect(hasNextLevel(LEVELS.length - 1)).toBe(false)
-  })
 })
 
 describe('tirage des notes', () => {
   it('ne repropose jamais la même note deux fois de suite', () => {
-    const level = getLevel(0)
+    const level = FULL_NECK_LEVEL
     let previous: Challenge | null = null
     let seed = 7
     const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646

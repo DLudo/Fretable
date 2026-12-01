@@ -144,8 +144,8 @@ export const SCALE_RULES = {
    * pentatonique ; une liste vide coupe le parcours (la triade reste).
    */
   kinds: ['pentatonic'] as readonly 'pentatonic'[],
-  /** Points par note juste du parcours. */
-  pointsPerNote: 150,
+  // Chaque note juste se paie au barème des réponses (`SCORING`), selon son
+  // temps de réaction, sans multiplicateur : le combo traverse le parcours, figé.
   /**
    * Délai de chaque note du parcours (ms), égrené par un anneau comme celui des
    * triades : le temps de la partie est suspendu, mais pas celui des notes.
@@ -180,12 +180,12 @@ export const RATING_RULES = {
    * côté temps (0,63 = 63 %). Figée : raccourcir le compte à rebours rend donc
    * les étoiles plus exigeantes, en même temps que le niveau. 63 % correspond
    * à une allure de 1,5 s par note sans erreur, sur 6 notes en 30 s comme sur
-   * les 24 notes en 2 minutes du niveau 1.
+   * les 24 notes en 2 minutes de « Tout le manche ».
    */
   referenceTimeShare: 0.63,
   /**
    * Allure étalon (ms par note, sans erreur) : le score qu'elle rapporte, combo
-   * compris, vaut la note maximale côté score (18 000 points au niveau 1).
+   * compris, vaut la note maximale côté score (18 000 points sur 24 notes).
    */
   referencePaceMs: 1500,
   /** Étoiles au plus quand le coup de pouce a servi (3 : aucun plafond). */
@@ -193,6 +193,34 @@ export const RATING_RULES = {
 }
 
 export type RatingRules = typeof RATING_RULES
+
+/**
+ * Carte du manche (écran Statistiques) : chaque case est jugée sur ses
+ * dernières réponses en partie classique, pour suivre le niveau actuel du
+ * joueur plutôt que tout son historique.
+ *
+ * Une case maîtrisée remplit deux exigences à la fois : assez de réponses
+ * justes (`masteredAccuracy`) et des réponses justes rapides en moyenne
+ * (`fastMs`). En deçà, sa maîtrise est celle de son point faible : la plus
+ * basse de deux notes, la réussite rapportée à l'exigence et la vitesse.
+ */
+export const STATS_RULES = {
+  /**
+   * Parties classiques retenues pour la carte du manche : les dernières seulement,
+   * car les angles morts d'un joueur évoluent et son historique entier les masquerait.
+   */
+  games: 5,
+  /** Réponses en deçà desquelles une case n'est pas encore jugée (« à confirmer »). */
+  minAttempts: 3,
+  /** Part de réponses justes exigée pour la maîtrise : 8 sur 10. */
+  masteredAccuracy: 0.8,
+  /** Temps de réaction moyen (ms) exigé pour la maîtrise : une seconde au plus. */
+  fastMs: 1000,
+  /** Temps de réaction moyen (ms) où la vitesse tombe à zéro : le seuil des réponses rapides du combo. */
+  slowMs: COMBO_RULES.fastReactionMs,
+  /** Maîtrise sous laquelle une case est fragile : moins de 4 sur 10, ou plus de 2 s en moyenne. */
+  weakBelow: 0.5,
+} as const
 
 /**
  * Boss final, façon StepMania (prototype) : les notes, tirées au hasard, partent
@@ -247,6 +275,25 @@ export const BOSS_RULES = {
    */
   bonus: { chance: 0.3, travelMs: 2500, multiplier: 3, earlyMs: 350, lateMs: 600 },
   /**
+   * Notes tenues, façon StepMania : une note naturelle du boss sur cinq
+   * (`chance` ; jamais un dièse, dont la touche Maj tenue changerait les autres
+   * notes au clavier) se frappe puis se maintient `durationMs`, pendant que les autres continuent
+   * d'arriver et se jouent avec d'autres doigts. Tenue jusqu'au bout (au plus
+   * `releaseGraceMs` d'avance), elle rapporte `points` (multipliés par le
+   * combo) et rend `heal` de vie ; lâchée trop tôt, elle coûte un raté de vie
+   * et rompt le combo. Une seule à la fois ; pendant qu'elle dure, et
+   * `keyGapMs` après, aucune autre note ne demande sa touche, ni ne monte dans
+   * son couloir.
+   */
+  hold: {
+    chance: 0.2,
+    durationMs: 4000,
+    releaseGraceMs: 150,
+    points: 1000,
+    heal: 3,
+    keyGapMs: 300,
+  },
+  /**
    * Étoiles d'une victoire, selon la vie restante quand le boss tombe, en
    * `parts` de la vie maximale : plus de `threeStarsAbove` parts (2/3), trois
    * étoiles ; au moins `twoStarsFrom` (1/3), deux ; en deçà, une. Une défaite
@@ -261,6 +308,76 @@ export const BOSS_RULES = {
    * revenir au piano ; la partition recule d'autant si besoin.
    */
   resumeLeadMs: 1500,
+} as const
+
+/**
+ * Gardiens : les parties 5, 10 et 15 de Neck of madness, les plus rapides de
+ * leur acte. Leur combo peut s'enflammer exactement comme celui du boss : combo
+ * en cours, après `fire.streak` bonnes réponses d'affilée, les notes suivantes
+ * valent `fire.multiplier` au lieu du double, jusqu'à la prochaine erreur ou
+ * la fin du combo. Les étoiles se jugent sans ce supplément. La première
+ * victoire sur un gardien rapporte `bonusCoins` pièces de plus.
+ */
+export const GUARDIAN_RULES = {
+  bonusCoins: 5000,
+  fire: { streak: BOSS_RULES.combo.fireCount, multiplier: BOSS_RULES.combo.fireMultiplier },
+} as const
+
+/**
+ * Ressorts des parties de Neck of madness (voir `LevelModifiers`), chacun
+ * annoncé avant la partie et rappelé par une icône sur sa carte.
+ */
+export const MODIFIER_RULES = {
+  /** Points faibles : part du manche, la plus fragile, où tombent les notes. */
+  weakShare: 0.5,
+  /** Angles morts : cases les plus fragiles où tombent les notes. */
+  blindSpots: 12,
+  /** Anneau : délai de chaque note ordinaire (ms), celui des notes de triade ; vide, la note est manquée. */
+  ringMs: TRIAD_RULES.fastReactionMs,
+  /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie. */
+  lives: 3,
+  /** Répit : les pièces du score sont multipliées. */
+  coinMultiplier: 2,
+  /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
+  comboBonusMs: 2000,
+  /**
+   * Métronome : une note par mesure, à trouver dans une fenêtre de
+   * `metronomeWindow` fois l'allure visée, puis révélée. Toute note doit tenir
+   * dans sa fenêtre (une allure moyenne ne suffit plus) : celle-ci est donc plus
+   * large que l'allure. La partie garde sa durée ; ses mesures moins
+   * `metronomeSlack` de marge donnent les notes à trouver.
+   */
+  metronomeWindow: 1.25,
+  metronomeSlack: 5,
+} as const
+
+/**
+ * Objets de l'inventaire, payés en pièces. Ils n'agissent, pour l'heure, qu'en
+ * partie classique : le boss a ses propres règles de combo et de score.
+ */
+export const ITEM_RULES = {
+  /**
+   * Lampes en surchauffe, à usage unique : un pari. Le score de la partie est
+   * multiplié, et les pièces qu'il rapporte avec lui ; les étoiles, elles, se
+   * jugent sur le score de base. Calibré sur des parties simulées (voir
+   * `simulateClassicGame`) : un joueur moyen récupère à peu près sa mise
+   * (entre 10 000 et 15 000 pièces de gain), un bon joueur la dépasse (entre
+   * 15 000 et 20 000) ; un test le vérifie à chaque changement de réglage.
+   */
+  lamps: { price: 15_000, scoreMultiplier: 5 },
+  /**
+   * Partition (« Partoche de l’enfer »), à usage unique : les notes ordinaires de la partie sont tirées
+   * parmi les `notes` cases les plus fragiles du joueur (écran Statistiques),
+   * et chacune trouvée vaut double (`multiplier`). Comme le combo et l'anneau
+   * d'une triade, ce ×2 ne s'ajoute à aucun autre : une note vaut au plus
+   * double. Les étoiles se jugent sans lui.
+   */
+  partition: { price: 20_000, notes: 12, multiplier: 2 },
+  /**
+   * Tête d'ampli 50 watts, permanente : la jauge du combo gagne 2 s, à son
+   * déclenchement comme en capacité (voir `COMBO_RULES`).
+   */
+  amp50: { price: 60_000, comboBonusMs: 2000 },
 } as const
 
 /**

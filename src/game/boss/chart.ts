@@ -2,6 +2,7 @@ import { BOSS_RULES } from '@/game/config'
 import { createChallenge, pick, type Random } from '@/game/engine/challenge'
 import type { Challenge } from '@/game/engine/types'
 import type { LevelConfig } from '@/game/levels/levels'
+import { isSharp } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { windowOf, type WindowRules } from './reducer'
 import type { BossNote } from './types'
@@ -13,6 +14,8 @@ type ChartRules = Pick<
   WindowRules & {
     /** Notes bonus : chance par intervalle, trajet, fenêtre (voir `BOSS_RULES.bonus`). */
     bonus: { chance: number; travelMs: number; earlyMs: number; lateMs: number }
+    /** Notes tenues : chance par note du boss, durée du maintien, battement de la touche (voir `BOSS_RULES.hold`). */
+    hold: { chance: number; durationMs: number; keyGapMs: number }
   }
 
 /**
@@ -62,6 +65,36 @@ export function createBossChart(
     const launchAt = startAt + rules.startDelayMs + i * rules.intervalMs
     regular.push({ id: 0, stringIndex, fret, pc, launchAt, hitAt: launchAt + rules.travelMs })
   }
+  // Certaines se tiennent, une à la fois : aucune ne commence avant que la
+  // touche de la précédente ait été relâchée.
+  // Deux notes tenues à l'écran en même temps ne partagent pas non plus de couloir.
+  // Seules les notes naturelles se tiennent : au clavier, un dièse tenu garderait
+  // Maj enfoncée, et toutes les notes jouées pendant ce temps deviendraient dièses.
+  let freeAt = Number.NEGATIVE_INFINITY
+  const holds: BossNote[] = []
+  for (let i = 0; i < count; i++) {
+    if (regular[i].hitAt <= freeAt || isSharp(regular[i].pc) || random() >= rules.hold.chance) {
+      continue
+    }
+    const hold = { ...regular[i], holdMs: rules.hold.durationMs }
+    const sharesLane = holds.some(
+      (other) =>
+        other.fret === hold.fret && overlaps(onScreen(other, rules), onScreen(hold, rules)),
+    )
+    if (sharesLane) continue
+    regular[i] = hold
+    holds.push(hold)
+    freeAt = hold.hitAt + rules.hold.durationMs + rules.hold.keyGapMs
+  }
+  // Pendant un maintien, aucune autre note ne demande sa touche ni ne monte dans
+  // son couloir : celles qui le feraient changent de case.
+  for (let i = 0; i < count; i++) {
+    const note = regular[i]
+    if (note.holdMs || !clashes(note, holds, rules)) continue
+    const neighbours = [regular[i - 1], regular[i + 1]].filter(Boolean)
+    const position = freePosition(note, neighbours, holds, level, tuning, random, rules)
+    if (position) regular[i] = { ...note, ...position }
+  }
   // Puis les notes bonus, à mi-chemin de la suivante (jamais après la dernière),
   // chacune placée parmi toutes les notes déjà posées.
   const notes = regular.slice()
@@ -69,21 +102,81 @@ export function createBossChart(
     if (random() >= rules.bonus.chance) continue
     const hitAt = regular[i].hitAt + rules.intervalMs / 2
     const timing = { launchAt: hitAt - rules.bonus.travelMs, hitAt, bonus: true as const }
-    const neighbours = [regular[i], regular[i + 1]]
+    // Ni la touche de ses voisines, ni celle d'une note tenue pendant ce temps.
+    const neighbours = [
+      regular[i],
+      regular[i + 1],
+      ...holds.filter((h) => holdsKey(h, hitAt, rules)),
+    ]
     const position = bonusPosition(timing, neighbours, notes, level, tuning, random, rules)
     if (position) notes.push({ id: 0, ...position, ...timing })
   }
   return notes.sort((a, b) => a.hitAt - b.hitAt).map((note, index) => ({ ...note, id: index + 1 }))
 }
 
-type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus'>
+type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'holdMs'>
 
 /**
  * Présence d'une note à l'écran : de son départ (anneau et couloir paraissent)
- * jusqu'à la fin de sa fenêtre, plus le fondu d'un fantôme manqué.
+ * jusqu'à la fin de sa fenêtre, plus le fondu d'un fantôme manqué ; pour une
+ * note tenue, jusqu'au terme de son maintien.
  */
 function onScreen(note: Timing, rules: ChartRules): { from: number; until: number } {
-  return { from: note.launchAt, until: note.hitAt + windowOf(note, rules).lateMs + rules.fadeMs }
+  const closes = note.hitAt + windowOf(note, rules).lateMs + rules.fadeMs
+  return { from: note.launchAt, until: Math.max(closes, note.hitAt + (note.holdMs ?? 0)) }
+}
+
+const overlaps = (a: { from: number; until: number }, b: { from: number; until: number }) =>
+  a.from < b.until && b.from < a.until
+
+/** La touche de la note tenue `hold` est occupée à l'instant `at` (maintien, puis battement). */
+function holdsKey(hold: BossNote, at: number, rules: ChartRules): boolean {
+  const from = hold.hitAt - windowOf(hold, rules).earlyMs
+  return at >= from && at <= hold.hitAt + (hold.holdMs ?? 0) + rules.hold.keyGapMs
+}
+
+/** La note demande la touche d'une note tenue, ou monte dans son couloir pendant qu'elle est à l'écran. */
+function clashes(note: BossNote, holds: readonly BossNote[], rules: ChartRules): boolean {
+  return holds.some(
+    (hold) =>
+      hold !== note &&
+      hold.hitAt !== note.hitAt &&
+      ((hold.pc === note.pc && holdsKey(hold, note.hitAt, rules)) ||
+        (hold.fret === note.fret && overlaps(onScreen(hold, rules), onScreen(note, rules)))),
+  )
+}
+
+/**
+ * Nouvelle case d'une note qui gênerait un maintien : hors des couloirs des
+ * notes tenues à l'écran en même temps qu'elle, sur une touche ni tenue à son
+ * instant, ni celle de ses voisines. `null` si aucune ne convient (la note
+ * garde alors la sienne).
+ */
+function freePosition(
+  note: BossNote,
+  neighbours: readonly BossNote[],
+  holds: readonly BossNote[],
+  level: LevelConfig,
+  tuning: Tuning,
+  random: Random,
+  rules: ChartRules,
+): Pick<BossNote, 'stringIndex' | 'fret' | 'pc'> | null {
+  const span = onScreen(note, rules)
+  const blockedFrets = new Set(
+    holds.filter((hold) => overlaps(onScreen(hold, rules), span)).map((hold) => hold.fret),
+  )
+  const blockedPcs = new Set([
+    ...neighbours.map((n) => n.pc),
+    ...holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc),
+  ])
+  const candidates: Pick<BossNote, 'stringIndex' | 'fret' | 'pc'>[] = []
+  for (const stringIndex of level.strings) {
+    for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
+      const pc = pitchClassAt(tuning, stringIndex, fret)
+      if (!blockedFrets.has(fret) && !blockedPcs.has(pc)) candidates.push({ stringIndex, fret, pc })
+    }
+  }
+  return candidates.length > 0 ? pick(candidates, random) : null
 }
 
 /**

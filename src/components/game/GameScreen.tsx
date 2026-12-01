@@ -1,13 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { RevealLayer } from '@/effects'
-import { ComboAura } from '@/effects/ambient'
-import { gameCoinKey, useCoinReward } from '@/game/coins'
-import { SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
+import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
+import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { endScreenAt } from '@/game/engine/selectors'
+import { WORLD } from '@/game/levels/levels'
+import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { noteWindowMs } from '@/game/engine/modifiers'
+import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
+import { consumeArmed, perksFor } from '@/game/items'
+import {
+  answerOf,
+  boardPositions,
+  partitionPositions,
+  readStats,
+  rememberAnswer,
+} from '@/game/stats'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -22,6 +33,7 @@ import { LevelOverlay, PauseOverlay } from './overlays'
 import { Piano, type PianoFeedback } from './piano'
 import { StartCountdown } from './StartCountdown'
 import { ScaleBanner } from './ScaleBanner'
+import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
 import { TriadIntro } from './TriadIntro'
 import { useBoardFit } from './useBoardFit'
@@ -29,9 +41,33 @@ import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
 
+/**
+ * Suite d'une partie gagnée : la partie suivante du même niveau (lancée
+ * aussitôt), le niveau suivant (écran « prêt »), ou le boss.
+ */
+export interface NextGame {
+  kind: 'game' | 'level' | 'boss'
+  go: () => void
+}
+
+const NEXT_LABEL: Record<NextGame['kind'], string> = {
+  game: 'Partie suivante',
+  level: 'Niveau suivant',
+  boss: `Affronter ${WORLD.boss.name}`,
+}
+
 export interface GameScreenProps {
+  /** Niveau joué (index dans `LEVELS`) ; l'écran se remonte pour en changer. */
+  levelIndex?: number
+  /** Rang de la partie dans son niveau (à partir de 0), et parties qu'il compte. */
+  game?: number
+  games?: number
+  /** Suite proposée après une victoire ; `null` : rejouer seulement. */
+  next?: NextGame | null
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
+  /** Retour à l'accueil, proposé à la fin de la partie. */
+  onHome?: () => void
   className?: string
 }
 
@@ -39,9 +75,23 @@ export interface GameScreenProps {
  * Écran de jeu : assemble HUD, manche, piano, révélations et overlays.
  * Toute la logique vit dans `useGame` ; ce composant ne fait que du câblage.
  */
-export function GameScreen({ modeSwitch, className }: GameScreenProps) {
-  const game = useGame()
+export function GameScreen({
+  levelIndex = 0,
+  game: gameIndex = 0,
+  games,
+  next = null,
+  modeSwitch,
+  onHome,
+  className,
+}: GameScreenProps) {
+  const game = useGame({ initialLevel: levelIndex })
   const { state } = game
+  const { level } = state
+  // Le rang de la partie suit le titre du niveau : bref dans le bandeau, en toutes lettres sur les panneaux.
+  // Un niveau d'une seule partie n'a pas de rang à montrer.
+  const ranked = games !== undefined && games > 1
+  const hudTitle = ranked ? `${level.title} · ${gameIndex + 1}/${games}` : level.title
+  const panelTitle = ranked ? `${level.title} · partie ${gameIndex + 1} sur ${games}` : level.title
   const layout = useMemo(() => createNeckLayout({ tuning: game.tuning }), [game.tuning])
   const playing = state.phase === 'playing'
 
@@ -60,15 +110,30 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
   const overlayVisible =
     overlayAt === null || overlayAt === state.endedAt || overlayShownFor === state.endedAt
 
+  // Objets du joueur : ses améliorations agissent sur chaque partie ; les
+  // consommables activés, sur la prochaine seulement (voir `startGame`). Les
+  // lampes en surchauffe multiplient le score affiché et ses pièces ; les
+  // étoiles, elles, se jugent sur le score de base.
+  const { inventory } = useWallet()
+  const [scoreBoost, setScoreBoost] = useState(1)
+
+  // Identifiant de la partie en cours : il regroupe ses réponses sur la carte
+  // du manche et garantit qu'elle ne crédite ses pièces qu'une fois.
+  const gameKey =
+    state.startedAt === null ? null : gameCoinKey(`classic:${state.levelIndex}`, state.startedAt)
+
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
   const ended = state.phase === 'won' || state.phase === 'lost'
-  const coins = useCoinReward(
-    ended && state.startedAt !== null
-      ? gameCoinKey(`classic:${state.levelIndex}`, state.startedAt)
-      : null,
-    { score: state.score, stars: state.phase === 'won' ? rateGame(state).stars : 0 },
-  )
+  // Gardien : sa première victoire paie une prime (fixée au départ de la partie).
+  const [guardianBonus, setGuardianBonus] = useState(0)
+  const coins = useCoinReward(ended ? gameKey : null, {
+    score: state.score * scoreBoost,
+    stars: state.phase === 'won' ? rateGame(state).stars : 0,
+    guardian: state.phase === 'won' ? guardianBonus : 0,
+    // Répit : les pièces du score sont multipliées.
+    multiplier: level.modifiers?.coinMultiplier ?? 1,
+  })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
@@ -80,8 +145,49 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
   // en plein écran, verrouillé en paysage quand l'appareil le permet.
   const startGame = () => {
     void requestLandscape()
-    game.start()
+    const used = consumeArmed(['lamps', 'partition'])
+    setScoreBoost(used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1)
+    // Partition : les cases les plus fragiles du joueur, dans le périmètre du niveau.
+    const board = boardPositions([state.level])
+    const partition = used.includes('partition')
+      ? partitionPositions(readStats(), board, ITEM_RULES.partition.notes)
+      : []
+    // Points faibles, angles morts : les notes tombent dans les cases les plus
+    // fragiles du joueur (jamais jouées comprises), sans rien doubler.
+    const focusRule = level.modifiers?.focus
+    const focus = focusRule
+      ? partitionPositions(
+          readStats(),
+          board,
+          'share' in focusRule ? Math.round(board.length * focusRule.share) : focusRule.count,
+        )
+      : []
+    const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
+    setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
+    const perks = perksFor(inventory)
+    game.start({
+      ...perks,
+      // Répit : le combo dure plus longtemps, en plus des amplis.
+      comboBonusMs: perks.comboBonusMs + (level.modifiers?.comboBonusMs ?? 0),
+      partition,
+      focus,
+    })
   }
+  // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
+  const nextAction = next && {
+    label: NEXT_LABEL[next.kind],
+    onClick: () => {
+      next.go()
+      if (next.kind === 'game') startGame()
+    },
+  }
+
+  // Progression dans le monde : une partie gagnée retient ses étoiles (la meilleure note reste).
+  const winStars = state.phase === 'won' ? rateGame(state).stars : null
+  useEffect(() => {
+    if (winStars !== null) rememberWin(level.id, gameIndex, winStars)
+  }, [winStars, level.id, gameIndex, state.endedAt])
+
   const resumeGame = () => {
     void requestLandscape()
     game.resume()
@@ -93,7 +199,7 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
     if (!overlayVisible) return
     if (state.phase === 'ready' || state.phase === 'lost') startGame()
     else if (state.phase === 'won') {
-      if (game.hasNextLevel) game.nextLevel()
+      if (nextAction) nextAction.onClick()
       else startGame()
     }
   }
@@ -120,6 +226,7 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
 
   // Anneau de la note de triade en cours : il pilote l'anneau du manche et la pastille « ×2 ».
   const ringRunning = useTriadRing(state)
+  const noteWindow = noteWindowMs(level)
   // En pause, la note à deviner se cache : pas question de la chercher à loisir.
   const marker =
     playing && !suspended && !state.locked && state.challenge
@@ -147,7 +254,13 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
                   countdownMs: SCALE_RULES.noteMs,
                   countdownEndsAt: (state.challengeShownAt ?? 0) + SCALE_RULES.noteMs,
                 }
-              : {}),
+              : // Anneau, métronome : chaque note ordinaire a son délai ; vide, elle est manquée.
+                noteWindow !== null && !state.challenge.assist
+                ? {
+                    countdownMs: noteWindow,
+                    countdownEndsAt: (state.challengeShownAt ?? 0) + noteWindow,
+                  }
+                : {}),
         }
       : null
 
@@ -184,6 +297,17 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
     }))
   }, [run, triad, locked])
 
+  // Carte du manche (écran Statistiques) : chaque réponse est retenue avec sa
+  // partie, dont seules les dernières comptent.
+  useEffect(
+    () =>
+      game.events.on('guess', (result) => {
+        const answer = answerOf(result)
+        if (answer && gameKey) rememberAnswer(gameKey, answer)
+      }),
+    [game.events, gameKey],
+  )
+
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()
   useEffect(
@@ -196,21 +320,45 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
     maxWidth: boardMaxWidth,
   } = useBoardFit(layout.viewBox.width / layout.viewBox.height)
 
-  // L'aura du combo passe sous les révélations.
+  // L'aura du combo passe sous les révélations, et les points jaillissent par-dessus.
+  // Sur un gardien, elle s'enflamme avec le combo ; elle garde sa couleur le
+  // temps de s'éteindre.
   const comboActive = playing && state.combo !== null
+  const tier = playing ? comboTier(state) : null
+  const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
+  if (tier && tier !== auraTier) setAuraTier(tier)
+  const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
-        <ComboAura active={comboActive} layout={layout} projection={projection} />
+        <ComboAura
+          active={comboActive}
+          layout={layout}
+          projection={projection}
+          config={auraConfig}
+        />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
+        <ScorePopLayer
+          result={state.lastResult}
+          layout={layout}
+          projection={projection}
+          boost={scoreBoost}
+        />
       </>
     ),
-    [comboActive, state.lastResult, layout],
+    [comboActive, auraConfig, state.lastResult, layout, scoreBoost],
   )
 
   return (
     <div data-slot="game-screen" className={cn('flex h-dvh flex-col overflow-hidden', className)}>
-      <LevelHud state={state} triadBoost={ringRunning} leading={modeSwitch} className="shrink-0" />
+      <LevelHud
+        state={state}
+        triadBoost={ringRunning}
+        scoreBoost={scoreBoost}
+        leading={modeSwitch}
+        title={hudTitle}
+        className="shrink-0"
+      />
       <main
         ref={mainRef}
         data-slot="game-stage"
@@ -219,7 +367,7 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
         <div
           ref={boardRef}
           data-slot="game-board"
-          data-combo={comboActive || undefined}
+          data-combo={tier ?? undefined}
           className="relative w-full"
           style={{ maxWidth: boardMaxWidth }}
         >
@@ -244,7 +392,7 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
         >
           <AssistBanner assist={playing ? state.assist : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
-          <ScaleBanner outcome={playing ? state.lastScaleRun : null} />
+          <ScaleBanner outcome={playing ? state.lastScaleRun : null} scoreBoost={scoreBoost} />
         </div>
         {/* Annonce d'une triade : la partie est en pause le temps qu'elle passe. */}
         <TriadIntro intro={playing ? state.triadIntro : null} suspended={suspended} />
@@ -252,9 +400,11 @@ export function GameScreen({ modeSwitch, className }: GameScreenProps) {
           state={state}
           visible={overlayVisible}
           coins={coins}
-          hasNextLevel={game.hasNextLevel}
+          scoreBoost={scoreBoost}
+          title={panelTitle}
+          next={nextAction}
           onStart={startGame}
-          onNextLevel={game.nextLevel}
+          onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeGame} />
       </main>
