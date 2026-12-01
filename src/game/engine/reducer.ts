@@ -27,6 +27,8 @@ export function createInitialState(levelIndex = 0): GameState {
     mistakes: 0,
     streak: 0,
     bestStreak: 0,
+    comboStreak: 0,
+    echoHeld: false,
     score: 0,
     fastStreak: 0,
     combo: null,
@@ -176,7 +178,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const fire =
         state.level.guardian === true &&
         step.multiplier > 1 &&
-        state.streak >= GUARDIAN_RULES.fire.streak
+        state.comboStreak >= GUARDIAN_RULES.fire.streak
       const comboMultiplier = fire ? GUARDIAN_RULES.fire.multiplier : step.multiplier
       const boosted =
         triadNote && correct
@@ -216,7 +218,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount
 
-      let { combo, fastStreak } = step
+      const echo = echoStep(state, correct, step)
+      let { combo } = step
+      let { fastStreak } = echo
       let assist = state.assist
       let assistUsed = state.assistUsed
       let bonusTimeMs = state.bonusTimeMs
@@ -272,6 +276,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           mistakes: state.mistakes + (correct ? 0 : 1),
           streak,
           bestStreak: Math.max(state.bestStreak, streak),
+          comboStreak: echo.comboStreak,
+          echoHeld: echo.echoHeld,
           score: state.score + result.points,
           // La partie gagnée, combo et coup de pouce s'éteignent avec elle.
           combo: won ? null : combo,
@@ -437,6 +443,7 @@ function missNote(state: GameState, now: number): GameState {
     comboTriggered: false,
     assisted: false,
   }
+  const echo = echoStep(state, false, step)
   return loseOnLives(
     {
       ...state,
@@ -444,13 +451,38 @@ function missNote(state: GameState, now: number): GameState {
       mistakes: state.mistakes + 1,
       streak: 0,
       combo: step.combo,
-      fastStreak: step.fastStreak,
+      ...echo,
       triadCooldown: Math.max(0, state.triadCooldown - 1),
       lastResult: result,
       results: [...state.results, result],
     },
     now,
   )
+}
+
+/**
+ * Élan du combo après une réponse : la série qui enflamme le combo d'un
+ * gardien (`comboStreak`) et celle des réponses rapides qui l'allume
+ * (`fastStreak`). Une erreur les remet à zéro ; avec la pédale d'écho, une
+ * erreur isolée est pardonnée (`echoHeld`), la suivante non.
+ */
+function echoStep(
+  state: GameState,
+  correct: boolean,
+  step: ComboStep,
+): Pick<GameState, 'comboStreak' | 'echoHeld' | 'fastStreak'> {
+  if (correct) {
+    return { comboStreak: state.comboStreak + 1, echoHeld: false, fastStreak: step.fastStreak }
+  }
+  if (state.perks.echo && !state.echoHeld) {
+    return {
+      comboStreak: state.comboStreak,
+      echoHeld: true,
+      // Combo en cours : l'erreur ne l'atteint pas ; sinon, le compte des réponses rapides tient.
+      fastStreak: step.combo ? step.fastStreak : state.fastStreak,
+    }
+  }
+  return { comboStreak: 0, echoHeld: false, fastStreak: step.fastStreak }
 }
 
 /**

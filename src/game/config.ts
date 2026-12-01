@@ -387,6 +387,28 @@ export const ITEM_RULES = {
    * rendues). Une fois par partie ; l'annonce fige le temps `introMs`.
    */
   pick: { price: 20_000, timeShare: 0.5, introMs: 1800 },
+  /**
+   * Cordes neuves, à usage unique : pendant les `revealMs` premières
+   * millisecondes de jeu (pauses non comprises), le nom de chaque note s'inscrit
+   * sur toutes les cases du niveau. La devinette devient évidente ; les points
+   * et le combo comptent comme d'habitude.
+   */
+  strings: { price: 20_000, revealMs: 5000 },
+  /**
+   * Bière, à usage unique : la chance qu'une note ouvre une triade
+   * (`TRIAD_RULES.chance`) est multipliée par `triadChanceMultiplier` pour la
+   * partie. Les autres conditions (écart entre triades, notes restantes, pas
+   * au métronome) tiennent toujours.
+   */
+  beer: { price: 15_000, triadChanceMultiplier: 2 },
+  /**
+   * Pédale d'écho, à usage unique : une erreur isolée (fausse note ou note
+   * manquée) ne rompt plus l'élan du combo ; il en faut deux d'affilée. Elle
+   * épargne la série qui allume le combo (trois réponses rapides) et celle qui
+   * enflamme le combo d'un gardien. La série affichée en fin de partie, elle,
+   * reste honnête.
+   */
+  echo: { price: 10_000 },
 } as const
 
 /**

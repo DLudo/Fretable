@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { Columns3, FileMusic, Flame, Heart, HeartPulse } from 'lucide-react'
+import { AudioWaveform, Beer, Columns3, FileMusic, Flame, Heart, HeartPulse } from 'lucide-react'
 
 import { COMBO_RULES, GUARDIAN_RULES, ITEM_RULES } from '@/game/config'
 import { activeMs, livesLeft, sectionIndex } from '@/game/engine/modifiers'
@@ -157,6 +157,28 @@ export function LevelHud({
             label="Médiator neuf : une seconde chance si la partie est perdue"
             tone="bg-feedback-success text-feedback-success-foreground"
             slot="level-pick"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.triadChance > 1}
+            icon={Beer}
+            value={`×${state.perks.triadChance}`}
+            label="Bière : chance de triade multipliée par"
+            tone="bg-triad text-triad-foreground"
+            slot="level-beer"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.echo}
+            icon={AudioWaveform}
+            value={state.echoHeld ? '1/2' : ''}
+            label={
+              state.echoHeld
+                ? 'Pédale d’écho : une erreur encaissée, la prochaine brise l’élan du combo'
+                : 'Pédale d’écho : une erreur isolée ne brise pas l’élan du combo'
+            }
+            tone="bg-combo text-combo-foreground"
+            slot="level-echo"
             className="short:shrink-0"
           />
           <ItemChip

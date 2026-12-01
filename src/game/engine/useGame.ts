@@ -157,6 +157,8 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
   const { scaleRun, triadCooldown, triadIntro, challengeShownAt, revival } = state
+  // Bière : la triade surgit plus souvent.
+  const { triadChance } = state.perks
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
@@ -213,7 +215,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
           scaleRun,
         })
         const voicing =
-          eligible && random() < TRIAD_RULES.chance
+          eligible && random() < TRIAD_RULES.chance * triadChance
             ? createTriadVoicing(level, tuning, random, lastResult.challenge)
             : null
         if (voicing && TRIAD_RULES.introMs > 0) {
@@ -246,6 +248,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     scaleRun,
     triadIntro,
     revival,
+    triadChance,
     triadsStarted,
     triadCooldown,
     correctCount,

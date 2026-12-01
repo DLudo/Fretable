@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FileMusic, Flame, HeartPulse, Speaker } from 'lucide-react'
+import { AudioWaveform, Beer, FileMusic, Flame, Guitar, HeartPulse, Speaker } from 'lucide-react'
 
 import { useWallet } from '@/game/coins'
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
@@ -17,8 +17,11 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
   const lamps = isArmed(inventory, 'lamps')
   const partition = isArmed(inventory, 'partition')
   const pick = isArmed(inventory, 'pick')
+  const strings = isArmed(inventory, 'strings')
+  const beer = isArmed(inventory, 'beer')
+  const echo = isArmed(inventory, 'echo')
   const amp = hasUpgrade(inventory, 'amp50')
-  if (!lamps && !partition && !pick && !amp) return null
+  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp) return null
   return (
     <ul
       data-slot="active-items"
@@ -42,6 +45,24 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
         <li className="inline-flex items-center gap-1 rounded-full bg-feedback-success px-2 py-0.5 font-medium text-feedback-success-foreground">
           <HeartPulse aria-hidden className="size-3.5" />
           Médiator neuf : une seconde chance
+        </li>
+      )}
+      {strings && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
+          <Guitar aria-hidden className="size-3.5" />
+          Cordes neuves : notes affichées {seconds(ITEM_RULES.strings.revealMs)} s
+        </li>
+      )}
+      {beer && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-triad px-2 py-0.5 font-medium text-triad-foreground">
+          <Beer aria-hidden className="size-3.5" />
+          Bière : triades ×{ITEM_RULES.beer.triadChanceMultiplier}
+        </li>
+      )}
+      {echo && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-combo px-2 py-0.5 font-medium text-combo-foreground">
+          <AudioWaveform aria-hidden className="size-3.5" />
+          Pédale d’écho : une erreur pardonnée au combo
         </li>
       )}
       {amp && (

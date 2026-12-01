@@ -204,9 +204,23 @@ export interface Perks {
    * (`ITEM_RULES.pick`), le joueur se relève. `false` sans médiator.
    */
   revive: boolean
+  /** Cordes neuves : durée de jeu (ms) pendant laquelle toutes les notes s'affichent ; 0 sans elles. */
+  revealMs: number
+  /** Bière : multiplicateur de la chance d'ouvrir une triade ; 1 sans elle. */
+  triadChance: number
+  /** Pédale d'écho : une erreur isolée ne rompt pas l'élan du combo. */
+  echo: boolean
 }
 
-export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [], focus: [], revive: false }
+export const NO_PERKS: Perks = {
+  comboBonusMs: 0,
+  partition: [],
+  focus: [],
+  revive: false,
+  revealMs: 0,
+  triadChance: 1,
+  echo: false,
+}
 
 /**
  * Le joueur vient d'être relevé par le médiator neuf : la partie est en pause
@@ -234,6 +248,13 @@ export interface GameState {
   mistakes: number
   streak: number
   bestStreak: number
+  /**
+   * Série qui nourrit le feu du combo d'un gardien : `streak`, sauf qu'avec la
+   * pédale d'écho une erreur isolée ne la remet pas à zéro.
+   */
+  comboStreak: number
+  /** Pédale d'écho : la réponse précédente était une erreur pardonnée. */
+  echoHeld: boolean
   /** Score de la partie. */
   score: number
   /** Bonnes réponses rapides consécutives hors combo (le combo se déclenche à `COMBO_RULES.triggerCount`). */

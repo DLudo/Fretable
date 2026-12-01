@@ -1,7 +1,7 @@
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 
 /** Consommables : à usage unique, activés pour une partie. */
-export type ConsumableId = 'lamps' | 'partition' | 'pick'
+export type ConsumableId = 'lamps' | 'partition' | 'pick' | 'strings' | 'beer' | 'echo'
 /** Améliorations permanentes : achetées une fois, elles restent. */
 export type UpgradeId = 'amp50'
 export type ItemId = ConsumableId | UpgradeId
@@ -41,6 +41,28 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
     name: 'Médiator neuf',
     effect: `Une seconde chance : si tu échoues une partie classique, tu te relèves sans rien perdre, avec ${percent(ITEM_RULES.pick.timeShare)} du temps initial pour compléter les notes. Il ne s’use que s’il te sauve.`,
     price: ITEM_RULES.pick.price,
+  },
+  {
+    id: 'strings',
+    kind: 'consumable',
+    name: 'Cordes neuves',
+    effect: `Pendant les ${seconds(ITEM_RULES.strings.revealMs)} premières secondes d’une partie classique, toutes les notes s’inscrivent sur le manche : la devinette devient évidente.`,
+    price: ITEM_RULES.strings.price,
+  },
+  {
+    id: 'beer',
+    kind: 'consumable',
+    name: 'Bière',
+    effect: `Sur une partie classique, une triade a ${ITEM_RULES.beer.triadChanceMultiplier === 2 ? 'deux' : ITEM_RULES.beer.triadChanceMultiplier} fois plus de chances de surgir.`,
+    price: ITEM_RULES.beer.price,
+  },
+  {
+    id: 'echo',
+    kind: 'consumable',
+    name: 'Pédale d’écho',
+    effect:
+      'Sur une partie classique, il faut deux erreurs d’affilée, et non plus une, pour briser l’élan du combo (et le feu d’un gardien).',
+    price: ITEM_RULES.echo.price,
   },
 ]
 
