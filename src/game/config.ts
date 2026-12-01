@@ -305,6 +305,34 @@ export const GUARDIAN_RULES = {
 } as const
 
 /**
+ * Ressorts des parties de Neck of madness (voir `LevelModifiers`), chacun
+ * annoncé avant la partie et rappelé par une icône sur sa carte.
+ */
+export const MODIFIER_RULES = {
+  /** Points faibles : part du manche, la plus fragile, où tombent les notes. */
+  weakShare: 0.5,
+  /** Angles morts : cases les plus fragiles où tombent les notes. */
+  blindSpots: 12,
+  /** Anneau : délai de chaque note ordinaire (ms), celui des notes de triade ; vide, la note est manquée. */
+  ringMs: TRIAD_RULES.fastReactionMs,
+  /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie. */
+  lives: 3,
+  /** Répit : les pièces du score sont multipliées. */
+  coinMultiplier: 2,
+  /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
+  comboBonusMs: 2000,
+  /**
+   * Métronome : une note par mesure, à trouver dans une fenêtre de
+   * `metronomeWindow` fois l'allure visée, puis révélée. Toute note doit tenir
+   * dans sa fenêtre (une allure moyenne ne suffit plus) : celle-ci est donc plus
+   * large que l'allure. La partie garde sa durée ; ses mesures moins
+   * `metronomeSlack` de marge donnent les notes à trouver.
+   */
+  metronomeWindow: 1.25,
+  metronomeSlack: 5,
+} as const
+
+/**
  * Objets de l'inventaire, payés en pièces. Ils n'agissent, pour l'heure, qu'en
  * partie classique : le boss a ses propres règles de combo et de score.
  */

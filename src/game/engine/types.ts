@@ -194,9 +194,14 @@ export interface Perks {
    * quand elle est trouvée (`ITEM_RULES.partition`) ; vide sans partition.
    */
   partition: readonly FretPosition[]
+  /**
+   * Points faibles, angles morts : cases d'où sont tirées les notes ordinaires,
+   * sans rien doubler ; vide sinon. Une partition armée l'emporte.
+   */
+  focus: readonly FretPosition[]
 }
 
-export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [] }
+export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [], focus: [] }
 
 export interface GameState {
   levelIndex: number
@@ -292,6 +297,8 @@ export type GameAction =
   | { type: 'comboExpire'; now: number }
   /** L'anneau de la note du parcours de gamme s'est vidé : elle est manquée. */
   | { type: 'scaleNoteTimeUp'; now: number }
+  /** Le délai de la note ordinaire (anneau, métronome) est écoulé : elle est manquée. */
+  | { type: 'noteTimeUp'; now: number }
   /** Suspend la partie (décompte ou jeu en cours) : voir `GameState.suspendedAt`. */
   | { type: 'suspend'; now: number }
   /** Reprend une partie suspendue. */

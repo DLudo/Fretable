@@ -137,6 +137,7 @@ export function CoinConversion({
 
   const summary =
     `${formatScore(reward.fromScore)} ${coinsWord(reward.fromScore)} pour le score` +
+    (reward.scoreMultiplier ? ` (multipliées par ${reward.scoreMultiplier})` : '') +
     (reward.completion > 0
       ? `, ${formatScore(reward.completion)} de prime pour ${reward.stars} étoile${reward.stars > 1 ? 's' : ''}`
       : '') +
@@ -204,6 +205,14 @@ export function CoinConversion({
             +<motion.span data-slot="coin-conversion-count">{coinsText}</motion.span>
           </motion.span>
           <span className="text-sm text-muted-foreground">{coinsWord(reward.total)}</span>
+          {reward.scoreMultiplier && (
+            <span
+              data-slot="coin-conversion-multiplier"
+              className="rounded-full border border-coin/50 px-1.5 text-xs font-semibold text-coin"
+            >
+              ×{reward.scoreMultiplier}
+            </span>
+          )}
         </span>
         {(stage === 'bonus' || stage === 'merge') &&
           [

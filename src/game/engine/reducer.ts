@@ -2,7 +2,8 @@ import { ASSIST_RULES, GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } fr
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
-import { deadlineAt, scaleNoteDeadlineAt } from './selectors'
+import { livesLeft } from './modifiers'
+import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from './selectors'
 import { canStartTriad, triadMultiplier } from './triad'
 import {
   NO_PERKS,
@@ -139,6 +140,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (isExpired(state, action.now)) {
         return timeUp(state, deadlineAt(state)!)
       }
+      // Délai de la note (anneau, métronome) déjà écoulé : elle est manquée.
+      const noteDeadline = noteDeadlineAt(state)
+      if (noteDeadline !== null && action.now >= noteDeadline) {
+        return missNote(state, noteDeadline)
+      }
       const correct = action.pc === state.challenge.pc
       const streak = correct ? state.streak + 1 : 0
       const reactionMs = Math.max(0, action.now - (state.challengeShownAt ?? action.now))
@@ -250,36 +256,39 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         fastStreak = 0
       }
 
-      return {
-        ...state,
-        phase: won ? 'won' : 'playing',
-        endedAt: won ? action.now : null,
-        locked: true,
-        correctCount,
-        mistakes: state.mistakes + (correct ? 0 : 1),
-        streak,
-        bestStreak: Math.max(state.bestStreak, streak),
-        score: state.score + result.points,
-        // La partie gagnée, combo et coup de pouce s'éteignent avec elle.
-        combo: won ? null : combo,
-        fastStreak,
-        assist: won ? null : assist,
-        assistUsed,
-        bonusTimeMs,
-        triad: won ? null : triad,
-        lastTriad,
-        // Une triade qui s'achève impose quelques notes ordinaires avant la suivante.
-        triadCooldown:
-          triadNote && triad === null
-            ? TRIAD_RULES.minNotesBetween
-            : triadNote
-              ? state.triadCooldown
-              : Math.max(0, state.triadCooldown - 1),
-        scaleRun,
-        pausedAt,
-        lastResult: result,
-        results,
-      }
+      return loseOnLives(
+        {
+          ...state,
+          phase: won ? 'won' : 'playing',
+          endedAt: won ? action.now : null,
+          locked: true,
+          correctCount,
+          mistakes: state.mistakes + (correct ? 0 : 1),
+          streak,
+          bestStreak: Math.max(state.bestStreak, streak),
+          score: state.score + result.points,
+          // La partie gagnée, combo et coup de pouce s'éteignent avec elle.
+          combo: won ? null : combo,
+          fastStreak,
+          assist: won ? null : assist,
+          assistUsed,
+          bonusTimeMs,
+          triad: won ? null : triad,
+          lastTriad,
+          // Une triade qui s'achève impose quelques notes ordinaires avant la suivante.
+          triadCooldown:
+            triadNote && triad === null
+              ? TRIAD_RULES.minNotesBetween
+              : triadNote
+                ? state.triadCooldown
+                : Math.max(0, state.triadCooldown - 1),
+          scaleRun,
+          pausedAt,
+          lastResult: result,
+          results,
+        },
+        action.now,
+      )
     }
 
     case 'announceTriad': {
@@ -343,6 +352,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.phase !== 'playing') return state
       return timeUp(state, action.now)
 
+    case 'noteTimeUp': {
+      const noteDeadline = noteDeadlineAt(state)
+      if (noteDeadline === null || action.now < noteDeadline) return state
+      return missNote(state, noteDeadline)
+    }
+
     case 'scaleNoteTimeUp': {
       // Anneau vide : la note du parcours est manquée, le parcours passe à la suivante.
       const scaleDeadline = scaleNoteDeadlineAt(state)
@@ -377,6 +392,68 @@ function resume(state: GameState, now: number): GameState {
     triadIntro: state.triadIntro && { ...state.triadIntro, at: state.triadIntro.at + suspendedFor },
     pausedMs: running ? state.pausedMs + suspendedFor : state.pausedMs,
     combo: running ? resumeCombo(state.combo, suspendedFor) : state.combo,
+  }
+}
+
+/**
+ * Note ordinaire manquée : son délai (anneau, métronome) s'est écoulé sans
+ * réponse. Elle compte comme une erreur, sans faire avancer la partie ; le
+ * combo continue (le temps seul l'épuise), mais la série repart de zéro.
+ */
+function missNote(state: GameState, now: number): GameState {
+  const challenge = state.challenge!
+  const step = stepCombo(
+    state.combo,
+    state.fastStreak,
+    { now, correct: false, reactionMs: 0 },
+    state.perks.comboBonusMs,
+  )
+  const result: GuessResult = {
+    id: challenge.id,
+    challenge,
+    guess: null,
+    correct: false,
+    streak: 0,
+    at: now,
+    reactionMs: null,
+    basePoints: 0,
+    multiplier: 1,
+    points: 0,
+    comboTriggered: false,
+    assisted: false,
+  }
+  return loseOnLives(
+    {
+      ...state,
+      locked: true,
+      mistakes: state.mistakes + 1,
+      streak: 0,
+      combo: step.combo,
+      fastStreak: step.fastStreak,
+      triadCooldown: Math.max(0, state.triadCooldown - 1),
+      lastResult: result,
+      results: [...state.results, result],
+    },
+    now,
+  )
+}
+
+/**
+ * Niveau à vies : la dernière erreur permise met fin à la partie, perdue, sur
+ * la révélation de la note fautive.
+ */
+function loseOnLives(state: GameState, now: number): GameState {
+  if (state.phase !== 'playing' || livesLeft(state) !== 0) return state
+  return {
+    ...state,
+    phase: 'lost',
+    endedAt: now,
+    combo: null,
+    assist: null,
+    triad: null,
+    scaleRun: null,
+    triadIntro: null,
+    pausedAt: null,
   }
 }
 

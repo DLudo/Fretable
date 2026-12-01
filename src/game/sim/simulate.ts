@@ -1,7 +1,8 @@
 import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
 import { createAssistChallenge, createChallenge, type Random } from '@/game/engine/challenge'
 import { createInitialState, gameReducer } from '@/game/engine/reducer'
-import { deadlineAt, scaleNoteDeadlineAt } from '@/game/engine/selectors'
+import { drawLevel } from '@/game/engine/modifiers'
+import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from '@/game/engine/selectors'
 import {
   canStartTriad,
   createTriadVoicing,
@@ -10,6 +11,7 @@ import {
   triadChallenge,
 } from '@/game/engine/triad'
 import type { AssistState, Challenge, GameState } from '@/game/engine/types'
+import type { LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING } from '@/game/music/tuning'
 
@@ -64,6 +66,8 @@ export function simulateClassicGame(
   profile: PlayerProfile,
   seed: number,
   levelIndex = 0,
+  /** Variante du niveau à essayer (équilibrage), à la place de celui de `levelIndex`. */
+  variant?: LevelConfig,
 ): GameState {
   const random = seededRandom(seed)
   const player = seededRandom(seed * 7919 + 1)
@@ -87,7 +91,7 @@ export function simulateClassicGame(
           previous,
           ASSIST_RULES.samePosition,
         )
-      : createChallenge(++id, state.level, tuning, random, previous)
+      : createChallenge(++id, drawLevel(state, t), tuning, random, previous)
 
   /** Après une réponse révélée : note suivante, imposée ou tirée, ou annonce d'une triade. */
   const advance = () => {
@@ -120,6 +124,7 @@ export function simulateClassicGame(
   }
 
   dispatch({ type: 'start', now: t, challenge: makeChallenge(null, null) })
+  if (variant) state = { ...state, level: variant }
   // Réponse prévue à la note en cours : quand, et juste ou non (tirée une fois par note).
   let answer = null as { id: number; at: number; correct: boolean } | null
   let lastResult = state.lastResult
@@ -148,6 +153,11 @@ export function simulateClassicGame(
     if (scaleDeadline !== null) {
       events.push([scaleDeadline, () => dispatch({ type: 'scaleNoteTimeUp', now: scaleDeadline })])
     }
+    // Anneau, métronome : la note ordinaire sans réponse à temps est manquée.
+    const noteDeadline = noteDeadlineAt(state)
+    if (noteDeadline !== null) {
+      events.push([noteDeadline, () => dispatch({ type: 'noteTimeUp', now: noteDeadline })])
+    }
     const comboEndsAt = state.combo?.endsAt ?? null
     if (comboEndsAt !== null && state.pausedAt === null) {
       events.push([comboEndsAt, () => dispatch({ type: 'comboExpire', now: comboEndsAt })])
@@ -172,10 +182,16 @@ export function simulateClassicGame(
             }),
         ])
       } else {
-        const hold = state.lastResult.correct
-          ? GAME_FEEL.holdAfterCorrectMs
-          : GAME_FEEL.holdAfterWrongMs
-        events.push([revealedAt + hold, advance])
+        // Au métronome, la note suivante tombe sur la mesure suivante.
+        const metronome = state.level.modifiers?.metronome
+        const last = state.lastResult.challenge
+        const shownAt = state.challengeShownAt
+        const nextAt =
+          metronome && !last.triad && !last.scale && shownAt !== null
+            ? Math.max(revealedAt, shownAt + metronome.intervalMs)
+            : revealedAt +
+              (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
+        events.push([nextAt, advance])
       }
     }
     if (events.length === 0) break

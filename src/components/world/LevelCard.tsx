@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Lock, Skull, Star } from 'lucide-react'
+import { Lock, Skull, Star, type LucideIcon } from 'lucide-react'
 
 import { MAX_STARS, type ProgressStatus } from '@/game/progress'
 import { cn } from '@/lib/utils'
@@ -24,6 +24,8 @@ export interface LevelCardProps {
   name: string
   /** Gardien (voir `GUARDIAN_RULES`) : un crâne orangé le signale, même verrouillé. */
   guardian?: boolean
+  /** Icônes des ressorts du niveau (anneau, révision…), discrètes, en haut à gauche. */
+  icons?: readonly LucideIcon[]
   onSelect?: () => void
   className?: string
   /** Classes du bouton de la carte (sa hauteur, notamment). */
@@ -44,6 +46,7 @@ export function LevelCard({
   games,
   name,
   guardian = false,
+  icons = [],
   onSelect,
   className,
   cardClassName,
@@ -85,6 +88,17 @@ export function LevelCard({
       >
         {locked && (
           <Lock aria-hidden className="absolute top-2 right-2 size-3.5 text-muted-foreground/50" />
+        )}
+        {!guardian && icons.length > 0 && (
+          <span
+            aria-hidden
+            data-slot="level-card-rules"
+            className="absolute top-2 left-2 flex gap-1 text-muted-foreground short:top-1.5 short:left-1.5"
+          >
+            {icons.map((Icon, i) => (
+              <Icon key={i} className="size-3.5 short:size-3" />
+            ))}
+          </span>
         )}
         {guardian && (
           <Skull

@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest'
+
+import { levelRules } from '@/components/game/level-rules'
+import { coinReward } from '@/game/coins'
+import { MODIFIER_RULES } from '@/game/config'
+import { drawRange, livesLeft, sectionIndex } from '@/game/engine/modifiers'
+import { gameReducer } from '@/game/engine/reducer'
+import { noteDeadlineAt } from '@/game/engine/selectors'
+import { canStartTriad } from '@/game/engine/triad'
+import type { Challenge, GameState } from '@/game/engine/types'
+import { getLevel, levelIndexOf, type LevelConfig } from '@/game/levels/levels'
+import type { PitchClass } from '@/game/music/notes'
+import { scaleBoxes, shapeAroundTriad } from '@/game/music/scales'
+import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
+import { triadVoicings } from '@/game/music/chords'
+
+import { TEST_LEVEL, testState } from './fixtures'
+
+const note = (id: number): Challenge => {
+  const fret = (id % 12) + 1
+  return { id, stringIndex: 3, fret, pc: pitchClassAt(STANDARD_TUNING, 3, fret) }
+}
+
+/** Partie lancée à 1 000 ms sur une variante du niveau d'essai. */
+function started(modifiers: LevelConfig['modifiers'], targetCount = 10): GameState {
+  const s = gameReducer(testState(), { type: 'start', now: 1000, challenge: note(1) })
+  return { ...s, level: { ...TEST_LEVEL, targetCount, modifiers } }
+}
+const wrong = (s: GameState, now: number) =>
+  gameReducer(s, { type: 'guess', pc: ((s.challenge!.pc + 1) % 12) as PitchClass, now })
+
+describe('anneau', () => {
+  const ring = started({ ringMs: MODIFIER_RULES.ringMs })
+
+  it('donne à chaque note ordinaire son délai', () => {
+    expect(noteDeadlineAt(ring)).toBe(1000 + MODIFIER_RULES.ringMs)
+    expect(noteDeadlineAt(started({}))).toBeNull()
+  })
+
+  it('manque la note quand il se vide : une erreur, sans progression', () => {
+    expect(gameReducer(ring, { type: 'noteTimeUp', now: 1000 + MODIFIER_RULES.ringMs - 1 })).toBe(
+      ring,
+    )
+    const missed = gameReducer(ring, { type: 'noteTimeUp', now: 1000 + MODIFIER_RULES.ringMs })
+    expect(missed).toMatchObject({ locked: true, mistakes: 1, correctCount: 0, streak: 0 })
+    expect(missed.lastResult).toMatchObject({ guess: null, correct: false, reactionMs: null })
+  })
+
+  it('refuse une réponse arrivée après son échéance', () => {
+    const late = gameReducer(ring, {
+      type: 'guess',
+      pc: ring.challenge!.pc,
+      now: 1000 + MODIFIER_RULES.ringMs + 50,
+    })
+    expect(late.lastResult).toMatchObject({ guess: null, correct: false })
+    expect(late.mistakes).toBe(1)
+  })
+
+  it('épargne les notes de triade, qui ont leur propre anneau', () => {
+    expect(noteDeadlineAt({ ...ring, challenge: { ...note(2), triad: true } })).toBeNull()
+  })
+})
+
+describe('vies', () => {
+  it('mettent fin à la partie à la dernière erreur permise', () => {
+    let s = started({ lives: 3 })
+    expect(livesLeft(s)).toBe(3)
+    for (let i = 0; i < 2; i++) {
+      s = wrong(s, 2000 + i * 2000)
+      expect(s.phase).toBe('playing')
+      s = gameReducer(s, { type: 'next', challenge: note(i + 2), now: 3000 + i * 2000 })
+    }
+    expect(livesLeft(s)).toBe(1)
+    s = wrong(s, 7000)
+    expect(s).toMatchObject({ phase: 'lost', endedAt: 7000, mistakes: 3 })
+    expect(livesLeft(s)).toBe(0)
+    expect(livesLeft(started({}))).toBeNull()
+  })
+
+  it('comptent aussi les notes manquées à l’anneau', () => {
+    let s = started({ ringMs: 5000, lives: 1 })
+    s = gameReducer(s, { type: 'noteTimeUp', now: 6000 })
+    expect(s.phase).toBe('lost')
+  })
+})
+
+describe('révision', () => {
+  const level = getLevel(levelIndexOf('neck-8'))
+
+  it('parcourt les trois positions, une par tiers de partie', () => {
+    expect(level.modifiers?.sections).toHaveLength(3)
+    expect(drawRange(level, 0)).toEqual({ min: 1, max: 5 })
+    expect(drawRange(level, 39_000)).toEqual({ min: 1, max: 5 })
+    expect(drawRange(level, 41_000)).toEqual({ min: 5, max: 8 })
+    expect(drawRange(level, 100_000)).toEqual({ min: 8, max: 12 })
+    // Le temps accordé en plus prolonge la dernière.
+    expect(sectionIndex(level, 130_000)).toBe(2)
+    expect(drawRange(getLevel(levelIndexOf('neck-1')), 50_000)).toEqual({ min: 1, max: 12 })
+  })
+})
+
+describe('métronome', () => {
+  const level = getLevel(levelIndexOf('neck-12'))
+  const metronome = level.modifiers!.metronome!
+
+  it('donne à chaque note sa mesure, un peu plus large que l’allure visée', () => {
+    expect(metronome.windowMs).toBe(3600 * MODIFIER_RULES.metronomeWindow)
+    expect(metronome.intervalMs).toBeGreaterThan(metronome.windowMs)
+    const s: GameState = { ...started({}), level }
+    expect(noteDeadlineAt(s)).toBe(1000 + metronome.windowMs)
+  })
+
+  it('ne laisse aucune triade rompre la cadence', () => {
+    const s: GameState = { ...started({}), level, phase: 'playing' }
+    expect(canStartTriad(s)).toBe(false)
+    expect(canStartTriad({ ...s, level: TEST_LEVEL })).toBe(true)
+  })
+})
+
+describe('gamme majeure', () => {
+  it('dessine des formes de trois notes par corde, la main étirée sur six cases au plus', () => {
+    const boxes = scaleBoxes(STANDARD_TUNING, 0, 'major', { min: 1, max: 12 }, 'diatonic')
+    expect(boxes.length).toBeGreaterThan(0)
+    for (const box of boxes) {
+      expect(box).toHaveLength(18)
+      for (let s = 0; s < 6; s++) expect(box.filter((n) => n.stringIndex === s)).toHaveLength(3)
+      const frets = box.map((n) => n.fret)
+      expect(Math.max(...frets) - Math.min(...frets)).toBeLessThanOrEqual(6)
+      expect(new Set(box.map((n) => n.pc)).size).toBe(7)
+    }
+  })
+
+  it('prolonge une triade par la gamme complète sur les niveaux qui la demandent', () => {
+    const [voicing] = triadVoicings(STANDARD_TUNING, 7, 'major', {
+      frets: { min: 1, max: 12 },
+      strings: [0, 1, 2, 3, 4, 5],
+      maxFretSpan: 3,
+    })
+    const shape = shapeAroundTriad(STANDARD_TUNING, voicing, { min: 1, max: 12 }, 'diatonic')
+    expect(shape?.shape.kind).toBe('diatonic')
+    expect(shape?.shape.notes).toHaveLength(18)
+    expect(getLevel(levelIndexOf('neck-9')).modifiers?.fullScale).toBe(true)
+  })
+})
+
+describe('répit', () => {
+  it('double les pièces du score', () => {
+    expect(coinReward({ score: 30_000, stars: 2, multiplier: 2 })).toMatchObject({
+      fromScore: 6000,
+      scoreMultiplier: 2,
+      completion: 300,
+      total: 6300,
+    })
+    expect(coinReward({ score: 30_000, stars: 2 })).not.toHaveProperty('scoreMultiplier')
+  })
+})
+
+describe('règles annoncées', () => {
+  const rules = (n: number) => levelRules(getLevel(levelIndexOf(`neck-${n}`))).map((r) => r.id)
+
+  it('suivent le tableau de Neck of madness', () => {
+    expect([1, 3].map(rules)).toEqual([[], []])
+    expect(rules(2)).toEqual(['focus'])
+    expect(rules(5)).toEqual(['guardian', 'lives'])
+    expect(rules(6)).toEqual(['coins'])
+    expect(rules(8)).toEqual(['sections'])
+    expect(rules(9)).toEqual(['scale'])
+    expect(rules(10)).toEqual(['guardian', 'ring', 'lives'])
+    expect(rules(11)).toEqual(['combo'])
+    expect(rules(12)).toEqual(['metronome'])
+    expect(rules(13)).toEqual(['ring', 'sections'])
+    expect(rules(14)).toEqual(['focus', 'ring'])
+    expect(rules(15)).toEqual(['guardian', 'metronome', 'lives'])
+  })
+})

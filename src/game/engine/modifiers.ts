@@ -1,0 +1,59 @@
+import type { FretRange, LevelConfig } from '@/game/levels/levels'
+import type { GameState } from './types'
+
+/**
+ * Délai de réponse imposé aux notes ordinaires (ms) : la fenêtre du métronome,
+ * ou l'anneau ; `null` sans l'un ni l'autre.
+ */
+export function noteWindowMs(level: Pick<LevelConfig, 'modifiers'>): number | null {
+  return level.modifiers?.metronome?.windowMs ?? level.modifiers?.ringMs ?? null
+}
+
+/** Temps de jeu écoulé à `now` (ms), pauses déduites ; 0 avant le départ. */
+export function activeMs(
+  state: Pick<GameState, 'startedAt' | 'pausedMs' | 'pausedAt'>,
+  now: number,
+): number {
+  if (state.startedAt === null) return 0
+  const end = state.pausedAt ?? now
+  return Math.max(0, end - state.startedAt - state.pausedMs)
+}
+
+/**
+ * Section en cours d'une révision (index dans `modifiers.sections`) : chacune
+ * occupe une part égale de la durée du niveau ; le temps accordé en plus
+ * prolonge la dernière. `null` hors révision.
+ */
+export function sectionIndex(
+  level: Pick<LevelConfig, 'durationMs' | 'modifiers'>,
+  elapsedMs: number,
+): number | null {
+  const sections = level.modifiers?.sections
+  if (!sections?.length) return null
+  const length = level.durationMs / sections.length
+  return Math.min(sections.length - 1, Math.max(0, Math.floor(elapsedMs / length)))
+}
+
+/** Plage de cases où tombent les notes à cet instant : la section en cours d'une révision, sinon celle du niveau. */
+export function drawRange(
+  level: Pick<LevelConfig, 'durationMs' | 'frets' | 'modifiers'>,
+  elapsedMs: number,
+): FretRange {
+  const index = sectionIndex(level, elapsedMs)
+  return index === null ? level.frets : level.modifiers!.sections![index]
+}
+
+/** Le niveau tel que le tirage le voit à `now` : cases de la section en cours, s'il y a lieu. */
+export function drawLevel(
+  state: Pick<GameState, 'level' | 'startedAt' | 'pausedMs' | 'pausedAt'>,
+  now: number,
+): LevelConfig {
+  const frets = drawRange(state.level, activeMs(state, now))
+  return frets === state.level.frets ? state.level : { ...state.level, frets }
+}
+
+/** Erreurs qui restent avant la fin de la partie (niveau à vies) ; `null` sans vies. */
+export function livesLeft(state: Pick<GameState, 'level' | 'mistakes'>): number | null {
+  const lives = state.level.modifiers?.lives
+  return lives === undefined ? null : Math.max(0, lives - state.mistakes)
+}

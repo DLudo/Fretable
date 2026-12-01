@@ -7,6 +7,7 @@ import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/con
 import { rateGame } from '@/game/engine/rating'
 import { WORLD } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { noteWindowMs } from '@/game/engine/modifiers'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
@@ -130,6 +131,8 @@ export function GameScreen({
     score: state.score * scoreBoost,
     stars: state.phase === 'won' ? rateGame(state).stars : 0,
     guardian: state.phase === 'won' ? guardianBonus : 0,
+    // Répit : les pièces du score sont multipliées.
+    multiplier: level.modifiers?.coinMultiplier ?? 1,
   })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
@@ -145,12 +148,30 @@ export function GameScreen({
     const used = consumeArmed(['lamps', 'partition'])
     setScoreBoost(used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1)
     // Partition : les cases les plus fragiles du joueur, dans le périmètre du niveau.
+    const board = boardPositions([state.level])
     const partition = used.includes('partition')
-      ? partitionPositions(readStats(), boardPositions([state.level]), ITEM_RULES.partition.notes)
+      ? partitionPositions(readStats(), board, ITEM_RULES.partition.notes)
+      : []
+    // Points faibles, angles morts : les notes tombent dans les cases les plus
+    // fragiles du joueur (jamais jouées comprises), sans rien doubler.
+    const focusRule = level.modifiers?.focus
+    const focus = focusRule
+      ? partitionPositions(
+          readStats(),
+          board,
+          'share' in focusRule ? Math.round(board.length * focusRule.share) : focusRule.count,
+        )
       : []
     const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
     setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
-    game.start({ ...perksFor(inventory), partition })
+    const perks = perksFor(inventory)
+    game.start({
+      ...perks,
+      // Répit : le combo dure plus longtemps, en plus des amplis.
+      comboBonusMs: perks.comboBonusMs + (level.modifiers?.comboBonusMs ?? 0),
+      partition,
+      focus,
+    })
   }
   // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
   const nextAction = next && {
@@ -205,6 +226,7 @@ export function GameScreen({
 
   // Anneau de la note de triade en cours : il pilote l'anneau du manche et la pastille « ×2 ».
   const ringRunning = useTriadRing(state)
+  const noteWindow = noteWindowMs(level)
   // En pause, la note à deviner se cache : pas question de la chercher à loisir.
   const marker =
     playing && !suspended && !state.locked && state.challenge
@@ -232,7 +254,13 @@ export function GameScreen({
                   countdownMs: SCALE_RULES.noteMs,
                   countdownEndsAt: (state.challengeShownAt ?? 0) + SCALE_RULES.noteMs,
                 }
-              : {}),
+              : // Anneau, métronome : chaque note ordinaire a son délai ; vide, elle est manquée.
+                noteWindow !== null && !state.challenge.assist
+                ? {
+                    countdownMs: noteWindow,
+                    countdownEndsAt: (state.challengeShownAt ?? 0) + noteWindow,
+                  }
+                : {}),
         }
       : null
 

@@ -38,6 +38,8 @@ export function canStartTriad(
     state.assist === null &&
     state.triadCooldown <= 0 &&
     state.triadsStarted < TRIAD_RULES.maxPerGame &&
+    // Au métronome, rien ne rompt la cadence.
+    !state.level.modifiers?.metronome &&
     state.level.targetCount - state.correctCount >= TRIAD_RULES.minNotesLeft
   )
 }
@@ -83,11 +85,13 @@ export function triadChallenge(
  */
 export function planTriad(voicing: TriadVoicing, level: LevelConfig, tuning: Tuning): TriadPlan {
   const allStrings = level.strings.length === tuning.strings.length
-  // Seule la pentatonique existe pour l'instant : la retirer de `kinds` coupe le parcours.
+  // La pentatonique, ou la gamme complète sur les niveaux qui la demandent ;
+  // retirer la pentatonique de `kinds` coupe le parcours.
   const enabled = (SCALE_RULES.kinds as readonly ScaleKind[]).includes('pentatonic')
+  const kind: ScaleKind = level.modifiers?.fullScale ? 'diatonic' : 'pentatonic'
   return {
     ...voicing,
-    scale: allStrings && enabled ? shapeAroundTriad(tuning, voicing, level.frets) : null,
+    scale: allStrings && enabled ? shapeAroundTriad(tuning, voicing, level.frets, kind) : null,
   }
 }
 

@@ -1,4 +1,4 @@
-import { GAME_FEEL, NOTATION, type RatingRules } from '@/game/config'
+import { GAME_FEEL, MODIFIER_RULES, NOTATION, type RatingRules } from '@/game/config'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 
@@ -26,6 +26,41 @@ export interface LevelConfig {
    * peut s'enflammer comme celui du boss, et dont la première victoire paie une prime.
    */
   guardian?: boolean
+  /** Ressorts propres au niveau (voir `MODIFIER_RULES`). */
+  modifiers?: LevelModifiers
+}
+
+/** Plage de cases jouables. */
+export interface FretRange {
+  min: number
+  max: number
+}
+
+/** Ressorts d'une partie, qui la distinguent des autres (Neck of madness). */
+export interface LevelModifiers {
+  /**
+   * Notes tirées parmi les cases les plus fragiles du joueur (écran
+   * Statistiques), cases jamais jouées comprises : une part du manche
+   * (`share`) ou un nombre de cases (`count`).
+   */
+  focus?: { share: number } | { count: number }
+  /** Anneau sur chaque note ordinaire : délai (ms) ; vide, la note est manquée (une erreur). */
+  ringMs?: number
+  /** Révision : la partie parcourt ces plages de cases, à parts égales de sa durée. */
+  sections?: readonly FretRange[]
+  /** Erreurs qui mettent fin à la partie. */
+  lives?: number
+  /** Pièces du score multipliées. */
+  coinMultiplier?: number
+  /** Combo plus long (ms), en plus des amplis. */
+  comboBonusMs?: number
+  /** Parcours de gamme complet (majeur ou mineur naturel, trois notes par corde) au lieu de la pentatonique. */
+  fullScale?: boolean
+  /**
+   * Métronome : une note toutes les `intervalMs`, à trouver en `windowMs` ;
+   * manquée sinon. Pas de triade : rien ne rompt la cadence.
+   */
+  metronome?: { intervalMs: number; windowMs: number }
 }
 
 /**
@@ -107,31 +142,6 @@ function stringName(stringIndex: number): string {
 }
 
 const ORDINALS = ['1re', '2e', '3e']
-const ROMAN = ['I', 'II', 'III']
-
-/**
- * Neck of madness, partie par partie : l'allure visée (réaction moyenne, ms)
- * monte en dents de scie, de celle du palier à celle du suivant. Trois actes
- * de cinq parties, chacun clos par un gardien (le plus rapide de l'acte) et
- * suivi d'un répit.
- */
-const NECK_OF_MADNESS: readonly { reactionMs: number; guardian?: boolean }[] = [
-  { reactionMs: TARGET_REACTION_MS },
-  { reactionMs: TARGET_REACTION_MS },
-  { reactionMs: 4300 },
-  { reactionMs: 4300 },
-  { reactionMs: 4000, guardian: true },
-  { reactionMs: 4300 },
-  { reactionMs: 4000 },
-  { reactionMs: 3800 },
-  { reactionMs: 3800 },
-  { reactionMs: 3600, guardian: true },
-  { reactionMs: 3800 },
-  { reactionMs: 3600 },
-  { reactionMs: 3600 },
-  { reactionMs: 3400 },
-  { reactionMs: 3200, guardian: true },
-]
 
 /** Positions de la deuxième étape : les cases qu'elles couvrent, de la tête vers la caisse. */
 const POSITIONS = [
@@ -139,6 +149,82 @@ const POSITIONS = [
   { min: 5, max: 8 },
   { min: 8, max: 12 },
 ] as const
+
+/** Une partie de Neck of madness : son nom, l'allure visée (réaction moyenne, ms) et ses ressorts. */
+interface NeckGame {
+  name: string
+  reactionMs: number
+  guardian?: boolean
+  modifiers?: Omit<LevelModifiers, 'metronome'> & { metronome?: true }
+}
+
+const { weakShare, blindSpots, ringMs, lives } = MODIFIER_RULES
+
+/**
+ * Neck of madness, partie par partie. L'allure monte en dents de scie, de
+ * celle du palier à celle du suivant, en trois actes de cinq parties : chacun
+ * se clôt sur un gardien, le plus rapide de l'acte, et repart sur un répit.
+ * Un ressort apparaît d'abord seul, à une allure connue, puis revient combiné.
+ * L'acte I travaille la carte du manche, l'acte II la vitesse et les
+ * positions, l'acte III le rythme, avant-goût du boss.
+ */
+const NECK_OF_MADNESS: readonly NeckGame[] = [
+  { name: 'Échauffement', reactionMs: TARGET_REACTION_MS },
+  {
+    name: 'Points faibles',
+    reactionMs: TARGET_REACTION_MS,
+    modifiers: { focus: { share: weakShare } },
+  },
+  { name: 'Cadence', reactionMs: 4300 },
+  { name: 'Angles morts', reactionMs: 4300, modifiers: { focus: { count: blindSpots } } },
+  { name: 'Gardien I', reactionMs: 4000, guardian: true, modifiers: { lives } },
+  { name: 'Répit', reactionMs: 4300, modifiers: { coinMultiplier: MODIFIER_RULES.coinMultiplier } },
+  { name: 'Anneau', reactionMs: 4000, modifiers: { ringMs } },
+  { name: 'Révision', reactionMs: 3800, modifiers: { sections: POSITIONS } },
+  { name: 'Gamme majeure', reactionMs: 3800, modifiers: { fullScale: true } },
+  { name: 'Gardien II', reactionMs: 3600, guardian: true, modifiers: { ringMs, lives } },
+  { name: 'Répit', reactionMs: 3800, modifiers: { comboBonusMs: MODIFIER_RULES.comboBonusMs } },
+  { name: 'Métronome', reactionMs: 3600, modifiers: { metronome: true } },
+  { name: 'Révision en anneau', reactionMs: 3600, modifiers: { sections: POSITIONS, ringMs } },
+  { name: 'Chaos', reactionMs: 3400, modifiers: { ringMs, focus: { count: blindSpots } } },
+  { name: 'Gardien III', reactionMs: 3200, guardian: true, modifiers: { metronome: true, lives } },
+]
+
+/** Durée d'une partie de Neck of madness. */
+const NECK_DURATION_MS = 120_000
+
+/**
+ * Niveau d'une partie de Neck of madness. Au métronome, chaque note a sa
+ * mesure : sa fenêtre de réponse, un peu plus large que l'allure visée, puis
+ * sa révélation ; la partie compte ses mesures, moins une marge pour les
+ * notes manquées.
+ */
+function neckLevel({ name, reactionMs, guardian, modifiers }: NeckGame, i: number): LevelConfig {
+  const base = {
+    id: `neck-${i + 1}`,
+    number: 5,
+    title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
+    frets: ALL_FRETS,
+    strings: ALL_STRINGS,
+    ...(guardian ? { guardian } : {}),
+  }
+  const { metronome, ...rest } = modifiers ?? {}
+  if (!metronome) {
+    return paced(
+      { ...base, durationMs: NECK_DURATION_MS, ...(modifiers ? { modifiers: rest } : {}) },
+      reactionMs,
+    )
+  }
+  const windowMs = Math.round(reactionMs * MODIFIER_RULES.metronomeWindow)
+  const intervalMs = windowMs + GAME_FEEL.holdAfterCorrectMs
+  const beats = Math.round(NECK_DURATION_MS / intervalMs)
+  return {
+    ...base,
+    targetCount: beats - MODIFIER_RULES.metronomeSlack,
+    durationMs: beats * intervalMs,
+    modifiers: { ...rest, metronome: { intervalMs, windowMs } },
+  }
+}
 
 export const WORLD: World = {
   id: 'nails-butcher',
@@ -189,24 +275,7 @@ export const WORLD: World = {
       title: 'Neck of madness',
       kind: 'neck',
       // Tout le manche : quinze parties de 2 minutes, de plus en plus rapides.
-      levels: (() => {
-        let guardians = 0
-        return NECK_OF_MADNESS.map(({ reactionMs, guardian = false }, i) => ({
-          games: 1,
-          level: paced(
-            {
-              id: `neck-${i + 1}`,
-              number: 5,
-              title: `${guardian ? `Gardien ${ROMAN[guardians++]}` : 'Tout le manche'} · ${i + 1}/${NECK_OF_MADNESS.length}`,
-              durationMs: 120_000,
-              frets: ALL_FRETS,
-              strings: ALL_STRINGS,
-              ...(guardian ? { guardian } : {}),
-            },
-            reactionMs,
-          ),
-        }))
-      })(),
+      levels: NECK_OF_MADNESS.map((game, i) => ({ games: 1, level: neckLevel(game, i) })),
     },
   ],
   boss: { name: 'Nails Butcher', stage: 'Abomination' },

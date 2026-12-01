@@ -1,8 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { FileMusic, Flame } from 'lucide-react'
+import { Columns3, FileMusic, Flame, Heart } from 'lucide-react'
 
 import { COMBO_RULES, GUARDIAN_RULES, ITEM_RULES } from '@/game/config'
+import { activeMs, livesLeft, sectionIndex } from '@/game/engine/modifiers'
 import { comboTier } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,34 @@ export interface LevelHudProps {
   /** Titre affiché (niveau et rang de la partie) ; par défaut, celui du niveau. */
   title?: string
   className?: string
+}
+
+/** Vies d'un niveau qui en compte : un cœur par erreur permise, éteint à chaque erreur. */
+function LivesChip({ state, className }: { state: GameState; className?: string }) {
+  const left = livesLeft(state)
+  const total = state.level.modifiers?.lives
+  if (left === null || total === undefined) return null
+  return (
+    <span
+      data-slot="level-lives"
+      role="img"
+      aria-label={`Vies : ${left} sur ${total}`}
+      className={cn('inline-flex items-center gap-0.5', className)}
+    >
+      {Array.from({ length: total }, (_, i) => (
+        <Heart
+          key={i}
+          aria-hidden
+          className={cn(
+            'size-3.5 transition-colors duration-300',
+            i < left
+              ? 'fill-feedback-error text-feedback-error'
+              : 'fill-transparent text-muted-foreground/40',
+          )}
+        />
+      ))}
+    </span>
+  )
 }
 
 /** Compteur incrémenté à chaque hausse de `value` : sert de clé pour rejouer une animation. */
@@ -67,6 +96,12 @@ export function LevelHud({
   const pulseId = useRisePulse(correctCount)
   // Gardien : le combo s'enflamme (×3, orangé) après une longue série.
   const fire = phase === 'playing' && comboTier(state) === 'fire'
+  // Révision : la section de cases de la note en cours.
+  const sections = level.modifiers?.sections
+  const section =
+    sections && state.challengeShownAt !== null
+      ? sections[sectionIndex(level, activeMs(state, state.challengeShownAt)) ?? 0]
+      : null
   const reduceMotion = useReducedMotion()
 
   return (
@@ -115,6 +150,16 @@ export function LevelHud({
             slot="level-partition"
             className="short:shrink-0"
           />
+          <ItemChip
+            active={section !== null && phase === 'playing'}
+            icon={Columns3}
+            value={section ? `${section.min}–${section.max}` : ''}
+            label="Révision : notes entre les cases"
+            tone="bg-secondary text-secondary-foreground"
+            slot="level-section"
+            className="short:shrink-0"
+          />
+          <LivesChip state={state} className="short:shrink-0" />
           <AssistChip assist={assist} className="short:shrink-0" />
           <ScaleChip run={scaleRun} className="short:shrink-0" />
 

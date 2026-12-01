@@ -3,10 +3,11 @@ import { noteName, toPitchClass, type Notation, type PitchClass } from './notes'
 import { midiAt, pitchClassAt, type Tuning } from './tuning'
 
 /**
- * Gammes du bonus de mode. Sans le palier 1, seule la pentatonique est
- * accessible ; les modes (ionien, dorien…) viendront s'ajouter ici.
+ * Gammes du bonus de mode : la pentatonique, et la gamme complète (majeure, ou
+ * mineure naturelle) sur les niveaux qui la demandent. Les modes (dorien…)
+ * viendront s'ajouter ici.
  */
-export type ScaleKind = 'pentatonic'
+export type ScaleKind = 'pentatonic' | 'diatonic'
 
 /** Intervalles de la pentatonique, selon la couleur de la triade qu'elle prolonge. */
 export const PENTATONIC_INTERVALS: Record<TriadQuality, readonly number[]> = {
@@ -14,8 +15,30 @@ export const PENTATONIC_INTERVALS: Record<TriadQuality, readonly number[]> = {
   minor: [0, 3, 5, 7, 10],
 }
 
+/** Intervalles de la gamme complète : majeure, ou mineure naturelle. */
+export const DIATONIC_INTERVALS: Record<TriadQuality, readonly number[]> = {
+  major: [0, 2, 4, 5, 7, 9, 11],
+  minor: [0, 2, 3, 5, 7, 8, 10],
+}
+
+const INTERVALS: Record<ScaleKind, Record<TriadQuality, readonly number[]>> = {
+  pentatonic: PENTATONIC_INTERVALS,
+  diatonic: DIATONIC_INTERVALS,
+}
+
+/** Notes par corde dans une forme : deux pour la pentatonique, trois pour la gamme complète. */
+const NOTES_PER_STRING: Record<ScaleKind, number> = { pentatonic: 2, diatonic: 3 }
+
+/** Nom du genre de gamme (« pentatonique majeure », « gamme majeure »…). */
 const SCALE_NAME: Record<ScaleKind, Record<TriadQuality, string>> = {
   pentatonic: { major: 'pentatonique majeure', minor: 'pentatonique mineure' },
+  diatonic: { major: 'gamme majeure', minor: 'gamme mineure naturelle' },
+}
+
+/** Nom après la fondamentale (« Do pentatonique majeure », « Do majeur »…). */
+const ROOTED_NAME: Record<ScaleKind, Record<TriadQuality, string>> = {
+  pentatonic: SCALE_NAME.pentatonic,
+  diatonic: { major: 'majeur', minor: 'mineur naturel' },
 }
 
 /** Une forme de gamme sur le manche, parcourue du grave à l'aigu. */
@@ -39,27 +62,38 @@ export function scaleName(
   kind: ScaleKind = 'pentatonic',
   notation: Notation = 'solfege',
 ): string {
-  return `${noteName(root, notation)} ${SCALE_NAME[kind][quality]}`
+  return `${noteName(root, notation)} ${ROOTED_NAME[kind][quality]}`
 }
 
 /** Classes de hauteur de la gamme. */
-export function scalePitchClasses(root: PitchClass, quality: TriadQuality): PitchClass[] {
-  return PENTATONIC_INTERVALS[quality].map((interval) => toPitchClass(root + interval))
+export function scalePitchClasses(
+  root: PitchClass,
+  quality: TriadQuality,
+  kind: ScaleKind = 'pentatonic',
+): PitchClass[] {
+  return INTERVALS[kind][quality].map((interval) => toPitchClass(root + interval))
 }
 
+/** Écart maximal (en cases) d'une forme de gamme complète : trois notes par corde étirent la main. */
+const DIATONIC_MAX_SPAN = 6
+
 /**
- * Les « boîtes » pentatoniques qui tiennent dans le périmètre : deux notes par
- * corde, de la corde grave à la corde aiguë, en suivant la gamme degré par
- * degré. Chaque boîte part d'une note de la gamme sur la corde la plus grave ;
- * on retrouve ainsi les cinq positions classiques, et leurs octaves.
+ * Les formes de gamme qui tiennent dans le périmètre : deux notes par corde
+ * pour la pentatonique, trois pour la gamme complète, de la corde grave à la
+ * corde aiguë, en suivant la gamme degré par degré. Chaque forme part d'une
+ * note de la gamme sur la corde la plus grave ; on retrouve ainsi les
+ * positions classiques (les cinq boîtes pentatoniques, les formes « trois
+ * notes par corde »), et leurs octaves.
  */
-export function pentatonicBoxes(
+export function scaleBoxes(
   tuning: Tuning,
   root: PitchClass,
   quality: TriadQuality,
   frets: { min: number; max: number },
+  kind: ScaleKind = 'pentatonic',
 ): FretPosition[][] {
-  const scale = new Set(scalePitchClasses(root, quality))
+  const scale = new Set(scalePitchClasses(root, quality, kind))
+  const perString = NOTES_PER_STRING[kind]
   const nextAbove = (midi: number) => {
     let m = midi + 1
     while (!scale.has(toPitchClass(m))) m++
@@ -72,7 +106,7 @@ export function pentatonicBoxes(
     let midi = midiAt(tuning, 0, fret)
     let fits = true
     for (let s = 0; s < tuning.strings.length && fits; s++) {
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < perString; k++) {
         const f = midi - midiAt(tuning, s, 0)
         if (f < frets.min || f > frets.max) {
           fits = false
@@ -82,14 +116,26 @@ export function pentatonicBoxes(
         midi = nextAbove(midi)
       }
     }
-    if (fits) boxes.push(notes)
+    const span = Math.max(...notes.map((n) => n.fret)) - Math.min(...notes.map((n) => n.fret))
+    if (fits && (kind === 'pentatonic' || span <= DIATONIC_MAX_SPAN)) boxes.push(notes)
   }
   return boxes
 }
 
+/** Les boîtes pentatoniques qui tiennent dans le périmètre (voir `scaleBoxes`). */
+export function pentatonicBoxes(
+  tuning: Tuning,
+  root: PitchClass,
+  quality: TriadQuality,
+  frets: { min: number; max: number },
+): FretPosition[][] {
+  return scaleBoxes(tuning, root, quality, frets, 'pentatonic')
+}
+
 /**
- * Forme pentatonique qui prolonge une triade : la boîte qui contient le plus
- * de ses notes (à leur place exacte), la plus proche d'elle à égalité.
+ * Forme de gamme qui prolonge une triade (pentatonique, ou gamme complète) :
+ * celle qui contient le plus de ses notes (à leur place exacte), la plus
+ * proche d'elle à égalité.
  * Renvoie aussi l'index, dans la forme, des notes de la triade. `null` si
  * aucune boîte ne tient sur le manche.
  */
@@ -97,8 +143,9 @@ export function shapeAroundTriad(
   tuning: Tuning,
   triad: TriadVoicing,
   frets: { min: number; max: number },
+  kind: ScaleKind = 'pentatonic',
 ): { shape: ScaleShape; accents: number[] } | null {
-  const boxes = pentatonicBoxes(tuning, triad.root, triad.quality, frets)
+  const boxes = scaleBoxes(tuning, triad.root, triad.quality, frets, kind)
   if (boxes.length === 0) return null
   const center = (notes: readonly FretPosition[]) =>
     notes.reduce((sum, n) => sum + n.fret, 0) / notes.length
@@ -123,7 +170,7 @@ export function shapeAroundTriad(
     }
   }
   return {
-    shape: { root: triad.root, quality: triad.quality, kind: 'pentatonic', notes: best },
+    shape: { root: triad.root, quality: triad.quality, kind, notes: best },
     accents: bestAccents,
   }
 }

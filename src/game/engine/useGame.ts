@@ -18,7 +18,14 @@ import {
   type GameEventSnapshot,
 } from './events'
 import { createInitialState, gameReducer } from './reducer'
-import { deadlineAt, playStartsAt, scaleNoteDeadlineAt, startCountdownMs } from './selectors'
+import { drawLevel } from './modifiers'
+import {
+  deadlineAt,
+  noteDeadlineAt,
+  playStartsAt,
+  scaleNoteDeadlineAt,
+  startCountdownMs,
+} from './selectors'
 import {
   canStartTriad,
   createTriadVoicing,
@@ -75,18 +82,21 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   // Identifiants uniques sur toute la session : deux révélations ne partagent jamais une clé.
   const nextId = useRef(0)
-  // Avec une partition, les notes ordinaires sont tirées parmi ses cases.
-  const partition = state.perks.partition
+  // Avec une partition (ou sur un niveau qui vise les cases fragiles), les
+  // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
+  // section de cases en cours.
+  const { partition, focus } = state.perks
+  const { level, startedAt, pausedMs, pausedAt } = state
   const makeChallenge = useCallback(
     (
       previous: Challenge | null,
       assist: AssistState | null = null,
-      positions: readonly FretPosition[] = partition,
+      positions: readonly FretPosition[] = partition.length > 0 ? partition : focus,
     ) =>
       assist
         ? createAssistChallenge(
             ++nextId.current,
-            state.level,
+            level,
             tuning,
             random,
             assist.pc,
@@ -95,8 +105,14 @@ export function useGame(options: UseGameOptions = {}): GameController {
           )
         : positions.length > 0
           ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
-          : createChallenge(++nextId.current, state.level, tuning, random, previous),
-    [state.level, tuning, random, partition],
+          : createChallenge(
+              ++nextId.current,
+              drawLevel({ level, startedAt, pausedMs, pausedAt }, now()),
+              tuning,
+              random,
+              previous,
+            ),
+    [level, startedAt, pausedMs, pausedAt, tuning, random, partition, focus],
   )
 
   const start = useCallback(
@@ -106,7 +122,11 @@ export function useGame(options: UseGameOptions = {}): GameController {
         dispatch({
           type: 'start',
           now: now(),
-          challenge: makeChallenge(null, null, perks.partition),
+          challenge: makeChallenge(
+            null,
+            null,
+            perks.partition.length > 0 ? perks.partition : perks.focus,
+          ),
           perks,
         })
     },
@@ -136,7 +156,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { level, scaleRun, triadCooldown, triadIntro } = state
+  const { scaleRun, triadCooldown, triadIntro, challengeShownAt } = state
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
@@ -155,7 +175,16 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
+    // Au métronome, la note suivante tombe sur la mesure suivante, quelle que
+    // soit l'heure de la réponse ; sinon, après la révélation.
+    const metronome = level.modifiers?.metronome
+    const ordinary = !lastResult.challenge.triad && !lastResult.challenge.scale
+    const hold =
+      metronome && ordinary && challengeShownAt !== null
+        ? Math.max(0, challengeShownAt + metronome.intervalMs - now())
+        : lastResult.correct
+          ? GAME_FEEL.holdAfterCorrectMs
+          : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
@@ -214,6 +243,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     tuning,
     random,
     makeChallenge,
+    challengeShownAt,
   ])
 
   // Expiration du temps imparti (reprogrammée quand du temps est accordé).
@@ -226,6 +256,17 @@ export function useGame(options: UseGameOptions = {}): GameController {
     )
     return () => window.clearTimeout(timer)
   }, [phase, deadline])
+
+  // Anneau ou métronome : le délai de la note ordinaire s'écoule, elle est manquée.
+  const noteDeadline = noteDeadlineAt(state)
+  useEffect(() => {
+    if (noteDeadline === null) return
+    const timer = window.setTimeout(
+      () => dispatch({ type: 'noteTimeUp', now: Math.max(now(), noteDeadline) }),
+      Math.max(0, noteDeadline - now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [noteDeadline])
 
   // Parcours de gamme : l'anneau de la note en attente se vide, elle est manquée.
   const scaleDeadline = scaleNoteDeadlineAt(state)

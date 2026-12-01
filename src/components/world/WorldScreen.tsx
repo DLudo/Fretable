@@ -11,6 +11,7 @@ import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
 import { cn } from '@/lib/utils'
+import { levelRules } from '@/components/game/level-rules'
 import { LevelCard } from './LevelCard'
 
 export interface WorldScreenProps {
@@ -288,6 +289,7 @@ function StagePage({
                   stars={progress.rating}
                   name={level.title}
                   guardian={level.guardian}
+                  icons={levelRules(level).map((rule) => rule.icon)}
                   onSelect={play(progress.levelIndex, progress.game)}
                   cardClassName="h-28 short:h-16"
                 />

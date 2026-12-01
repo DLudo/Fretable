@@ -1,4 +1,5 @@
 import { GAME_FEEL, GUARDIAN_RULES, SCALE_RULES } from '@/game/config'
+import { noteWindowMs } from './modifiers'
 import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
@@ -50,6 +51,26 @@ export function playedMs(
   const { startedAt, endedAt, pausedMs = 0 } = state
   if (startedAt === null || endedAt === null) return 0
   return Math.max(0, endedAt - startedAt - pausedMs)
+}
+
+/**
+ * Échéance de la note ordinaire en attente, quand le niveau lui impose un
+ * délai (anneau, métronome) : passé ce moment, elle est manquée. Ni les notes
+ * de triade, ni celles du parcours de gamme ou du coup de pouce n'en ont ;
+ * en pause ou suspendue, l'échéance attend la reprise.
+ */
+export function noteDeadlineAt(
+  state: Pick<
+    GameState,
+    'phase' | 'locked' | 'challenge' | 'challengeShownAt' | 'level' | 'pausedAt' | 'suspendedAt'
+  >,
+): number | null {
+  const { phase, locked, challenge, challengeShownAt, pausedAt, suspendedAt } = state
+  if (phase !== 'playing' || locked || !challenge || challengeShownAt === null) return null
+  if (challenge.triad || challenge.scale || challenge.assist) return null
+  if (pausedAt !== null || suspendedAt !== null) return null
+  const window = noteWindowMs(state.level)
+  return window === null ? null : challengeShownAt + window
 }
 
 /**

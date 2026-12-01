@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { GAME_FEEL } from '@/game/config'
+import { GAME_FEEL, MODIFIER_RULES } from '@/game/config'
 import {
   FULL_NECK_LEVEL,
   LEVELS,
@@ -73,13 +73,23 @@ describe('monde Nails Butcher', () => {
     expect(FULL_NECK_LEVEL).toMatchObject({ number: 5, durationMs: 120_000, targetCount: 24 })
     for (const { level, games } of neck) {
       expect(games).toBe(1)
-      expect(level).toMatchObject({ durationMs: 120_000, strings: [0, 1, 2, 3, 4, 5] })
+      expect(level.strings).toEqual([0, 1, 2, 3, 4, 5])
+      // Au métronome, la partie compte ses mesures : ses notes, plus une marge.
+      const metronome = level.modifiers?.metronome
+      if (metronome) {
+        expect(level.durationMs).toBe(
+          (level.targetCount + MODIFIER_RULES.metronomeSlack) * metronome.intervalMs,
+        )
+        expect(Math.abs(level.durationMs - 120_000)).toBeLessThan(metronome.intervalMs)
+      } else expect(level.durationMs).toBe(120_000)
     }
     // L'allure monte en dents de scie : un répit suit chaque gardien.
     expect(neck.map(({ level }) => level.targetCount)).toEqual([
-      24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 30, 30, 32, 33,
+      24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 19, 30, 32, 22,
     ])
-    expect(maxAverageReactionMs(neck[14].level)).toBeLessThan(3300)
+    expect(neck[14].level.modifiers?.metronome?.windowMs).toBe(
+      3200 * MODIFIER_RULES.metronomeWindow,
+    )
     expect(WORLD.boss).toMatchObject({ name: 'Nails Butcher', stage: 'Abomination' })
   })
 
@@ -89,9 +99,17 @@ describe('monde Nails Butcher', () => {
     expect(neck.map((level) => level.title).filter((title) => title.startsWith('Gardien'))).toEqual(
       ['Gardien I · 5/15', 'Gardien II · 10/15', 'Gardien III · 15/15'],
     )
+    // Allure d'une partie : la réaction moyenne qui la gagne tout juste, ou, au
+    // métronome, celle d'où se déduit sa fenêtre.
+    const pace = (level: (typeof neck)[number]) => {
+      const metronome = level.modifiers?.metronome
+      return metronome
+        ? metronome.windowMs / MODIFIER_RULES.metronomeWindow
+        : maxAverageReactionMs(level)
+    }
     for (const act of [0, 5, 10]) {
-      const counts = neck.slice(act, act + 5).map((level) => level.targetCount)
-      expect(counts[4]).toBe(Math.max(...counts))
+      const paces = neck.slice(act, act + 5).map(pace)
+      expect(paces[4]).toBe(Math.min(...paces))
     }
     expect(LEVELS.filter((level) => level.guardian)).toHaveLength(3)
   })
