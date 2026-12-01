@@ -233,6 +233,7 @@ function StagePage({
             return (
               <LevelCard
                 key={level.id}
+                levelId={level.id}
                 status={progress.status}
                 heading={noteName(pitchClassAt(STANDARD_TUNING, stringIndex, 0), NOTATION)}
                 caption={`corde ${STANDARD_TUNING.strings.length - stringIndex}`}
@@ -253,6 +254,7 @@ function StagePage({
             return (
               <LevelCard
                 key={level.id}
+                levelId={level.id}
                 status={progress.status}
                 heading={
                   <span className="flex flex-col items-center">
@@ -284,6 +286,7 @@ function StagePage({
               return (
                 <LevelCard
                   key={level.id}
+                  levelId={level.id}
                   status={progress.status}
                   heading={i + 1}
                   stars={progress.rating}
