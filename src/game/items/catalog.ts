@@ -1,7 +1,7 @@
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 
 /** Consommables : à usage unique, activés pour une partie. */
-export type ConsumableId = 'lamps' | 'partition'
+export type ConsumableId = 'lamps' | 'partition' | 'pick'
 /** Améliorations permanentes : achetées une fois, elles restent. */
 export type UpgradeId = 'amp50'
 export type ItemId = ConsumableId | UpgradeId
@@ -15,6 +15,8 @@ export interface ItemInfo<Id extends ItemId = ItemId> {
   /** Prix en pièces. */
   price: number
 }
+
+const percent = (share: number) => `${Math.round(share * 100)} %`
 
 const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
 
@@ -32,6 +34,13 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
     name: 'Partoche de l’enfer',
     effect: `Une partie classique sur tes ${ITEM_RULES.partition.notes} notes les plus fragiles (hors triades) : chacune trouvée vaut double.`,
     price: ITEM_RULES.partition.price,
+  },
+  {
+    id: 'pick',
+    kind: 'consumable',
+    name: 'Médiator neuf',
+    effect: `Une seconde chance : si tu échoues une partie classique, tu te relèves sans rien perdre, avec ${percent(ITEM_RULES.pick.timeShare)} du temps initial pour compléter les notes. Il ne s’use que s’il te sauve.`,
+    price: ITEM_RULES.pick.price,
   },
 ]
 

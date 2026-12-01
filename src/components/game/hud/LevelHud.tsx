@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { Columns3, FileMusic, Flame, Heart } from 'lucide-react'
+import { Columns3, FileMusic, Flame, Heart, HeartPulse } from 'lucide-react'
 
 import { COMBO_RULES, GUARDIAN_RULES, ITEM_RULES } from '@/game/config'
 import { activeMs, livesLeft, sectionIndex } from '@/game/engine/modifiers'
@@ -148,6 +148,15 @@ export function LevelHud({
             label="Partoche de l’enfer : tes notes les plus fragiles, chacune trouvée multipliée par"
             tone="bg-assist text-assist-foreground"
             slot="level-partition"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.revive && !state.revived}
+            icon={HeartPulse}
+            value=""
+            label="Médiator neuf : une seconde chance si la partie est perdue"
+            tone="bg-feedback-success text-feedback-success-foreground"
+            slot="level-pick"
             className="short:shrink-0"
           />
           <ItemChip

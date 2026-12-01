@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { FileMusic, Flame, Speaker } from 'lucide-react'
+import { FileMusic, Flame, HeartPulse, Speaker } from 'lucide-react'
 
 import { useWallet } from '@/game/coins'
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
@@ -16,8 +16,9 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
   const { inventory } = useWallet()
   const lamps = isArmed(inventory, 'lamps')
   const partition = isArmed(inventory, 'partition')
+  const pick = isArmed(inventory, 'pick')
   const amp = hasUpgrade(inventory, 'amp50')
-  if (!lamps && !partition && !amp) return null
+  if (!lamps && !partition && !pick && !amp) return null
   return (
     <ul
       data-slot="active-items"
@@ -35,6 +36,12 @@ export function ActiveItems({ className }: { className?: string }): ReactNode {
           <FileMusic aria-hidden className="size-3.5" />
           Partoche de l’enfer : tes {ITEM_RULES.partition.notes} notes fragiles ×
           {ITEM_RULES.partition.multiplier}
+        </li>
+      )}
+      {pick && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-feedback-success px-2 py-0.5 font-medium text-feedback-success-foreground">
+          <HeartPulse aria-hidden className="size-3.5" />
+          Médiator neuf : une seconde chance
         </li>
       )}
       {amp && (

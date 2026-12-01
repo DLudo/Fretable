@@ -2,8 +2,8 @@ import { ASSIST_RULES, GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } fr
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
-import { livesLeft } from './modifiers'
-import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from './selectors'
+import { activeMs, livesLeft } from './modifiers'
+import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt, totalDurationMs } from './selectors'
 import { canStartTriad, triadMultiplier } from './triad'
 import {
   NO_PERKS,
@@ -38,6 +38,9 @@ export function createInitialState(levelIndex = 0): GameState {
     triadSlots: [],
     triadCooldown: 0,
     triadIntro: null,
+    revival: null,
+    revived: false,
+    forgivenMistakes: 0,
     lastTriad: null,
     scaleRun: null,
     lastScaleRun: null,
@@ -82,6 +85,9 @@ function isExpired(state: GameState, now: number): boolean {
  * multiplicateurs ne se cumulent jamais.
  * Une suspension (`suspend`, voir `GameState.suspendedAt`) gèle tout, décompte
  * compris : réponses et minuteurs sont ignorés jusqu'à `resume`.
+ * Avec le médiator neuf (`perks.revive`), la première défaite n'en est pas une
+ * (voir `fail`) : le joueur se relève, et le `next` qui clôt l'annonce relance
+ * le temps.
  */
 export function gameReducer(state: GameState, action: GameAction): GameState {
   // Partie suspendue : seuls la reprise et un nouveau départ ont un effet.
@@ -292,7 +298,13 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'announceTriad': {
-      if (state.phase !== 'playing' || !state.locked || state.triadIntro || !canStartTriad(state)) {
+      if (
+        state.phase !== 'playing' ||
+        !state.locked ||
+        state.triadIntro ||
+        state.revival ||
+        !canStartTriad(state)
+      ) {
         return state
       }
       // Pause d'annonce : le temps se fige, et la jauge du combo avec lui. Un combo
@@ -309,17 +321,19 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'next': {
       if (state.phase !== 'playing' || !state.locked) return state
-      // Fin d'une annonce de triade : le temps reprend, la pause est décomptée, et
-      // la jauge du combo repart où elle s'était figée.
-      const pausedFor = state.triadIntro ? action.now - (state.pausedAt ?? action.now) : 0
+      // Fin d'une annonce (triade, médiator neuf) : le temps reprend, la pause
+      // est décomptée, et la jauge du combo repart où elle s'était figée.
+      const announced = state.triadIntro !== null || state.revival !== null
+      const pausedFor = announced ? action.now - (state.pausedAt ?? action.now) : 0
       const shown: GameState = {
         ...state,
         challenge: action.challenge,
         challengeShownAt: action.now,
         locked: false,
-        ...(state.triadIntro
+        ...(announced
           ? {
               triadIntro: null,
+              revival: null,
               pausedAt: null,
               pausedMs: state.pausedMs + pausedFor,
               combo: resumeCombo(state.combo, pausedFor),
@@ -390,6 +404,7 @@ function resume(state: GameState, now: number): GameState {
     suspendedAt: null,
     challengeShownAt: shift(state.challengeShownAt),
     triadIntro: state.triadIntro && { ...state.triadIntro, at: state.triadIntro.at + suspendedFor },
+    revival: state.revival && { ...state.revival, at: state.revival.at + suspendedFor },
     pausedMs: running ? state.pausedMs + suspendedFor : state.pausedMs,
     combo: running ? resumeCombo(state.combo, suspendedFor) : state.combo,
   }
@@ -444,7 +459,7 @@ function missNote(state: GameState, now: number): GameState {
  */
 function loseOnLives(state: GameState, now: number): GameState {
   if (state.phase !== 'playing' || livesLeft(state) !== 0) return state
-  return {
+  return fail(state, now, {
     ...state,
     phase: 'lost',
     endedAt: now,
@@ -454,6 +469,39 @@ function loseOnLives(state: GameState, now: number): GameState {
     scaleRun: null,
     triadIntro: null,
     pausedAt: null,
+  })
+}
+
+/**
+ * Défaite (temps écoulé, dernière vie perdue) : `ended` est la partie perdue.
+ * Avec un médiator neuf pas encore servi, le joueur se relève au contraire là
+ * où il était tombé : notes trouvées, score et erreurs (pour les étoiles)
+ * restent ; il lui reste au moins `ITEM_RULES.pick.timeShare` du temps initial
+ * du niveau, et ses vies lui sont rendues. Combo, coup de pouce, triade et
+ * parcours s'éteignent ; le temps se fige le temps de l'annonce (`revival`),
+ * que clôt la note suivante (`next`).
+ */
+function fail(state: GameState, now: number, ended: GameState): GameState {
+  if (!state.perks.revive || state.revived) return ended
+  const remainingMs = Math.max(0, totalDurationMs(state) - activeMs(state, now))
+  const bonusMs = Math.max(
+    0,
+    Math.round(state.level.durationMs * ITEM_RULES.pick.timeShare) - remainingMs,
+  )
+  const lives = livesLeft(state) === null ? 0 : state.mistakes - state.forgivenMistakes
+  return {
+    ...ended,
+    phase: 'playing',
+    endedAt: null,
+    locked: true,
+    bonusTimeMs: state.bonusTimeMs + bonusMs,
+    // La pause d'un parcours interrompu est close à cet instant ; celle de l'annonce commence.
+    pausedMs: state.pausedMs + (state.pausedAt === null ? 0 : now - state.pausedAt),
+    pausedAt: now,
+    fastStreak: 0,
+    revived: true,
+    forgivenMistakes: state.mistakes,
+    revival: { id: now, at: now, bonusMs, lives },
   }
 }
 
@@ -475,7 +523,7 @@ function timeUp(state: GameState, now: number): GameState {
     triadIntro: null,
     pausedAt: null,
   }
-  if (state.locked || !state.challenge) return ended
+  if (state.locked || !state.challenge) return fail(state, now, ended)
   const result: GuessResult = {
     id: state.challenge.id,
     challenge: state.challenge,
@@ -491,7 +539,12 @@ function timeUp(state: GameState, now: number): GameState {
     assisted: state.challenge.assist === true,
     ...(state.challenge.triad ? { bonus: 'triad' as const } : {}),
   }
-  return { ...ended, streak: 0, lastResult: result, results: [...state.results, result] }
+  return fail(state, now, {
+    ...ended,
+    streak: 0,
+    lastResult: result,
+    results: [...state.results, result],
+  })
 }
 
 /**

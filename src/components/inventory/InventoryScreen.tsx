@@ -28,7 +28,7 @@ export function InventoryScreen({ onBack }: InventoryScreenProps): ReactNode {
       <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-2 md:gap-6">
         <ItemSection
           title="Consommables"
-          hint="À usage unique : active-en un avant une partie classique, il sera consommé à son départ."
+          hint="À usage unique : active-en un avant une partie classique, il sera consommé à son départ ; le médiator, lui, attend la partie où il te sauve."
           items={CONSUMABLES}
         />
         <ItemSection

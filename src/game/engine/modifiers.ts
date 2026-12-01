@@ -52,8 +52,14 @@ export function drawLevel(
   return frets === state.level.frets ? state.level : { ...state.level, frets }
 }
 
-/** Erreurs qui restent avant la fin de la partie (niveau à vies) ; `null` sans vies. */
-export function livesLeft(state: Pick<GameState, 'level' | 'mistakes'>): number | null {
+/**
+ * Erreurs qui restent avant la fin de la partie (niveau à vies) ; `null` sans
+ * vies. Celles que le médiator neuf a pardonnées ne comptent plus.
+ */
+export function livesLeft(
+  state: Pick<GameState, 'level' | 'mistakes'> & Partial<Pick<GameState, 'forgivenMistakes'>>,
+): number | null {
   const lives = state.level.modifiers?.lives
-  return lives === undefined ? null : Math.max(0, lives - state.mistakes)
+  const counted = state.mistakes - (state.forgivenMistakes ?? 0)
+  return lives === undefined ? null : Math.max(0, lives - counted)
 }

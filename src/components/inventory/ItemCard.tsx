@@ -1,5 +1,13 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Check, FileMusic, Flame, ShoppingCart, Speaker, type LucideIcon } from 'lucide-react'
+import {
+  Check,
+  FileMusic,
+  Flame,
+  HeartPulse,
+  ShoppingCart,
+  Speaker,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { Coin } from '@/components/game/coins'
 import { formatScore } from '@/components/game/hud'
@@ -41,6 +49,12 @@ const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; to
     tone: 'bg-assist text-assist-foreground',
     armed: 'border-assist',
     toggle: 'data-[state=checked]:bg-assist',
+  },
+  pick: {
+    icon: HeartPulse,
+    tone: 'bg-feedback-success text-feedback-success-foreground',
+    armed: 'border-feedback-success',
+    toggle: 'data-[state=checked]:bg-feedback-success',
   },
   amp50: { icon: Speaker, tone: 'bg-combo text-combo-foreground' },
 }

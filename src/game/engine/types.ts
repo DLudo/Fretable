@@ -199,9 +199,27 @@ export interface Perks {
    * sans rien doubler ; vide sinon. Une partition armée l'emporte.
    */
   focus: readonly FretPosition[]
+  /**
+   * Médiator neuf activé : la première défaite de la partie est rattrapée
+   * (`ITEM_RULES.pick`), le joueur se relève. `false` sans médiator.
+   */
+  revive: boolean
 }
 
-export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [], focus: [] }
+export const NO_PERKS: Perks = { comboBonusMs: 0, partition: [], focus: [], revive: false }
+
+/**
+ * Le joueur vient d'être relevé par le médiator neuf : la partie est en pause
+ * le temps de l'annonce (`ITEM_RULES.pick.introMs`), depuis `at`.
+ */
+export interface Revival {
+  id: number
+  at: number
+  /** Temps rendu (ms), ajouté à `bonusTimeMs`. */
+  bonusMs: number
+  /** Vies rendues (niveau à vies), 0 sinon. */
+  lives: number
+}
 
 export interface GameState {
   levelIndex: number
@@ -226,7 +244,7 @@ export interface GameState {
   assist: AssistState | null
   /** Le coup de pouce a déjà été offert dans cette partie (une seule fois). */
   assistUsed: boolean
-  /** Temps accordé en plus de `level.durationMs` (coup de pouce), en ms. */
+  /** Temps accordé en plus de `level.durationMs` (coup de pouce, médiator neuf), en ms. */
   bonusTimeMs: number
   /** Triade en cours, ou `null`. */
   triad: TriadState | null
@@ -241,6 +259,12 @@ export interface GameState {
    * l'annonce (`TRIAD_RULES.introMs`), depuis `at`. `null` hors annonce.
    */
   triadIntro: TriadIntro | null
+  /** Annonce du médiator neuf qui vient de relever le joueur, ou `null`. */
+  revival: Revival | null
+  /** Le médiator neuf a déjà servi dans cette partie (une seule fois). */
+  revived: boolean
+  /** Erreurs pardonnées par le médiator neuf : elles ne coûtent plus de vie. */
+  forgivenMistakes: number
   /** Issue de la dernière triade, ou `null`. */
   lastTriad: TriadOutcome | null
   /** Parcours de gamme en cours, ou `null`. */

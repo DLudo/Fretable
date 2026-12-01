@@ -85,3 +85,22 @@ export function consumeArmed(usable: readonly ConsumableId[]): ConsumableId[] {
   })
   return used
 }
+
+/**
+ * Consomme un exemplaire de ce consommable au moment où il sert (le médiator
+ * neuf, quand il relève le joueur), et le désactive. Rend `false` s'il n'était
+ * plus activé (réserve vide, désactivé entre-temps) : rien n'est alors débité.
+ */
+export function spendArmed(id: ConsumableId): boolean {
+  let spent = false
+  updateWallet((state) => {
+    const { inventory } = state
+    if (!isArmed(inventory, id)) return null
+    spent = true
+    return withInventory(state, {
+      consumables: { ...inventory.consumables, [id]: ownedCount(inventory, id) - 1 },
+      armed: inventory.armed.filter((other) => other !== id),
+    })
+  })
+  return spent
+}

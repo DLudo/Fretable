@@ -16,6 +16,7 @@ export {
   isArmed,
   ownedCount,
   setArmed,
+  spendArmed,
   type PurchaseOutcome,
 } from './inventory'
 export { perksFor } from './perks'

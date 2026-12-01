@@ -378,6 +378,15 @@ export const ITEM_RULES = {
    * déclenchement comme en capacité (voir `COMBO_RULES`).
    */
   amp50: { price: 60_000, comboBonusMs: 2000 },
+  /**
+   * Médiator neuf, à usage unique : une seconde chance. Activé, il attend la
+   * première partie classique perdue (temps écoulé, ou dernière vie d'un
+   * gardien) et ne se consume qu'à ce moment-là : le joueur se relève là où il
+   * était tombé, notes trouvées et score conservés, avec `timeShare` du temps
+   * initial du niveau pour compléter les notes qui manquent (et ses vies
+   * rendues). Une fois par partie ; l'annonce fige le temps `introMs`.
+   */
+  pick: { price: 20_000, timeShare: 0.5, introMs: 1800 },
 } as const
 
 /**

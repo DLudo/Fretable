@@ -11,7 +11,7 @@ import { noteWindowMs } from '@/game/engine/modifiers'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
-import { consumeArmed, perksFor } from '@/game/items'
+import { consumeArmed, isArmed, perksFor, spendArmed } from '@/game/items'
 import {
   answerOf,
   boardPositions,
@@ -32,6 +32,7 @@ import { useAutoSuspend, usePortraitBlocked } from './orientation'
 import { LevelOverlay, PauseOverlay } from './overlays'
 import { Piano, type PianoFeedback } from './piano'
 import { StartCountdown } from './StartCountdown'
+import { ReviveBanner } from './ReviveBanner'
 import { ScaleBanner } from './ScaleBanner'
 import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
@@ -167,12 +168,23 @@ export function GameScreen({
     const perks = perksFor(inventory)
     game.start({
       ...perks,
+      // Médiator neuf : il veille sur la partie, et ne se consume que s'il sert.
+      revive: isArmed(inventory, 'pick'),
       // Répit : le combo dure plus longtemps, en plus des amplis.
       comboBonusMs: perks.comboBonusMs + (level.modifiers?.comboBonusMs ?? 0),
       partition,
       focus,
     })
   }
+  // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
+  // (une seule fois par partie, même si l'effet est rejoué).
+  const spentFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!state.revived || !gameKey || spentFor.current === gameKey) return
+    spentFor.current = gameKey
+    spendArmed('pick')
+  }, [state.revived, gameKey])
+
   // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
   const nextAction = next && {
     label: NEXT_LABEL[next.kind],
@@ -390,6 +402,7 @@ export function GameScreen({
           data-slot="stage-banners"
           className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5 short:gap-1"
         >
+          <ReviveBanner revival={playing ? state.revival : null} />
           <AssistBanner assist={playing ? state.assist : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
           <ScaleBanner outcome={playing ? state.lastScaleRun : null} scoreBoost={scoreBoost} />
