@@ -5,10 +5,16 @@ import { cn } from '@/lib/utils'
 import { duration, ease } from '@/theme/motion'
 
 /**
- * Apparition : un simple agrandissement, bref et sans dépassement, pour que
- * la position se lise aussitôt (un ressort qui oscille obligeait à attendre).
+ * Apparition : le point jaillit, dépasse une seule fois sa taille puis s'y
+ * pose, le tout en moins de 0,2 s. Pas d'oscillation : un ressort qui
+ * tremblait obligeait à attendre pour lire la position.
  */
-const GROW_IN: Transition = { duration: 0.1, ease: ease.outQuart }
+const GROW_PEAK = 1.3
+const GROW_IN: Transition = {
+  duration: 0.18,
+  times: [0, 0.5, 1],
+  ease: [ease.outQuart, ease.inOut],
+}
 /** Disparition éclair : un effet de révélation prend le relais au même endroit. */
 const EXIT: Transition = { duration: duration.instant, ease: ease.inQuad }
 /** Respiration du halo : faible amplitude, en boucle. */
@@ -106,7 +112,7 @@ export function MarkerDot({
       style={CENTERED}
       initial={reduceMotion ? { opacity: 0 } : { scale: 0 }}
       animate={{
-        scale: 1,
+        scale: reduceMotion ? 1 : [0, GROW_PEAK, 1],
         opacity: 1,
         transition: reduceMotion ? { duration: duration.fast } : GROW_IN,
       }}
