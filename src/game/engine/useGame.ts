@@ -158,7 +158,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, challengeShownAt, revival } = state
+  const { scaleRun, triadCooldown, triadIntro, revival } = state
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
@@ -188,16 +188,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    // Au métronome, la note suivante tombe sur la mesure suivante, quelle que
-    // soit l'heure de la réponse ; sinon, après la révélation.
-    const metronome = level.modifiers?.metronome
-    const ordinary = !lastResult.challenge.triad && !lastResult.challenge.scale
-    const hold =
-      metronome && ordinary && challengeShownAt !== null
-        ? Math.max(0, challengeShownAt + metronome.intervalMs - now())
-        : lastResult.correct
-          ? GAME_FEEL.holdAfterCorrectMs
-          : GAME_FEEL.holdAfterWrongMs
+    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
@@ -267,7 +258,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     tuning,
     random,
     makeChallenge,
-    challengeShownAt,
   ])
 
   // Expiration du temps imparti (reprogrammée quand du temps est accordé).
@@ -281,7 +271,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     return () => window.clearTimeout(timer)
   }, [phase, deadline])
 
-  // Anneau ou métronome : le délai de la note ordinaire s'écoule, elle est manquée.
+  // Anneau : le délai de la note ordinaire s'écoule, elle est manquée.
   const noteDeadline = noteDeadlineAt(state)
   useEffect(() => {
     if (noteDeadline === null) return

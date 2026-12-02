@@ -55,7 +55,7 @@ export function playedMs(
 
 /**
  * Échéance de la note ordinaire en attente, quand le niveau lui impose un
- * délai (anneau, métronome) : passé ce moment, elle est manquée. Ni les notes
+ * délai (anneau) : passé ce moment, elle est manquée. Ni les notes
  * de triade, ni celles du parcours de gamme ou du coup de pouce n'en ont ;
  * en pause ou suspendue, l'échéance attend la reprise.
  */

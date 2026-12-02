@@ -56,11 +56,6 @@ export interface LevelModifiers {
   comboBonusMs?: number
   /** Parcours de gamme complet (majeur ou mineur naturel, trois notes par corde) au lieu de la pentatonique. */
   fullScale?: boolean
-  /**
-   * Métronome : une note toutes les `intervalMs`, à trouver en `windowMs` ;
-   * manquée sinon. Pas de triade : rien ne rompt la cadence.
-   */
-  metronome?: { intervalMs: number; windowMs: number }
 }
 
 /**
@@ -155,10 +150,13 @@ interface NeckGame {
   name: string
   reactionMs: number
   guardian?: boolean
-  modifiers?: Omit<LevelModifiers, 'metronome'> & { metronome?: true }
+  modifiers?: LevelModifiers
 }
 
 const { weakShare, blindSpots, ringMs, lives } = MODIFIER_RULES
+
+/** Anneau serré : délai de chaque note (ms), `tightRing` fois l'allure visée. */
+const tightRing = (reactionMs: number) => Math.round(reactionMs * MODIFIER_RULES.tightRing)
 
 /**
  * Neck of madness, partie par partie. L'allure monte en dents de scie, de
@@ -166,7 +164,7 @@ const { weakShare, blindSpots, ringMs, lives } = MODIFIER_RULES
  * se clôt sur un gardien, le plus rapide de l'acte, et repart sur un répit.
  * Un ressort apparaît d'abord seul, à une allure connue, puis revient combiné.
  * L'acte I travaille la carte du manche, l'acte II la vitesse et les
- * positions, l'acte III le rythme, avant-goût du boss.
+ * positions, l'acte III les délais serrés, avant-goût du boss.
  */
 const NECK_OF_MADNESS: readonly NeckGame[] = [
   { name: 'Échauffement', reactionMs: TARGET_REACTION_MS },
@@ -184,46 +182,35 @@ const NECK_OF_MADNESS: readonly NeckGame[] = [
   { name: 'Gamme majeure', reactionMs: 3800, modifiers: { fullScale: true } },
   { name: 'Gardien II', reactionMs: 3600, guardian: true, modifiers: { ringMs, lives } },
   { name: 'Répit', reactionMs: 3800, modifiers: { comboBonusMs: MODIFIER_RULES.comboBonusMs } },
-  { name: 'Métronome', reactionMs: 3600, modifiers: { metronome: true } },
+  { name: 'Anneau serré', reactionMs: 3600, modifiers: { ringMs: tightRing(3600) } },
   { name: 'Révision en anneau', reactionMs: 3600, modifiers: { sections: POSITIONS, ringMs } },
   { name: 'Chaos', reactionMs: 3400, modifiers: { ringMs, focus: { count: blindSpots } } },
-  { name: 'Gardien III', reactionMs: 3200, guardian: true, modifiers: { metronome: true, lives } },
+  {
+    name: 'Gardien III',
+    reactionMs: 3200,
+    guardian: true,
+    modifiers: { ringMs: tightRing(3200), lives },
+  },
 ]
 
 /** Durée d'une partie de Neck of madness. */
 const NECK_DURATION_MS = 120_000
 
-/**
- * Niveau d'une partie de Neck of madness. Au métronome, chaque note a sa
- * mesure : sa fenêtre de réponse, un peu plus large que l'allure visée, puis
- * sa révélation ; la partie compte ses mesures, moins une marge pour les
- * notes manquées.
- */
+/** Niveau d'une partie de Neck of madness. */
 function neckLevel({ name, reactionMs, guardian, modifiers }: NeckGame, i: number): LevelConfig {
-  const base = {
-    id: `neck-${i + 1}`,
-    number: 5,
-    title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
-    frets: ALL_FRETS,
-    strings: ALL_STRINGS,
-    ...(guardian ? { guardian } : {}),
-  }
-  const { metronome, ...rest } = modifiers ?? {}
-  if (!metronome) {
-    return paced(
-      { ...base, durationMs: NECK_DURATION_MS, ...(modifiers ? { modifiers: rest } : {}) },
-      reactionMs,
-    )
-  }
-  const windowMs = Math.round(reactionMs * MODIFIER_RULES.metronomeWindow)
-  const intervalMs = windowMs + GAME_FEEL.holdAfterCorrectMs
-  const beats = Math.round(NECK_DURATION_MS / intervalMs)
-  return {
-    ...base,
-    targetCount: beats - MODIFIER_RULES.metronomeSlack,
-    durationMs: beats * intervalMs,
-    modifiers: { ...rest, metronome: { intervalMs, windowMs } },
-  }
+  return paced(
+    {
+      id: `neck-${i + 1}`,
+      number: 5,
+      title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
+      frets: ALL_FRETS,
+      strings: ALL_STRINGS,
+      ...(guardian ? { guardian } : {}),
+      durationMs: NECK_DURATION_MS,
+      ...(modifiers ? { modifiers } : {}),
+    },
+    reactionMs,
+  )
 }
 
 export const WORLD: World = {

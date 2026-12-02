@@ -148,7 +148,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (isExpired(state, action.now)) {
         return timeUp(state, deadlineAt(state)!)
       }
-      // Délai de la note (anneau, métronome) déjà écoulé : elle est manquée.
+      // Délai de la note (anneau) déjà écoulé : elle est manquée.
       const noteDeadline = noteDeadlineAt(state)
       if (noteDeadline !== null && action.now >= noteDeadline) {
         return missNote(state, noteDeadline)
@@ -417,7 +417,7 @@ function resume(state: GameState, now: number): GameState {
 }
 
 /**
- * Note ordinaire manquée : son délai (anneau, métronome) s'est écoulé sans
+ * Note ordinaire manquée : son délai (anneau) s'est écoulé sans
  * réponse. Elle compte comme une erreur, sans faire avancer la partie ; le
  * combo continue (le temps seul l'épuise), mais la série repart de zéro.
  */

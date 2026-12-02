@@ -74,22 +74,13 @@ describe('monde Nails Butcher', () => {
     for (const { level, games } of neck) {
       expect(games).toBe(1)
       expect(level.strings).toEqual([0, 1, 2, 3, 4, 5])
-      // Au métronome, la partie compte ses mesures : ses notes, plus une marge.
-      const metronome = level.modifiers?.metronome
-      if (metronome) {
-        expect(level.durationMs).toBe(
-          (level.targetCount + MODIFIER_RULES.metronomeSlack) * metronome.intervalMs,
-        )
-        expect(Math.abs(level.durationMs - 120_000)).toBeLessThan(metronome.intervalMs)
-      } else expect(level.durationMs).toBe(120_000)
+      expect(level.durationMs).toBe(120_000)
     }
     // L'allure monte en dents de scie : un répit suit chaque gardien.
     expect(neck.map(({ level }) => level.targetCount)).toEqual([
-      24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 19, 30, 32, 22,
+      24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 30, 30, 32, 33,
     ])
-    expect(neck[14].level.modifiers?.metronome?.windowMs).toBe(
-      3200 * MODIFIER_RULES.metronomeWindow,
-    )
+    expect(neck[14].level.modifiers?.ringMs).toBe(3200 * MODIFIER_RULES.tightRing)
     expect(WORLD.boss).toMatchObject({ name: 'Nails Butcher', stage: 'Abomination' })
   })
 
@@ -99,16 +90,9 @@ describe('monde Nails Butcher', () => {
     expect(neck.map((level) => level.title).filter((title) => title.startsWith('Gardien'))).toEqual(
       ['Gardien I · 5/15', 'Gardien II · 10/15', 'Gardien III · 15/15'],
     )
-    // Allure d'une partie : la réaction moyenne qui la gagne tout juste, ou, au
-    // métronome, celle d'où se déduit sa fenêtre.
-    const pace = (level: (typeof neck)[number]) => {
-      const metronome = level.modifiers?.metronome
-      return metronome
-        ? metronome.windowMs / MODIFIER_RULES.metronomeWindow
-        : maxAverageReactionMs(level)
-    }
+    // Allure d'une partie : la réaction moyenne qui la gagne tout juste.
     for (const act of [0, 5, 10]) {
-      const paces = neck.slice(act, act + 5).map(pace)
+      const paces = neck.slice(act, act + 5).map(maxAverageReactionMs)
       expect(paces[4]).toBe(Math.min(...paces))
     }
     expect(LEVELS.filter((level) => level.guardian)).toHaveLength(3)
