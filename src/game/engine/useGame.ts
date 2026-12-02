@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
-import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, TRIAD_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import {
@@ -156,10 +156,21 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, challengeShownAt } = state
+  const { scaleRun, triadCooldown, triadIntro, challengeShownAt, revival } = state
+  // Bière : la triade surgit plus souvent.
+  const { triadChance } = state.perks
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
+    if (revival) {
+      // Médiator neuf : l'annonce passée, la partie reprend sur une note ordinaire.
+      const timer = window.setTimeout(
+        () =>
+          dispatch({ type: 'next', challenge: makeChallenge(lastResult.challenge), now: now() }),
+        Math.max(0, revival.at + ITEM_RULES.pick.introMs - now()),
+      )
+      return () => window.clearTimeout(timer)
+    }
     if (triadIntro) {
       // Annonce en cours : la triade s'ouvre sur sa fondamentale à son terme.
       const { at, id: _id, ...plan } = triadIntro
@@ -204,7 +215,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
           scaleRun,
         })
         const voicing =
-          eligible && random() < TRIAD_RULES.chance
+          eligible && random() < TRIAD_RULES.chance * triadChance
             ? createTriadVoicing(level, tuning, random, lastResult.challenge)
             : null
         if (voicing && TRIAD_RULES.introMs > 0) {
@@ -236,6 +247,8 @@ export function useGame(options: UseGameOptions = {}): GameController {
     triad,
     scaleRun,
     triadIntro,
+    revival,
+    triadChance,
     triadsStarted,
     triadCooldown,
     correctCount,

@@ -1,7 +1,7 @@
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 
 /** Consommables : à usage unique, activés pour une partie. */
-export type ConsumableId = 'lamps' | 'partition'
+export type ConsumableId = 'lamps' | 'partition' | 'pick' | 'strings' | 'beer' | 'echo'
 /** Améliorations permanentes : achetées une fois, elles restent. */
 export type UpgradeId = 'amp50'
 export type ItemId = ConsumableId | UpgradeId
@@ -16,6 +16,8 @@ export interface ItemInfo<Id extends ItemId = ItemId> {
   price: number
 }
 
+const percent = (share: number) => `${Math.round(share * 100)} %`
+
 const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
 
 export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
@@ -23,15 +25,44 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
     id: 'lamps',
     kind: 'consumable',
     name: 'Lampes en surchauffe',
-    effect: `Un pari : score ×${ITEM_RULES.lamps.scoreMultiplier} sur une partie classique, et les pièces avec. Un joueur moyen récupère à peu près sa mise, un bon joueur la dépasse.`,
+    effect: `Un pari : score ×${ITEM_RULES.lamps.scoreMultiplier} sur une partie ou un combat contre le boss, et les pièces avec. Un joueur moyen récupère à peu près sa mise, un bon joueur la dépasse.`,
     price: ITEM_RULES.lamps.price,
   },
   {
     id: 'partition',
     kind: 'consumable',
     name: 'Partoche de l’enfer',
-    effect: `Une partie classique sur tes ${ITEM_RULES.partition.notes} notes les plus fragiles (hors triades) : chacune trouvée vaut double.`,
+    effect: `Une partie, ou un combat contre le boss, sur tes ${ITEM_RULES.partition.notes} notes les plus fragiles (hors triades et notes bonus) : chacune trouvée vaut double.`,
     price: ITEM_RULES.partition.price,
+  },
+  {
+    id: 'pick',
+    kind: 'consumable',
+    name: 'Médiator neuf',
+    effect: `Une seconde chance : si tu échoues une partie, tu te relèves sans rien perdre, avec ${percent(ITEM_RULES.pick.timeShare)} du temps initial pour compléter les notes ; contre le boss, avec ${percent(ITEM_RULES.pick.bossLifeShare)} de ta vie. Il ne s’use que s’il te sauve.`,
+    price: ITEM_RULES.pick.price,
+  },
+  {
+    id: 'strings',
+    kind: 'consumable',
+    name: 'Cordes neuves',
+    effect: `Pendant les ${seconds(ITEM_RULES.strings.revealMs)} premières secondes de jeu (contre le boss, dès l’arrivée de la première note), toutes les notes s’inscrivent sur le manche : la devinette devient évidente.`,
+    price: ITEM_RULES.strings.price,
+  },
+  {
+    id: 'beer',
+    kind: 'consumable',
+    name: 'Bière',
+    effect: `Une triade a ${ITEM_RULES.beer.triadChanceMultiplier === 2 ? 'deux' : ITEM_RULES.beer.triadChanceMultiplier} fois plus de chances de surgir ; contre le boss, une note bonus.`,
+    price: ITEM_RULES.beer.price,
+  },
+  {
+    id: 'echo',
+    kind: 'consumable',
+    name: 'Pédale d’écho',
+    effect:
+      'Il faut deux erreurs d’affilée, et non plus une, pour briser l’élan du combo (et le feu d’un gardien) ; contre le boss, deux échecs pour rompre le combo.',
+    price: ITEM_RULES.echo.price,
   },
 ]
 

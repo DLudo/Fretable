@@ -1,5 +1,16 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import { Check, FileMusic, Flame, ShoppingCart, Speaker, type LucideIcon } from 'lucide-react'
+import {
+  AudioWaveform,
+  Beer,
+  Check,
+  FileMusic,
+  Flame,
+  Guitar,
+  HeartPulse,
+  ShoppingCart,
+  Speaker,
+  type LucideIcon,
+} from 'lucide-react'
 
 import { Coin } from '@/components/game/coins'
 import { formatScore } from '@/components/game/hud'
@@ -41,6 +52,30 @@ const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; to
     tone: 'bg-assist text-assist-foreground',
     armed: 'border-assist',
     toggle: 'data-[state=checked]:bg-assist',
+  },
+  pick: {
+    icon: HeartPulse,
+    tone: 'bg-feedback-success text-feedback-success-foreground',
+    armed: 'border-feedback-success',
+    toggle: 'data-[state=checked]:bg-feedback-success',
+  },
+  strings: {
+    icon: Guitar,
+    tone: 'bg-secondary text-secondary-foreground',
+    armed: 'border-foreground',
+    toggle: 'data-[state=checked]:bg-foreground',
+  },
+  beer: {
+    icon: Beer,
+    tone: 'bg-triad text-triad-foreground',
+    armed: 'border-triad',
+    toggle: 'data-[state=checked]:bg-triad',
+  },
+  echo: {
+    icon: AudioWaveform,
+    tone: 'bg-combo text-combo-foreground',
+    armed: 'border-combo',
+    toggle: 'data-[state=checked]:bg-combo',
   },
   amp50: { icon: Speaker, tone: 'bg-combo text-combo-foreground' },
 }

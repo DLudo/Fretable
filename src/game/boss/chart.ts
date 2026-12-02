@@ -1,6 +1,6 @@
 import { BOSS_RULES } from '@/game/config'
-import { createChallenge, pick, type Random } from '@/game/engine/challenge'
-import type { Challenge } from '@/game/engine/types'
+import { createChallenge, createChallengeAmong, pick, type Random } from '@/game/engine/challenge'
+import type { Challenge, FretPosition } from '@/game/engine/types'
 import type { LevelConfig } from '@/game/levels/levels'
 import { isSharp } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
@@ -27,8 +27,13 @@ type ChartRules = Pick<
  * plus avec les réglages actuels, notes bonus non comprises). Sans coût
  * d'échec, le combat est borné au triple.
  */
-export function bossChartLength(rules: Pick<ChartRules, 'bossLife' | 'life'> = BOSS_RULES): number {
-  const { start, miss, wrong, heal } = rules.life
+export function bossChartLength(
+  rules: Pick<ChartRules, 'bossLife' | 'life'> = BOSS_RULES,
+  /** Vie rendue en cours de combat (médiator neuf), qui permet d'encaisser davantage. */
+  extraLife = 0,
+): number {
+  const { miss, wrong, heal } = rules.life
+  const start = rules.life.start + extraLife
   const cost = Math.min(miss, wrong)
   const maxHeal = Math.max(heal.perfect, heal.great, heal.good)
   const failures =
@@ -54,13 +59,21 @@ export function createBossChart(
   random: Random,
   startAt: number,
   rules: ChartRules = BOSS_RULES,
+  options: BossChartOptions = {},
 ): BossNote[] {
-  const count = bossChartLength(rules)
-  // Les notes du boss d'abord, chacune différente de la précédente.
+  const count = bossChartLength(rules, options.extraLife)
+  const positions = options.positions ?? []
+  const inPartition = (note: Pick<BossNote, 'stringIndex' | 'fret'>) =>
+    positions.some((p) => p.stringIndex === note.stringIndex && p.fret === note.fret)
+  // Les notes du boss d'abord, chacune différente de la précédente ; avec la
+  // partoche, tirées parmi ses cases.
   const regular: BossNote[] = []
   let previous: Challenge | null = null
   for (let i = 0; i < count; i++) {
-    previous = createChallenge(i + 1, level, tuning, random, previous)
+    previous =
+      positions.length > 0
+        ? createChallengeAmong(i + 1, positions, tuning, random, previous)
+        : createChallenge(i + 1, level, tuning, random, previous)
     const { stringIndex, fret, pc } = previous
     const launchAt = startAt + rules.startDelayMs + i * rules.intervalMs
     regular.push({ id: 0, stringIndex, fret, pc, launchAt, hitAt: launchAt + rules.travelMs })
@@ -92,8 +105,14 @@ export function createBossChart(
     const note = regular[i]
     if (note.holdMs || !clashes(note, holds, rules)) continue
     const neighbours = [regular[i - 1], regular[i + 1]].filter(Boolean)
-    const position = freePosition(note, neighbours, holds, level, tuning, random, rules)
+    const position = freePosition(note, neighbours, holds, level, tuning, random, rules, positions)
     if (position) regular[i] = { ...note, ...position }
+  }
+  // Partoche : les notes restées sur ses cases valent double.
+  if (positions.length > 0) {
+    for (let i = 0; i < count; i++) {
+      if (inPartition(regular[i])) regular[i] = { ...regular[i], partition: true }
+    }
   }
   // Puis les notes bonus, à mi-chemin de la suivante (jamais après la dernière),
   // chacune placée parmi toutes les notes déjà posées.
@@ -112,6 +131,14 @@ export function createBossChart(
     if (position) notes.push({ id: 0, ...position, ...timing })
   }
   return notes.sort((a, b) => a.hitAt - b.hitAt).map((note, index) => ({ ...note, id: index + 1 }))
+}
+
+/** Variantes de la partition, selon les consommables du joueur. */
+export interface BossChartOptions {
+  /** Partoche de l'enfer : cases d'où sont tirées les notes du boss (les notes bonus restent libres). */
+  positions?: readonly FretPosition[]
+  /** Vie rendue en cours de combat (médiator neuf) : la partition s'allonge d'autant. */
+  extraLife?: number
 }
 
 type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'holdMs'>
@@ -160,6 +187,8 @@ function freePosition(
   tuning: Tuning,
   random: Random,
   rules: ChartRules,
+  /** Partoche : cases à préférer, s'il en reste une libre. */
+  preferred: readonly FretPosition[] = [],
 ): Pick<BossNote, 'stringIndex' | 'fret' | 'pc'> | null {
   const span = onScreen(note, rules)
   const blockedFrets = new Set(
@@ -176,6 +205,10 @@ function freePosition(
       if (!blockedFrets.has(fret) && !blockedPcs.has(pc)) candidates.push({ stringIndex, fret, pc })
     }
   }
+  const favoured = candidates.filter((c) =>
+    preferred.some((p) => p.stringIndex === c.stringIndex && p.fret === c.fret),
+  )
+  if (favoured.length > 0) return pick(favoured, random)
   return candidates.length > 0 ? pick(candidates, random) : null
 }
 

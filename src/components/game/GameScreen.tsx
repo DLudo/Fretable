@@ -11,7 +11,7 @@ import { noteWindowMs } from '@/game/engine/modifiers'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
-import { consumeArmed, perksFor } from '@/game/items'
+import { consumeArmed, isArmed, perksFor, spendArmed } from '@/game/items'
 import {
   answerOf,
   boardPositions,
@@ -27,11 +27,13 @@ import { requestLandscape } from '@/lib/landscape'
 import { cn } from '@/lib/utils'
 import { AssistBanner } from './AssistBanner'
 import { Fretboard, type FretboardGhost } from './fretboard'
+import { NoteNamesLayer } from './fretboard/NoteNamesLayer'
 import { LevelHud } from './hud'
 import { useAutoSuspend, usePortraitBlocked } from './orientation'
 import { LevelOverlay, PauseOverlay } from './overlays'
 import { Piano, type PianoFeedback } from './piano'
 import { StartCountdown } from './StartCountdown'
+import { ReviveBanner } from './ReviveBanner'
 import { ScaleBanner } from './ScaleBanner'
 import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
@@ -145,7 +147,7 @@ export function GameScreen({
   // en plein écran, verrouillé en paysage quand l'appareil le permet.
   const startGame = () => {
     void requestLandscape()
-    const used = consumeArmed(['lamps', 'partition'])
+    const used = consumeArmed(['lamps', 'partition', 'strings', 'beer', 'echo'])
     setScoreBoost(used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1)
     // Partition : les cases les plus fragiles du joueur, dans le périmètre du niveau.
     const board = boardPositions([state.level])
@@ -167,12 +169,42 @@ export function GameScreen({
     const perks = perksFor(inventory)
     game.start({
       ...perks,
+      // Médiator neuf : il veille sur la partie, et ne se consume que s'il sert.
+      revive: isArmed(inventory, 'pick'),
+      revealMs: used.includes('strings') ? ITEM_RULES.strings.revealMs : 0,
+      triadChance: used.includes('beer') ? ITEM_RULES.beer.triadChanceMultiplier : 1,
+      echo: used.includes('echo'),
       // Répit : le combo dure plus longtemps, en plus des amplis.
       comboBonusMs: perks.comboBonusMs + (level.modifiers?.comboBonusMs ?? 0),
       partition,
       focus,
     })
   }
+  // Cordes neuves : les noms des notes restent inscrits les `revealMs`
+  // premières millisecondes de jeu ; pauses et suspensions les prolongent d'autant.
+  const { revealMs } = state.perks
+  const { startedAt, pausedAt, pausedMs } = state
+  const [revealOverFor, setRevealOverFor] = useState<number | null>(null)
+  const revealRunning = playing && !suspended && pausedAt === null
+  useEffect(() => {
+    if (!revealRunning || revealMs <= 0 || startedAt === null) return
+    const timer = window.setTimeout(
+      () => setRevealOverFor(startedAt),
+      Math.max(0, startedAt + pausedMs + revealMs - performance.now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [revealRunning, revealMs, startedAt, pausedMs])
+  const revealing = playing && !suspended && revealMs > 0 && revealOverFor !== startedAt
+
+  // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
+  // (une seule fois par partie, même si l'effet est rejoué).
+  const spentFor = useRef<string | null>(null)
+  useEffect(() => {
+    if (!state.revived || !gameKey || spentFor.current === gameKey) return
+    spentFor.current = gameKey
+    spendArmed('pick')
+  }, [state.revived, gameKey])
+
   // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
   const nextAction = next && {
     label: NEXT_LABEL[next.kind],
@@ -328,6 +360,7 @@ export function GameScreen({
   const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
   const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
+  const markerKey = marker && `${marker.stringIndex}:${marker.fret}`
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -336,6 +369,12 @@ export function GameScreen({
           layout={layout}
           projection={projection}
           config={auraConfig}
+        />
+        <NoteNamesLayer
+          visible={revealing}
+          layout={layout}
+          projection={projection}
+          highlight={markerKey}
         />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
@@ -346,7 +385,7 @@ export function GameScreen({
         />
       </>
     ),
-    [comboActive, auraConfig, state.lastResult, layout, scoreBoost],
+    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, revealing, markerKey],
   )
 
   return (
@@ -390,6 +429,7 @@ export function GameScreen({
           data-slot="stage-banners"
           className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5 short:gap-1"
         >
+          <ReviveBanner revival={playing ? state.revival : null} />
           <AssistBanner assist={playing ? state.assist : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
           <ScaleBanner outcome={playing ? state.lastScaleRun : null} scoreBoost={scoreBoost} />

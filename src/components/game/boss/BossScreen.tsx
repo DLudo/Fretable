@@ -1,6 +1,16 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 
 import { Fretboard } from '@/components/game/fretboard'
+import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
+import { ReviveBanner } from '@/components/game/ReviveBanner'
 import { useAutoSuspend, usePortraitBlocked } from '@/components/game/orientation'
 import { PauseOverlay } from '@/components/game/overlays'
 import { Piano, type PianoFeedback } from '@/components/game/piano'
@@ -9,8 +19,10 @@ import { useBoardImpact } from '@/components/game/useBoardImpact'
 import { ScorePopLayer, scorePopTone, type ScorePopTone } from '@/components/game/score-pops'
 import { RevealLayer } from '@/effects'
 import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
-import { gameCoinKey, useCoinReward } from '@/game/coins'
-import { BOSS_RULES } from '@/game/config'
+import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
+import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import { consumeArmed, isArmed, spendArmed } from '@/game/items'
+import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
   bossComboTier,
   rateBossFight,
@@ -139,13 +151,57 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
   // Pièces : le combat fini, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par combat.
   const ended = state.phase === 'won' || state.phase === 'lost'
+  // Consommables : activés, ils servent au combat suivant (voir `startFight`).
+  // Les lampes multiplient le score affiché et ses pièces, pas les étoiles.
+  const { inventory } = useWallet()
+  const [loadout, setLoadout] = useState({ scoreBoost: 1, partition: false, bonusChance: 1 })
+  const { scoreBoost } = loadout
   const coins = useCoinReward(
     ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
     {
-      score: state.score,
+      score: state.score * scoreBoost,
       stars: rateBossFight(state).stars,
     },
   )
+
+  // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
+  // (une seule fois par combat) ; une annonce le dit un instant.
+  const spentFor = useRef<number | null>(null)
+  useEffect(() => {
+    if (!state.revived || state.startedAt === null || spentFor.current === state.startedAt) return
+    spentFor.current = state.startedAt
+    spendArmed('pick')
+  }, [state.revived, state.startedAt])
+  const revival = state.revival
+  const [revivalShownFor, setRevivalShownFor] = useState<number | null>(null)
+  useEffect(() => {
+    if (!revival) return
+    const timer = window.setTimeout(
+      () => setRevivalShownFor(revival.id),
+      Math.max(0, revival.at + ITEM_RULES.pick.introMs - performance.now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [revival])
+  const revivalNotice =
+    playing && revival && revivalShownFor !== revival.id
+      ? { id: revival.id, lifeShare: ITEM_RULES.pick.bossLifeShare }
+      : null
+
+  // Cordes neuves : les noms des notes jusqu'à `revealUntil` (repoussé par une suspension).
+  const { revealUntil } = state
+  const [revealOverAt, setRevealOverAt] = useState<number | null>(null)
+  useEffect(() => {
+    if (revealUntil === null || state.suspendedAt !== null) return
+    const timer = window.setTimeout(
+      () => setRevealOverAt(revealUntil),
+      Math.max(0, revealUntil - performance.now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [revealUntil, state.suspendedAt])
+  const revealing =
+    playing && state.suspendedAt === null && revealUntil !== null && revealOverAt !== revealUntil
+  const target = state.notes[state.cursor]
+  const targetKey = target ? `${target.stringIndex}:${target.fret}` : null
 
   // Combat suspendu (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
@@ -156,7 +212,27 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
   // et paysage verrouillé quand l'appareil le permet.
   const startFight = () => {
     void requestLandscape()
-    start()
+    const used = consumeArmed(['lamps', 'partition', 'strings', 'beer', 'echo'])
+    // Partoche : les cases les plus fragiles du joueur, sur tout le manche du boss.
+    const positions = used.includes('partition')
+      ? partitionPositions(readStats(), boardPositions([boss.level]), ITEM_RULES.partition.notes)
+      : undefined
+    const bonusChance = used.includes('beer') ? ITEM_RULES.beer.triadChanceMultiplier : 1
+    setLoadout({
+      scoreBoost: used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1,
+      partition: positions !== undefined && positions.length > 0,
+      bonusChance,
+    })
+    start({
+      perks: {
+        // Le médiator veille sans se consumer : il ne part que s'il sert.
+        revive: isArmed(inventory, 'pick'),
+        echo: used.includes('echo'),
+        revealMs: used.includes('strings') ? ITEM_RULES.strings.revealMs : 0,
+      },
+      positions,
+      bonusChance,
+    })
   }
   const resumeFight = () => {
     void requestLandscape()
@@ -257,11 +333,35 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
           projection={projection}
           floorRef={touch ? pianoRef : undefined}
         />
+        <NoteNamesLayer
+          visible={revealing}
+          layout={layout}
+          projection={projection}
+          highlight={targetKey}
+        />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
-        <ScorePopLayer result={reveal} layout={layout} projection={projection} toneOf={popToneOf} />
+        <ScorePopLayer
+          result={reveal}
+          layout={layout}
+          projection={projection}
+          toneOf={popToneOf}
+          boost={scoreBoost}
+        />
       </>
     ),
-    [tier, auraConfig, state, reveal, layout, touch, pianoRef, popToneOf],
+    [
+      tier,
+      auraConfig,
+      state,
+      reveal,
+      layout,
+      touch,
+      pianoRef,
+      popToneOf,
+      revealing,
+      targetKey,
+      scoreBoost,
+    ],
   )
 
   // Annonce de chaque note à son départ, au moment où elle paraît à l'écran (soit
@@ -323,7 +423,14 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
 
   return (
     <div data-slot="boss-screen" className={cn('flex h-dvh flex-col overflow-hidden', className)}>
-      <BossHud state={state} leading={modeSwitch} className="shrink-0" />
+      <BossHud
+        state={state}
+        leading={modeSwitch}
+        scoreBoost={scoreBoost}
+        partition={playing && loadout.partition}
+        bonusChance={playing ? loadout.bonusChance : 1}
+        className="shrink-0"
+      />
       <main
         ref={mainRef}
         data-slot="game-stage"
@@ -371,11 +478,18 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
         <p className="sr-only" aria-live="polite">
           {comboAnnouncement}
         </p>
+        <div
+          data-slot="stage-banners"
+          className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5"
+        >
+          <ReviveBanner revival={revivalNotice} />
+        </div>
         <BossOverlay
           state={state}
           visible={overlayVisible}
           coins={coins}
           touch={touch}
+          scoreBoost={scoreBoost}
           onStart={startFight}
           onHome={onHome}
         />

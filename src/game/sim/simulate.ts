@@ -10,7 +10,7 @@ import {
   scaleChallenge,
   triadChallenge,
 } from '@/game/engine/triad'
-import type { AssistState, Challenge, GameState } from '@/game/engine/types'
+import type { AssistState, Challenge, GameState, Perks } from '@/game/engine/types'
 import type { LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING } from '@/game/music/tuning'
@@ -68,6 +68,8 @@ export function simulateClassicGame(
   levelIndex = 0,
   /** Variante du niveau à essayer (équilibrage), à la place de celui de `levelIndex`. */
   variant?: LevelConfig,
+  /** Bonus du joueur (objets) pour la partie ; aucun par défaut. */
+  perks?: Perks,
 ): GameState {
   const random = seededRandom(seed)
   const player = seededRandom(seed * 7919 + 1)
@@ -113,7 +115,7 @@ export function simulateClassicGame(
       return
     }
     const voicing =
-      canStartTriad(state) && random() < TRIAD_RULES.chance
+      canStartTriad(state) && random() < TRIAD_RULES.chance * state.perks.triadChance
         ? createTriadVoicing(state.level, tuning, random, last.challenge)
         : null
     if (voicing) {
@@ -123,7 +125,7 @@ export function simulateClassicGame(
     dispatch({ type: 'next', challenge: makeChallenge(last.challenge, state.assist), now: t })
   }
 
-  dispatch({ type: 'start', now: t, challenge: makeChallenge(null, null) })
+  dispatch({ type: 'start', now: t, challenge: makeChallenge(null, null), perks })
   if (variant) state = { ...state, level: variant }
   // Réponse prévue à la note en cours : quand, et juste ou non (tirée une fois par note).
   let answer = null as { id: number; at: number; correct: boolean } | null

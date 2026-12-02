@@ -94,10 +94,10 @@ export function gameReactionMs(results: readonly GuessResult[]): number | null {
  * `null` sans combo.
  */
 export function comboTier(
-  state: Pick<GameState, 'combo' | 'streak' | 'level'>,
+  state: Pick<GameState, 'combo' | 'comboStreak' | 'level'>,
 ): 'combo' | 'fire' | null {
   if (state.combo === null) return null
-  return state.level.guardian === true && state.streak >= GUARDIAN_RULES.fire.streak
+  return state.level.guardian === true && state.comboStreak >= GUARDIAN_RULES.fire.streak
     ? 'fire'
     : 'combo'
 }

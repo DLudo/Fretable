@@ -1,7 +1,15 @@
 import { BOSS_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { bossMultiplier } from './combo'
-import type { BossAction, BossJudged, BossJudgement, BossNote, BossState } from './types'
+import { ITEM_RULES } from '@/game/config'
+import {
+  NO_BOSS_PERKS,
+  type BossAction,
+  type BossJudged,
+  type BossJudgement,
+  type BossNote,
+  type BossState,
+} from './types'
 
 export type BossRules = typeof BOSS_RULES
 
@@ -29,6 +37,11 @@ export function createBossState(rules: BossRules = BOSS_RULES): BossState {
     suspendedAt: null,
     holding: null,
     holds: [],
+    perks: NO_BOSS_PERKS,
+    echoHeld: false,
+    revived: false,
+    revival: null,
+    revealUntil: null,
   }
 }
 
@@ -136,18 +149,29 @@ export function bossReducer(
           ? note
           : { ...note, launchAt: note.launchAt + shift, hitAt: note.hitAt + shift },
       )
-      return { ...state, notes, suspendedAt: null }
+      return {
+        ...state,
+        notes,
+        suspendedAt: null,
+        revealUntil: state.revealUntil === null ? null : state.revealUntil + shift,
+      }
     }
 
-    case 'start':
+    case 'start': {
+      const perks = action.perks ?? NO_BOSS_PERKS
+      const first = action.notes[0]
       return {
         ...createBossState(rules),
         phase: 'playing',
+        perks,
+        // Cordes neuves : le jeu commence vraiment à l'arrivée de la première note.
+        revealUntil: perks.revealMs > 0 && first ? first.hitAt + perks.revealMs : null,
         notes: action.notes,
         hits: action.notes.map(() => null),
         holds: action.notes.map(() => null),
         startedAt: action.now,
       }
+    }
 
     case 'tick':
       return sweep(state, action.at, rules)
@@ -232,17 +256,52 @@ function endHold(
   )
   const holds = state.holds.slice()
   holds[index] = { result, at, points }
-  const lost = life <= 0
-  return {
-    ...state,
-    holding: null,
-    holds,
-    life,
-    score: state.score + points,
-    combo: held ? state.combo : 0,
-    phase: lost ? 'lost' : state.phase,
-    endedAt: lost ? at : state.endedAt,
+  const echo = echoAfter(state, held)
+  return knockOut(
+    {
+      ...state,
+      holding: null,
+      holds,
+      life,
+      score: state.score + points,
+      ...echo,
+    },
+    at,
+    rules,
+  )
+}
+
+/**
+ * Combo après une note (ou un maintien) : une réussite l'entretient, un échec
+ * le rompt. Avec la pédale d'écho, un échec isolé est pardonné (`echoHeld`) :
+ * le combo tient, et seul un second échec d'affilée le rompt.
+ */
+function echoAfter(
+  state: BossState,
+  success: boolean,
+  combo = state.combo,
+): Pick<BossState, 'combo' | 'echoHeld'> {
+  if (success) return { combo, echoHeld: false }
+  if (state.perks.echo && !state.echoHeld) return { combo: state.combo, echoHeld: true }
+  return { combo: 0, echoHeld: false }
+}
+
+/**
+ * Vie à zéro : K.O. Avec un médiator neuf pas encore servi, le joueur se
+ * relève au contraire avec `ITEM_RULES.pick.bossLifeShare` de sa vie maximale,
+ * une fois par combat ; le combat continue, notes en vol comprises.
+ */
+function knockOut(state: BossState, at: number, rules: BossRules): BossState {
+  if (state.phase !== 'playing' || state.life > 0) return state
+  if (state.perks.revive && !state.revived && state.cursor < state.notes.length) {
+    return {
+      ...state,
+      life: Math.round(rules.life.max * ITEM_RULES.pick.bossLifeShare),
+      revived: true,
+      revival: { id: at, at },
+    }
   }
+  return { ...state, phase: 'lost', endedAt: at, holding: null }
 }
 
 /**
@@ -279,39 +338,55 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
         ? -rules.life.wrong
         : -rules.life.miss
   const life = Math.min(rules.life.max, Math.max(0, state.life + change))
-  // La série d'avant cette note fixe son multiplicateur ; un échec rompt le combo.
+  // La série d'avant cette note fixe son multiplicateur ; un échec rompt le combo
+  // (sauf un échec isolé, avec la pédale d'écho). Une note de la partoche vaut
+  // au moins double, sans s'ajouter au combo.
+  const note = state.notes[index]
+  const comboMultiplier = bossMultiplier(state.combo, rules)
   const multiplier = !success
     ? 1
     : bonus
       ? rules.bonus.multiplier
-      : bossMultiplier(state.combo, rules)
+      : note?.partition
+        ? Math.max(comboMultiplier, ITEM_RULES.partition.multiplier)
+        : comboMultiplier
   const points = success ? rules.points[judgement] * multiplier : 0
   const hit = { ...judged, multiplier, points }
-  const combo = bonus ? state.combo : success ? state.combo + 1 : 0
+  const echo = bonus
+    ? { combo: state.combo, echoHeld: state.echoHeld }
+    : echoAfter(state, success, state.combo + 1)
   const hits = state.hits.slice()
   hits[index] = hit
   const cursor = index + 1
   const bossLife = success && !bonus ? Math.max(0, state.bossLife - 1) : state.bossLife
   const won = life > 0 && bossLife <= 0
-  // K.O., ou partition épuisée sans que le boss tombe (garde-fou : la partition
-  // est taillée pour que le combat se termine avant, voir `bossChartLength`).
-  const lost = !won && (life <= 0 || cursor >= state.notes.length)
+  // Partition épuisée sans que le boss tombe (garde-fou : la partition est
+  // taillée pour que le combat se termine avant, voir `bossChartLength`).
+  const exhausted = !won && life > 0 && cursor >= state.notes.length
   // Note tenue frappée à temps : son maintien commence. Le combat fini, plus rien ne se tient.
-  const note = state.notes[index]
   const holding =
-    lost || won ? null : success && !bonus && note?.holdMs ? { index, pc: note.pc } : state.holding
-  return {
-    ...state,
-    phase: lost ? 'lost' : won ? 'won' : 'playing',
-    endedAt: lost || won ? hit.at : null,
-    holding,
-    hits,
-    cursor,
-    life,
-    bossLife,
-    score: state.score + points,
-    combo,
-    bestCombo: Math.max(state.bestCombo, combo),
-    lastHit: { ...hit, index },
-  }
+    exhausted || won
+      ? null
+      : success && !bonus && note?.holdMs
+        ? { index, pc: note.pc }
+        : state.holding
+  // K.O. (ou résurrection par le médiator neuf) : voir `knockOut`.
+  return knockOut(
+    {
+      ...state,
+      phase: exhausted ? 'lost' : won ? 'won' : 'playing',
+      endedAt: exhausted || won ? hit.at : null,
+      holding,
+      hits,
+      cursor,
+      life,
+      bossLife,
+      score: state.score + points,
+      ...echo,
+      bestCombo: Math.max(state.bestCombo, echo.combo),
+      lastHit: { ...hit, index },
+    },
+    hit.at,
+    rules,
+  )
 }

@@ -352,8 +352,9 @@ export const MODIFIER_RULES = {
 } as const
 
 /**
- * Objets de l'inventaire, payés en pièces. Ils n'agissent, pour l'heure, qu'en
- * partie classique : le boss a ses propres règles de combo et de score.
+ * Objets de l'inventaire, payés en pièces. Les consommables agissent en partie
+ * classique comme contre le boss, adaptés à ses règles (voir chacun) ; l'ampli,
+ * dont le boss n'a pas de jauge à allonger, en partie classique seulement.
  */
 export const ITEM_RULES = {
   /**
@@ -378,6 +379,39 @@ export const ITEM_RULES = {
    * déclenchement comme en capacité (voir `COMBO_RULES`).
    */
   amp50: { price: 60_000, comboBonusMs: 2000 },
+  /**
+   * Médiator neuf, à usage unique : une seconde chance. Activé, il attend la
+   * première partie classique perdue (temps écoulé, ou dernière vie d'un
+   * gardien) et ne se consume qu'à ce moment-là : le joueur se relève là où il
+   * était tombé, notes trouvées et score conservés, avec `timeShare` du temps
+   * initial du niveau pour compléter les notes qui manquent (et ses vies
+   * rendues). Une fois par partie ; l'annonce fige le temps `introMs`. Contre
+   * le boss, au K.O., il se relève avec `bossLifeShare` de sa vie maximale,
+   * sans pause : la partition continue.
+   */
+  pick: { price: 20_000, timeShare: 0.5, introMs: 1800, bossLifeShare: 0.5 },
+  /**
+   * Cordes neuves, à usage unique : pendant les `revealMs` premières
+   * millisecondes de jeu (pauses non comprises), le nom de chaque note s'inscrit
+   * sur toutes les cases du niveau. La devinette devient évidente ; les points
+   * et le combo comptent comme d'habitude.
+   */
+  strings: { price: 20_000, revealMs: 5000 },
+  /**
+   * Bière, à usage unique : la chance qu'une note ouvre une triade
+   * (`TRIAD_RULES.chance`) est multipliée par `triadChanceMultiplier` pour la
+   * partie. Les autres conditions (écart entre triades, notes restantes, pas
+   * au métronome) tiennent toujours.
+   */
+  beer: { price: 15_000, triadChanceMultiplier: 2 },
+  /**
+   * Pédale d'écho, à usage unique : une erreur isolée (fausse note ou note
+   * manquée) ne rompt plus l'élan du combo ; il en faut deux d'affilée. Elle
+   * épargne la série qui allume le combo (trois réponses rapides) et celle qui
+   * enflamme le combo d'un gardien. La série affichée en fin de partie, elle,
+   * reste honnête.
+   */
+  echo: { price: 10_000 },
 } as const
 
 /**

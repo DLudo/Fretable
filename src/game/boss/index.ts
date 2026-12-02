@@ -1,4 +1,4 @@
-export { bossChartLength, createBossChart } from './chart'
+export { bossChartLength, createBossChart, type BossChartOptions } from './chart'
 export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { ghostProgress, lerpPoint } from './lanes'
 export { rateBossFight, type BossRating } from './rating'
@@ -19,10 +19,12 @@ export type {
   BossJudged,
   BossJudgement,
   BossNote,
+  BossPerks,
   BossPhase,
   BossState,
 } from './types'
-export { missCheckDelay, useBossGame, type BossGameOptions } from './useBossGame'
+export { NO_BOSS_PERKS } from './types'
+export { missCheckDelay, useBossGame, type BossGameOptions, type BossLoadout } from './useBossGame'
 export {
   TARGET_OPACITY_BY_RANK,
   targetOpacity,
