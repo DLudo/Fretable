@@ -22,7 +22,14 @@ import {
   type GuessResult,
   type Perks,
 } from '@/game/engine/types'
-import { chooseHero, HEROES, heroPerksFor, resetHero, selectedHero } from '@/game/heroes'
+import {
+  chooseHero,
+  HEROES,
+  heroPerksFor,
+  resetHero,
+  selectedHero,
+  unlockHeroForTesting,
+} from '@/game/heroes'
 import { LEVELS, WORLDS } from '@/game/levels/levels'
 import { isSharp, type PitchClass } from '@/game/music/notes'
 import { scaleBoxes, scaleKindsFor, scaleName, scalePitchClasses } from '@/game/music/scales'
@@ -96,6 +103,19 @@ describe('héros : catalogue et déblocage', () => {
     expect(chooseHero(progress, 'flesh-sacrificer')).toBe(true)
     expect(selectedHero(progress)).toBe('flesh-sacrificer')
     expect(selectedHero(EMPTY_PROGRESS)).toBe('none')
+  })
+})
+
+describe('héros débloqués pour les essais', () => {
+  afterEach(() => resetHero())
+
+  it('ouvre le héros sans compter son boss vaincu', () => {
+    const hero = HEROES.find((h) => h.tier === 5)!
+    expect(chooseHero(EMPTY_PROGRESS, hero.id)).toBe(false)
+    unlockHeroForTesting(hero)
+    expect(bossBeaten(EMPTY_PROGRESS, 5)).toBe(false)
+    expect(chooseHero(EMPTY_PROGRESS, hero.id)).toBe(true)
+    expect(selectedHero(EMPTY_PROGRESS)).toBe(hero.id)
   })
 })
 

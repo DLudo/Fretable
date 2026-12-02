@@ -17,19 +17,39 @@ function parse(raw: string | null): HeroId {
 const store = createStoredState<HeroId>(STORAGE_KEY, parse, 'none')
 
 /**
- * `?heroes` / `#heroes` : tous les héros ouverts, boss vaincus ou non
- * (testeurs). Rien n'est retenu : sans le paramètre, chacun se mérite.
+ * Héros débloqués pour les essais (cinq appuis rapides sur une carte
+ * verrouillée de l'inventaire) : leurs paliers, retenus à part de la
+ * progression, sans qu'aucun boss soit compté vaincu.
  */
-const allUnlocked = (): boolean => {
-  if (typeof window === 'undefined') return false
-  return (
-    new URLSearchParams(window.location.search).has('heroes') || window.location.hash === '#heroes'
-  )
+const TESTS_KEY = 'fretable.hero-tests.v1'
+
+function parseTests(raw: string | null): readonly number[] {
+  if (!raw) return []
+  try {
+    const data: unknown = JSON.parse(raw)
+    return Array.isArray(data)
+      ? [...new Set(data.filter((t): t is number => Number.isInteger(t) && t >= 1))]
+      : []
+  } catch {
+    return []
+  }
 }
 
-/** Un héros se rallie une fois son boss vaincu ; `none` est toujours là. */
-export function heroUnlocked(progress: Progress, hero: HeroInfo): boolean {
-  return hero.tier === 0 || allUnlocked() || bossBeaten(progress, hero.tier)
+const tests = createStoredState<readonly number[]>(TESTS_KEY, parseTests, [])
+
+/** Débloque un héros pour les essais, sans toucher à la progression. */
+export function unlockHeroForTesting(hero: HeroInfo): void {
+  if (hero.tier === 0) return
+  tests.update((tiers) => (tiers.includes(hero.tier) ? null : [...tiers, hero.tier]))
+}
+
+/** Un héros se rallie une fois son boss vaincu (ou débloqué pour les essais) ; `none` est toujours là. */
+export function heroUnlocked(
+  progress: Progress,
+  hero: HeroInfo,
+  testTiers: readonly number[] = tests.read(),
+): boolean {
+  return hero.tier === 0 || testTiers.includes(hero.tier) || bossBeaten(progress, hero.tier)
 }
 
 /** Héros choisi, s'il est (toujours) débloqué ; `none` sinon. */
@@ -44,9 +64,10 @@ export function chooseHero(progress: Progress, id: HeroId): boolean {
   return true
 }
 
-/** Remet le choix à `none` (tests). */
+/** Remet le choix à `none` et reverrouille les héros d'essai (tests). */
 export function resetHero() {
   store.reset()
+  tests.reset()
 }
 
 /** Héros choisi et liste des héros avec leur déblocage, mis à jour à chaque victoire ou choix. */
@@ -56,8 +77,10 @@ export function useHeroes(): {
 } {
   const progress = useProgress()
   const chosen = useStoredState(store)
+  const testTiers = useStoredState(tests)
+  const unlocked = (hero: HeroInfo) => heroUnlocked(progress, hero, testTiers)
   return {
-    selected: selectedHero(progress, chosen),
-    heroes: HEROES.map((hero) => ({ ...hero, unlocked: heroUnlocked(progress, hero) })),
+    selected: unlocked(heroInfo(chosen)) ? chosen : 'none',
+    heroes: HEROES.map((hero) => ({ ...hero, unlocked: unlocked(hero) })),
   }
 }

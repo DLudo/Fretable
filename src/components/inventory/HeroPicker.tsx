@@ -2,9 +2,21 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode 
 import { ChevronLeft, ChevronRight, Lock, Skull, UserRound } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { chooseHero, heroInfo, useHeroes, type HeroId } from '@/game/heroes'
+import {
+  chooseHero,
+  heroInfo,
+  unlockHeroForTesting,
+  useHeroes,
+  type HeroId,
+  type HeroInfo,
+} from '@/game/heroes'
 import { readProgress } from '@/game/progress'
 import { cn } from '@/lib/utils'
+
+/** Appuis rapides sur un héros verrouillé qui le débloquent pour les essais. */
+const TEST_TAPS = 5
+/** Écart maximal entre deux de ces appuis (ms). */
+const TEST_TAP_GAP_MS = 600
 
 /**
  * Choix du héros, en tête de l'inventaire : un bandeau de cartes qui défile à
@@ -28,6 +40,20 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
       ?.querySelector<HTMLElement>('[aria-checked="true"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [])
+
+  // Essais : cinq appuis rapides sur un héros verrouillé le débloquent.
+  const taps = useRef<{ id: HeroId; count: number; at: number } | null>(null)
+  const tapLocked = (hero: HeroInfo, now: number) => {
+    setPreview(hero.id)
+    const last = taps.current
+    const count =
+      last && last.id === hero.id && now - last.at < TEST_TAP_GAP_MS ? last.count + 1 : 1
+    taps.current = { id: hero.id, count, at: now }
+    if (count < TEST_TAPS) return
+    taps.current = null
+    unlockHeroForTesting(hero)
+    choose(hero.id)
+  }
 
   const choose = (id: HeroId) => {
     setPreview(null)
@@ -108,8 +134,11 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
               data-hero={hero.id}
               aria-checked={checked}
               aria-disabled={!hero.unlocked}
+              data-locked={!hero.unlocked || undefined}
               tabIndex={checked ? 0 : -1}
-              onClick={() => (hero.unlocked ? choose(hero.id) : setPreview(hero.id))}
+              onClick={(event) =>
+                hero.unlocked ? choose(hero.id) : tapLocked(hero, event.timeStamp)
+              }
               className={cn(
                 'flex w-40 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-card p-3 text-left transition-[border-color,box-shadow,opacity] outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 checked
