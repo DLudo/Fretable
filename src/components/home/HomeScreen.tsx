@@ -62,8 +62,10 @@ const grantTestCoins = () =>
   updateWallet((state) => ({ ...state, balance: state.balance + TEST_COINS }))
 
 export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): ReactNode {
-  // Cinq clics rapprochés sur le titre : un million de pièces, pour tester la boutique.
+  // Cinq clics rapprochés sur le titre ou sur le solde : un million de pièces,
+  // pour tester la boutique.
   const onTitleTap = useTapBurst(5, grantTestCoins)
+  const onBalanceTap = useTapBurst(5, grantTestCoins)
   return (
     <div
       data-slot="home-screen"
@@ -101,7 +103,7 @@ export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): R
         </Button>
       </nav>
       <div className="flex flex-col items-center gap-2">
-        <CoinBalance />
+        <CoinBalance onClick={onBalanceTap} />
         <ActiveItems className="justify-center" />
       </div>
     </div>
