@@ -1,18 +1,9 @@
 import type { ReactNode } from 'react'
-import {
-  AudioWaveform,
-  Beer,
-  FileMusic,
-  Flame,
-  Guitar,
-  HeartPulse,
-  Speaker,
-  Gauge,
-} from 'lucide-react'
+import { AudioWaveform, Beer, FileMusic, Flame, Guitar, HeartPulse, Speaker } from 'lucide-react'
 
 import { useWallet } from '@/game/coins'
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
-import { hasUpgrade, isArmed, revealMsFor } from '@/game/items'
+import { hasUpgrade, isArmed } from '@/game/items'
 import { cn } from '@/lib/utils'
 
 const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
@@ -36,16 +27,8 @@ export function ActiveItems({
   const strings = isArmed(inventory, 'strings')
   const beer = isArmed(inventory, 'beer')
   const echo = isArmed(inventory, 'echo')
-  // L'ampli le plus puissant installé (le 100 W remplace le 50 W).
-  const amp = boss
-    ? null
-    : hasUpgrade(inventory, 'amp100')
-      ? { watts: 100, bonusMs: ITEM_RULES.amp100.comboBonusMs }
-      : hasUpgrade(inventory, 'amp50')
-        ? { watts: 50, bonusMs: ITEM_RULES.amp50.comboBonusMs }
-        : null
-  const tuner = !boss && hasUpgrade(inventory, 'tuner')
-  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp && !tuner) return null
+  const amp = !boss && hasUpgrade(inventory, 'amp50')
+  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp) return null
   return (
     <ul
       data-slot="active-items"
@@ -74,7 +57,7 @@ export function ActiveItems({
       {strings && (
         <li className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
           <Guitar aria-hidden className="size-3.5" />
-          Cordes neuves : notes affichées {seconds(revealMsFor(inventory, true))} s
+          Cordes neuves : notes affichées {seconds(ITEM_RULES.strings.revealMs)} s
         </li>
       )}
       {beer && (
@@ -92,13 +75,7 @@ export function ActiveItems({
       {amp && (
         <li className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-foreground">
           <Speaker aria-hidden className="size-3.5" />
-          Ampli {amp.watts} W : combo de {seconds(COMBO_RULES.durationMs + amp.bonusMs)} s
-        </li>
-      )}
-      {tuner && (
-        <li className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-foreground">
-          <Gauge aria-hidden className="size-3.5" />
-          Tuner : une note ratée peut revenir à l’octave
+          Ampli 50 W : combo de {seconds(COMBO_RULES.durationMs + ITEM_RULES.amp50.comboBonusMs)} s
         </li>
       )}
     </ul>

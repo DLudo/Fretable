@@ -1,11 +1,5 @@
-import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, TRIAD_RULES } from '@/game/config'
-import {
-  createAssistChallenge,
-  createChallenge,
-  createOctaveChallenge,
-  tunerCanRetry,
-  type Random,
-} from '@/game/engine/challenge'
+import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
+import { createAssistChallenge, createChallenge, type Random } from '@/game/engine/challenge'
 import { createInitialState, gameReducer } from '@/game/engine/reducer'
 import { drawLevel } from '@/game/engine/modifiers'
 import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from '@/game/engine/selectors'
@@ -118,16 +112,6 @@ export function simulateClassicGame(
         challenge: triadChallenge(++id, state.triad, state.triad.step),
         now: t,
       })
-      return
-    }
-    // Tuner : la note ratée revient à l'octave, comme dans `useGame`.
-    const octave =
-      state.perks.tuner && tunerCanRetry(last, state.assist) && random() < ITEM_RULES.tuner.chance
-        ? createOctaveChallenge(id + 1, state.level, tuning, random, last.challenge)
-        : null
-    if (octave) {
-      id++
-      dispatch({ type: 'next', challenge: octave, now: t })
       return
     }
     const voicing =

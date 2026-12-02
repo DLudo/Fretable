@@ -380,23 +380,6 @@ export const ITEM_RULES = {
    */
   amp50: { price: 60_000, comboBonusMs: 2000 },
   /**
-   * Tête d'ampli 100 watts, permanente, s'achète une fois l'ampli 50 W
-   * installé et le remplace : la jauge du combo gagne 4 s en tout (au lieu
-   * des 2 s du 50 W), à son déclenchement comme en capacité.
-   */
-  amp100: { price: 400_000, comboBonusMs: 4000, requires: 'amp50' },
-  /**
-   * Double humbucker, permanent : les noms des cordes neuves restent affichés
-   * `revealBonusMs` de plus. Sans cordes neuves activées, il n'a pas d'effet.
-   */
-  humbucker: { price: 300_000, revealBonusMs: 2000 },
-  /**
-   * Tuner, permanent : après une note ordinaire ratée (fausse, ou manquée à
-   * l'anneau), `chance` qu'elle revienne aussitôt à l'octave supérieure ou
-   * inférieure, ailleurs sur le manche. En partie classique.
-   */
-  tuner: { price: 300_000, chance: 0.3 },
-  /**
    * Médiator neuf, à usage unique : une seconde chance. Activé, il attend la
    * première partie classique perdue (temps écoulé, ou dernière vie d'un
    * gardien) et ne se consume qu'à ce moment-là : le joueur se relève là où il

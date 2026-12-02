@@ -21,7 +21,7 @@ import { RevealLayer } from '@/effects'
 import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
-import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
+import { consumeArmed, isArmed, spendArmed } from '@/game/items'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
   bossComboTier,
@@ -228,7 +228,7 @@ export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
         // Le médiator veille sans se consumer : il ne part que s'il sert.
         revive: isArmed(inventory, 'pick'),
         echo: used.includes('echo'),
-        revealMs: revealMsFor(inventory, used.includes('strings')),
+        revealMs: used.includes('strings') ? ITEM_RULES.strings.revealMs : 0,
       },
       positions,
       bonusChance,

@@ -7,8 +7,6 @@ import {
   createAssistChallenge,
   createChallenge,
   createChallengeAmong,
-  createOctaveChallenge,
-  tunerCanRetry,
   type Random,
 } from './challenge'
 import {
@@ -160,7 +158,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
   const { scaleRun, triadCooldown, triadIntro, challengeShownAt, revival } = state
   // Bière : la triade surgit plus souvent.
-  const { triadChance, tuner } = state.perks
+  const { triadChance } = state.perks
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
@@ -201,18 +199,10 @@ export function useGame(options: UseGameOptions = {}): GameController {
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
-      // Tuner : une note ordinaire ratée peut revenir aussitôt, à l'octave.
-      const octave =
-        tuner && tunerCanRetry(lastResult, assist) && random() < ITEM_RULES.tuner.chance
-          ? createOctaveChallenge(nextId.current + 1, level, tuning, random, lastResult.challenge)
-          : null
-      if (octave) ++nextId.current
       if (scaleRun) {
         next = scaleChallenge(++nextId.current, scaleRun, scaleRun.step)
       } else if (triad) {
         next = triadChallenge(++nextId.current, triad, triad.step)
-      } else if (octave) {
-        next = octave
       } else {
         const eligible = canStartTriad({
           phase,
@@ -259,7 +249,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     triadIntro,
     revival,
     triadChance,
-    tuner,
     triadsStarted,
     triadCooldown,
     correctCount,

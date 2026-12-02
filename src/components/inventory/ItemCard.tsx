@@ -5,11 +5,8 @@ import {
   Check,
   FileMusic,
   Flame,
-  Gauge,
   Guitar,
   HeartPulse,
-  Lock,
-  Magnet,
   ShoppingCart,
   Speaker,
   type LucideIcon,
@@ -26,7 +23,6 @@ import {
   hasUpgrade,
   isArmed,
   isConsumableId,
-  itemInfo,
   isUpgradeId,
   ownedCount,
   setArmed,
@@ -82,9 +78,6 @@ const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; to
     toggle: 'data-[state=checked]:bg-combo',
   },
   amp50: { icon: Speaker, tone: 'bg-combo text-combo-foreground' },
-  amp100: { icon: Speaker, tone: 'bg-combo-fire text-combo-fire-foreground' },
-  humbucker: { icon: Magnet, tone: 'bg-secondary text-secondary-foreground' },
-  tuner: { icon: Gauge, tone: 'bg-feedback-success text-feedback-success-foreground' },
 }
 
 /**
@@ -116,8 +109,6 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
   const installed = isUpgradeId(item.id) && hasUpgrade(inventory, item.id)
   const armed = consumableId !== null && isArmed(inventory, consumableId)
   const missing = Math.max(0, item.price - balance)
-  // Amélioration qui en prolonge une autre, pas encore installée : elle attend.
-  const prerequisite = item.requires && !hasUpgrade(inventory, item.requires) ? item.requires : null
   const look = LOOKS[item.id]
   const Icon = look.icon
 
@@ -163,11 +154,6 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
             <Check aria-hidden />
             Installée
           </Badge>
-        ) : prerequisite ? (
-          <Badge variant="outline" className="gap-1">
-            <Lock aria-hidden />
-            Verrouillée
-          </Badge>
         ) : (
           <Button
             size="sm"
@@ -207,11 +193,9 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
           ? consumable
             ? 'Acheté : il t’attend dans ta réserve.'
             : 'Achetée : elle agit dès ta prochaine partie.'
-          : !installed && prerequisite
-            ? `Nécessite d’abord : ${itemInfo(prerequisite).name}.`
-            : !installed && missing > 0
-              ? `Il te manque ${formatScore(missing)} pièces.`
-              : ''}
+          : !installed && missing > 0
+            ? `Il te manque ${formatScore(missing)} pièces.`
+            : ''}
       </p>
     </li>
   )

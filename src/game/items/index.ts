@@ -19,4 +19,4 @@ export {
   spendArmed,
   type PurchaseOutcome,
 } from './inventory'
-export { perksFor, revealMsFor } from './perks'
+export { perksFor } from './perks'

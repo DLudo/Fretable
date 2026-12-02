@@ -3,26 +3,8 @@ import type { Inventory } from '@/game/coins/wallet'
 import { NO_PERKS, type Perks } from '@/game/engine/types'
 import { hasUpgrade } from './inventory'
 
-/**
- * Bonus que les améliorations permanentes du joueur apportent à une partie
- * classique : l'ampli le plus puissant installé (le 100 W remplace le 50 W),
- * et le tuner.
- */
+/** Bonus que les améliorations permanentes du joueur apportent à une partie classique. */
 export function perksFor(inventory: Inventory): Perks {
-  const comboBonusMs = hasUpgrade(inventory, 'amp100')
-    ? ITEM_RULES.amp100.comboBonusMs
-    : hasUpgrade(inventory, 'amp50')
-      ? ITEM_RULES.amp50.comboBonusMs
-      : 0
-  return { ...NO_PERKS, comboBonusMs, tuner: hasUpgrade(inventory, 'tuner') }
-}
-
-/**
- * Durée des noms des cordes neuves (ms), prolongée par le double humbucker ;
- * 0 si les cordes neuves ne servent pas à cette partie.
- */
-export function revealMsFor(inventory: Inventory, strings: boolean): number {
-  if (!strings) return 0
-  const bonus = hasUpgrade(inventory, 'humbucker') ? ITEM_RULES.humbucker.revealBonusMs : 0
-  return ITEM_RULES.strings.revealMs + bonus
+  if (!hasUpgrade(inventory, 'amp50')) return NO_PERKS
+  return { ...NO_PERKS, comboBonusMs: ITEM_RULES.amp50.comboBonusMs }
 }
