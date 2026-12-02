@@ -117,16 +117,16 @@ export interface World {
   stages: readonly Stage[]
   /**
    * Boss final, à affronter une fois toutes les étapes maîtrisées (mode boss).
-   * `tempo` resserre sa partition : 1 au palier 4, et en proportion de l'allure
-   * finale du monde au-delà (voir `bossRulesFor`).
+   * `tempo` règle sa partition : 1 au palier 4, et en proportion de l'allure
+   * finale du monde ailleurs (plus lente avant, plus serrée après) (voir `bossRulesFor`).
    */
   boss: { name: string; stage: string; tempo: number }
 }
 
 /**
- * Paliers de la progression, du palier 4 (le premier jouable) au palier 8.
+ * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s).
  * Chacun commence à l'allure où finit le précédent. Seul le palier 4 a son
- * habillage définitif : les noms des suivants sont provisoires.
+ * habillage définitif : les noms des autres sont provisoires.
  */
 export const TIERS = 8
 
@@ -142,6 +142,9 @@ interface WorldSpec {
 }
 
 const WORLD_SPECS: readonly WorldSpec[] = [
+  { id: 'rot-larva', name: 'Rot Larva', tier: 1, fromMs: 7000, toMs: 6100, prefix: 't1-' },
+  { id: 'grave-crawler', name: 'Grave Crawler', tier: 2, fromMs: 6100, toMs: 5300, prefix: 't2-' },
+  { id: 'bog-ghoul', name: 'Bog Ghoul', tier: 3, fromMs: 5300, toMs: 4650, prefix: 't3-' },
   { id: 'nails-butcher', name: 'Nails Butcher', tier: 4, fromMs: 4650, toMs: 3200, prefix: '' },
   { id: 'rust-leech', name: 'Rust Leech', tier: 5, fromMs: 3200, toMs: 2200, prefix: 't5-' },
   { id: 'bone-grinder', name: 'Bone Grinder', tier: 6, fromMs: 2200, toMs: 1500, prefix: 't6-' },
@@ -149,8 +152,8 @@ const WORLD_SPECS: readonly WorldSpec[] = [
   { id: 'fret-reaper', name: 'Fret Reaper', tier: 8, fromMs: 1000, toMs: 700, prefix: 't8-' },
 ]
 
-/** Palier de référence : celui dont Neck of madness fixe le profil d'accélération. */
-const BASE = WORLD_SPECS[0]
+/** Palier de référence, le 4 : celui dont Neck of madness fixe le profil d'accélération. */
+const BASE = WORLD_SPECS.find((spec) => spec.tier === 4)!
 
 const ALL_STRINGS = [0, 1, 2, 3, 4, 5] as const
 const ALL_FRETS = { min: 1, max: 12 } as const
@@ -232,20 +235,25 @@ function paceIn(spec: WorldSpec, baseMs: number): number {
 }
 
 /**
- * Anneau simple d'un monde (ms) : 5 s au palier 4 (`MODIFIER_RULES.ringMs`),
- * puis en proportion de l'allure d'entrée. Arrondi à 10 ms.
+ * Anneau simple d'un monde (ms) : `tightRing` fois l'allure de la partie où il
+ * apparaît (« Anneau », 4 s au palier 4), soit 5 s au palier 4
+ * (`MODIFIER_RULES.ringMs`). L'anneau serré, calculé de même sur des parties
+ * plus rapides, reste ainsi toujours plus court. Arrondi à 10 ms.
  */
 function ringFor(spec: WorldSpec): number {
-  return Math.round((MODIFIER_RULES.ringMs * spec.fromMs) / BASE.fromMs / 10) * 10
+  return Math.round(tightRing(paceIn(spec, RING_DEBUT_MS)) / 10) * 10
 }
 
+/** Allure de la partie « Anneau » au palier 4 (ms), où l'anneau apparaît. */
+const RING_DEBUT_MS = 4000
+
 /**
- * Notation d'un niveau d'un palier rapide. Au palier 4, l'allure étalon des
+ * Notation d'un niveau hors du palier 4. Au palier 4, l'allure étalon des
  * trois étoiles (`RATING_RULES.referencePaceMs`, 1,5 s) vaut le tiers de
  * l'allure d'entrée ; la suivre dans la même proportion la rendrait
- * inhumaine aux derniers paliers (0,23 s). Elle décroît donc comme la racine
- * de l'allure du niveau : 1,25 s à l'entrée du palier 5, 0,58 s au dernier
- * gardien du palier 8. La part de temps à garder en réserve est celle que
+ * inhumaine aux derniers paliers (0,23 s). Elle suit donc la racine de
+ * l'allure du niveau : 1,84 s à l'entrée du palier 1, 1,25 s à celle du
+ * palier 5, 0,58 s au dernier gardien du palier 8. La part de temps à garder en réserve est celle que
  * laisse cette allure, sans erreur. Le palier 4 garde les réglages communs.
  */
 function ratingFor(
@@ -369,11 +377,11 @@ function buildWorld(spec: WorldSpec): World {
 /** Durée d'une partie de Neck of madness. */
 const NECK_DURATION_MS = 120_000
 
-/** Mondes de la progression, du palier 4 au palier 8, dans l'ordre où ils se débloquent. */
+/** Mondes de la progression, du palier 1 au palier 8, dans l'ordre où ils se débloquent. */
 export const WORLDS: readonly World[] = WORLD_SPECS.map(buildWorld)
 
-/** Premier monde, le palier 4 : Nails Butcher. */
-export const WORLD: World = WORLDS[0]
+/** Monde de référence, le palier 4 : Nails Butcher. */
+export const WORLD: World = WORLDS.find((world) => world.tier === 4)!
 
 /** Niveaux d'un monde, dans l'ordre où ils se débloquent. */
 export const worldLevels = (world: World): readonly WorldLevel[] =>
@@ -392,7 +400,7 @@ export const WORLD_OFFSETS: readonly number[] = WORLDS.map((_, i) =>
 
 /** Monde d'un niveau (index dans `LEVELS`). */
 export function worldOfLevel(levelIndex: number): World {
-  return WORLDS[WORLD_OFFSETS.findLastIndex((offset) => offset <= levelIndex)] ?? WORLD
+  return WORLDS[WORLD_OFFSETS.findLastIndex((offset) => offset <= levelIndex)] ?? WORLDS[0]
 }
 
 export function getLevel(index: number): LevelConfig {

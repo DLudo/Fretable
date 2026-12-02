@@ -24,17 +24,20 @@ npm run dev        # jeu : http://localhost:5173
 ## Règles et contrôles
 
 - **Départ** : chaque partie s'ouvre sur un décompte **3, 2, 1** affiché sur le manche ; la première note apparaît à son terme, et c'est alors seulement que le temps se met à courir. Pendant le décompte, le piano ne répond pas. Rythme et longueur se règlent dans `GAME_FEEL` (`startCountdownFrom`, `startCountdownStepMs`) ; `startCountdownFrom: 0` supprime le décompte.
-- **Paliers** : la progression compte cinq mondes jouables, du palier 4 au palier 8. Chacun reprend la structure de Nails Butcher (étapes, ressorts, gardiens, boss), plus rapide : il commence à l'allure où finit le précédent. Un palier s'ouvre quand tous les niveaux du précédent sont maîtrisés ; on passe de l'un à l'autre par les flèches qui encadrent « Palier n / 8 », en haut de l'écran du monde. L'anneau simple suit l'allure d'entrée du palier (5 s au palier 4), l'anneau serré reste à 1,25 fois l'allure de sa partie, et le boss resserre sa cadence en proportion de l'allure finale. Au-delà du palier 4, l'allure étalon des trois étoiles décroît comme la racine de l'allure du niveau. Les noms des paliers 5 à 8 sont provisoires.
+- **Paliers** : la progression compte huit mondes, du palier 1 (7 s par note) au palier 8 (0,7 s). Chacun reprend la structure de Nails Butcher (étapes, ressorts, gardiens, boss) et commence à l'allure où finit le précédent. Le jeu s'ouvre au palier 1 ; un palier s'ouvre quand tous les niveaux du précédent sont maîtrisés, ou dès qu'une partie y a été gagnée : un joueur arrivé au palier 4 avant l'ajout des paliers 1 à 3 y reprend là où il en était, et peut toujours jouer ceux-ci. On passe d'un palier à l'autre par les flèches qui encadrent « Palier n / 8 », en haut de l'écran du monde. L'anneau simple vaut 1,25 fois l'allure de la partie « Anneau » (5 s au palier 4), l'anneau serré 1,25 fois celle de sa partie, plus rapide : il reste donc toujours plus court. Le boss règle sa cadence en proportion de l'allure finale du palier. Hors du palier 4, l'allure étalon des trois étoiles suit la racine de l'allure du niveau. Les noms des paliers autres que le 4 sont provisoires.
 
     | Palier | Monde | Allure (entrée → dernier gardien) | Anneau | Boss : une note toutes les |
     | --- | --- | --- | --- | --- |
+    | 1 | Rot Larva | 7,0 → 6,1 s | 8,25 s | 3,81 s |
+    | 2 | Grave Crawler | 6,1 → 5,3 s | 7,18 s | 3,31 s |
+    | 3 | Bog Ghoul | 5,3 → 4,65 s | 6,26 s | 2,91 s |
     | 4 | Nails Butcher | 4,65 → 3,2 s | 5 s | 2 s |
     | 5 | Rust Leech | 3,2 → 2,2 s | 3,44 s | 1,38 s |
-    | 6 | Bone Grinder | 2,2 → 1,5 s | 2,37 s | 0,94 s |
-    | 7 | Hex Shredder | 1,5 → 1,0 s | 1,61 s | 0,63 s |
-    | 8 | Fret Reaper | 1,0 → 0,7 s | 1,08 s | 0,44 s |
+    | 6 | Bone Grinder | 2,2 → 1,5 s | 2,36 s | 0,94 s |
+    | 7 | Hex Shredder | 1,5 → 1,0 s | 1,6 s | 0,63 s |
+    | 8 | Fret Reaper | 1,0 → 0,7 s | 1,09 s | 0,44 s |
 
-- **Monde et niveaux** : « Jouer » ouvre le monde en cours, d'abord **Nails Butcher** (palier 4 sur 8, intermédiaire), découpé en étapes, une page chacune, que l'on tourne aux flèches, aux touches ← → ou d'un glissé :
+- **Monde et niveaux** : « Jouer » ouvre le monde en cours. Tous suivent le modèle de **Nails Butcher** (palier 4 sur 8, intermédiaire), découpé en étapes, une page chacune, que l'on tourne aux flèches, aux touches ← → ou d'un glissé :
   - **Étape 1, Strings of the swamps** : les notes corde par corde, une partie de 2 minutes pour chacune des six cordes (cases 1 à 12) ;
   - **Étape 2, Putrid boxes** : le manche par positions, dix parties de 45 s sur les cases 1 à 5, puis 5 à 8, puis 8 à 12 ;
   - **Étape 3, Neck of madness** : tout le manche, quinze niveaux d'une partie, numérotés, dont l'allure visée monte en dents de scie de 4,65 s à 3,2 s. Trois actes de cinq parties se closent chacun sur un **gardien** (parties 5, 10 et 15), le plus rapide de son acte, suivi d'un répit plus lent. Chaque partie a son ressort, annoncé sur l'écran de départ et rappelé par une icône sur sa carte (les gardiens, eux, portent un crâne orangé, même verrouillés) :
