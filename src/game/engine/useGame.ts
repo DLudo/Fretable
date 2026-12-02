@@ -7,6 +7,8 @@ import {
   createAssistChallenge,
   createChallenge,
   createChallengeAmong,
+  createOctaveChallenge,
+  tunerCanRetry,
   type Random,
 } from './challenge'
 import {
@@ -156,9 +158,9 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, challengeShownAt, revival } = state
+  const { scaleRun, triadCooldown, triadIntro, revival } = state
   // Bière : la triade surgit plus souvent.
-  const { triadChance } = state.perks
+  const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
@@ -186,23 +188,22 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    // Au métronome, la note suivante tombe sur la mesure suivante, quelle que
-    // soit l'heure de la réponse ; sinon, après la révélation.
-    const metronome = level.modifiers?.metronome
-    const ordinary = !lastResult.challenge.triad && !lastResult.challenge.scale
-    const hold =
-      metronome && ordinary && challengeShownAt !== null
-        ? Math.max(0, challengeShownAt + metronome.intervalMs - now())
-        : lastResult.correct
-          ? GAME_FEEL.holdAfterCorrectMs
-          : GAME_FEEL.holdAfterWrongMs
+    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
+      // Tuner : une note ordinaire ratée peut revenir aussitôt, à l'octave.
+      const octave =
+        tuner && tunerCanRetry(lastResult, assist) && random() < ITEM_RULES.tuner.chance
+          ? createOctaveChallenge(nextId.current + 1, level, tuning, random, lastResult.challenge)
+          : null
+      if (octave) ++nextId.current
       if (scaleRun) {
         next = scaleChallenge(++nextId.current, scaleRun, scaleRun.step)
       } else if (triad) {
         next = triadChallenge(++nextId.current, triad, triad.step)
+      } else if (octave) {
+        next = octave
       } else {
         const eligible = canStartTriad({
           phase,
@@ -249,6 +250,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     triadIntro,
     revival,
     triadChance,
+    tuner,
     triadsStarted,
     triadCooldown,
     correctCount,
@@ -256,7 +258,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     tuning,
     random,
     makeChallenge,
-    challengeShownAt,
   ])
 
   // Expiration du temps imparti (reprogrammée quand du temps est accordé).
@@ -270,7 +271,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     return () => window.clearTimeout(timer)
   }, [phase, deadline])
 
-  // Anneau ou métronome : le délai de la note ordinaire s'écoule, elle est manquée.
+  // Anneau : le délai de la note ordinaire s'écoule, elle est manquée.
   const noteDeadline = noteDeadlineAt(state)
   useEffect(() => {
     if (noteDeadline === null) return

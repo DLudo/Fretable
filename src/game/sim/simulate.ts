@@ -1,5 +1,11 @@
-import { ASSIST_RULES, GAME_FEEL, TRIAD_RULES } from '@/game/config'
-import { createAssistChallenge, createChallenge, type Random } from '@/game/engine/challenge'
+import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, TRIAD_RULES } from '@/game/config'
+import {
+  createAssistChallenge,
+  createChallenge,
+  createOctaveChallenge,
+  tunerCanRetry,
+  type Random,
+} from '@/game/engine/challenge'
 import { createInitialState, gameReducer } from '@/game/engine/reducer'
 import { drawLevel } from '@/game/engine/modifiers'
 import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt } from '@/game/engine/selectors'
@@ -114,6 +120,16 @@ export function simulateClassicGame(
       })
       return
     }
+    // Tuner : la note ratée revient à l'octave, comme dans `useGame`.
+    const octave =
+      state.perks.tuner && tunerCanRetry(last, state.assist) && random() < ITEM_RULES.tuner.chance
+        ? createOctaveChallenge(id + 1, state.level, tuning, random, last.challenge)
+        : null
+    if (octave) {
+      id++
+      dispatch({ type: 'next', challenge: octave, now: t })
+      return
+    }
     const voicing =
       canStartTriad(state) && random() < TRIAD_RULES.chance * state.perks.triadChance
         ? createTriadVoicing(state.level, tuning, random, last.challenge)
@@ -155,7 +171,7 @@ export function simulateClassicGame(
     if (scaleDeadline !== null) {
       events.push([scaleDeadline, () => dispatch({ type: 'scaleNoteTimeUp', now: scaleDeadline })])
     }
-    // Anneau, métronome : la note ordinaire sans réponse à temps est manquée.
+    // Anneau : la note ordinaire sans réponse à temps est manquée.
     const noteDeadline = noteDeadlineAt(state)
     if (noteDeadline !== null) {
       events.push([noteDeadline, () => dispatch({ type: 'noteTimeUp', now: noteDeadline })])
@@ -184,15 +200,9 @@ export function simulateClassicGame(
             }),
         ])
       } else {
-        // Au métronome, la note suivante tombe sur la mesure suivante.
-        const metronome = state.level.modifiers?.metronome
-        const last = state.lastResult.challenge
-        const shownAt = state.challengeShownAt
         const nextAt =
-          metronome && !last.triad && !last.scale && shownAt !== null
-            ? Math.max(revealedAt, shownAt + metronome.intervalMs)
-            : revealedAt +
-              (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
+          revealedAt +
+          (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
         events.push([nextAt, advance])
       }
     }

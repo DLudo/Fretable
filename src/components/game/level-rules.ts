@@ -2,7 +2,6 @@ import {
   Coins,
   Columns3,
   Crosshair,
-  Drum,
   Heart,
   Music2,
   Skull,
@@ -85,14 +84,6 @@ export function levelRules(level: LevelConfig): LevelRule[] {
       icon: Music2,
       title: 'Gamme majeure',
       text: 'Une triade réussie ouvre la gamme complète, majeure ou mineure naturelle : trois notes par corde.',
-    })
-  }
-  if (m.metronome) {
-    rules.push({
-      id: 'metronome',
-      icon: Drum,
-      title: 'Métronome',
-      text: `Une note toutes les ${seconds(m.metronome.intervalMs)}, à trouver en ${seconds(m.metronome.windowMs)} ; sinon, elle est manquée. Pas de triade : rien ne rompt la cadence.`,
     })
   }
   if (m.lives !== undefined) {

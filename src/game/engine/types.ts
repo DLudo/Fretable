@@ -19,6 +19,8 @@ export interface Challenge {
   triad?: boolean
   /** Note du parcours de gamme (voir `ScaleRunState`). */
   scale?: boolean
+  /** Tuner : note ratée revenue à l'octave supérieure (`up`) ou inférieure (`down`). */
+  octave?: 'up' | 'down'
 }
 
 /** Résultat d'une tentative — c'est ce que consomment les effets de révélation. */
@@ -210,6 +212,8 @@ export interface Perks {
   triadChance: number
   /** Pédale d'écho : une erreur isolée ne rompt pas l'élan du combo. */
   echo: boolean
+  /** Tuner : une note ordinaire ratée peut revenir à l'octave (`ITEM_RULES.tuner`). */
+  tuner: boolean
 }
 
 export const NO_PERKS: Perks = {
@@ -220,6 +224,7 @@ export const NO_PERKS: Perks = {
   revealMs: 0,
   triadChance: 1,
   echo: false,
+  tuner: false,
 }
 
 /**
@@ -342,7 +347,7 @@ export type GameAction =
   | { type: 'comboExpire'; now: number }
   /** L'anneau de la note du parcours de gamme s'est vidé : elle est manquée. */
   | { type: 'scaleNoteTimeUp'; now: number }
-  /** Le délai de la note ordinaire (anneau, métronome) est écoulé : elle est manquée. */
+  /** Le délai de la note ordinaire (anneau) est écoulé : elle est manquée. */
   | { type: 'noteTimeUp'; now: number }
   /** Suspend la partie (décompte ou jeu en cours) : voir `GameState.suspendedAt`. */
   | { type: 'suspend'; now: number }

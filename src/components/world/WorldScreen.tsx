@@ -10,6 +10,7 @@ import { WORLD, type Stage } from '@/game/levels/levels'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
+import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 import { levelRules } from '@/components/game/level-rules'
 import { LevelCard } from './LevelCard'
@@ -222,6 +223,8 @@ function StagePage({
 }) {
   const play = (levelIndex: number, game: number | null) =>
     game === null ? undefined : () => onPlay({ levelIndex, game })
+  // Raccourci de test : un niveau verrouillé s'ouvre sur sa première partie.
+  const force = (levelIndex: number) => () => onPlay({ levelIndex, game: 0 })
   return (
     <>
       <PageTitle eyebrow={`Étape ${stage.number}`} title={stage.title} />
@@ -240,6 +243,7 @@ function StagePage({
                 games={progress.stars}
                 name={level.title}
                 onSelect={play(progress.levelIndex, progress.game)}
+                onForceSelect={force(progress.levelIndex)}
               />
             )
           })}
@@ -267,6 +271,7 @@ function StagePage({
                 games={progress.stars}
                 name={`${level.title}, cases ${level.frets.min} à ${level.frets.max}`}
                 onSelect={play(progress.levelIndex, progress.game)}
+                onForceSelect={force(progress.levelIndex)}
               />
             )
           })}
@@ -291,6 +296,7 @@ function StagePage({
                   guardian={level.guardian}
                   icons={levelRules(level).map((rule) => rule.icon)}
                   onSelect={play(progress.levelIndex, progress.game)}
+                  onForceSelect={force(progress.levelIndex)}
                   cardClassName="h-28 short:h-16"
                 />
               )
@@ -303,12 +309,15 @@ function StagePage({
 }
 
 function BossPage({ open, onFight }: { open: boolean; onFight: () => void }) {
+  // Raccourci de test caché : trois clics sur l'emblème lancent le boss, même verrouillé.
+  const forceFight = useTapBurst(3, open ? undefined : onFight)
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 short:gap-2.5">
       <PageTitle eyebrow={WORLD.boss.stage} title={WORLD.boss.name} large />
       {/* En attendant l'illustration du boss : son emblème. */}
       <div
         aria-hidden
+        onClick={forceFight}
         className="flex size-36 items-center justify-center rounded-full border border-border bg-card/60 short:size-20"
       >
         <Skull className="size-16 text-muted-foreground/70 short:size-9" strokeWidth={1.25} />

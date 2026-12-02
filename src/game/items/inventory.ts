@@ -2,7 +2,7 @@ import { updateWallet, type Inventory, type Wallet } from '@/game/coins/wallet'
 import { itemInfo, type ConsumableId, type ItemId, type UpgradeId } from './catalog'
 
 /** Issue d'un achat. */
-export type PurchaseOutcome = 'bought' | 'insufficient' | 'owned'
+export type PurchaseOutcome = 'bought' | 'insufficient' | 'owned' | 'locked'
 
 /** Consommables de cet objet en réserve. */
 export function ownedCount(inventory: Inventory, id: ConsumableId): number {
@@ -32,6 +32,11 @@ export function buyItem(id: ItemId): PurchaseOutcome {
     const { inventory } = state
     if (item.kind === 'upgrade' && hasUpgrade(inventory, id as UpgradeId)) {
       outcome = 'owned'
+      return null
+    }
+    // Une amélioration qui en prolonge une autre attend celle-ci.
+    if (item.requires && !hasUpgrade(inventory, item.requires)) {
+      outcome = 'locked'
       return null
     }
     if (state.balance < item.price) {

@@ -38,8 +38,6 @@ export function canStartTriad(
     state.assist === null &&
     state.triadCooldown <= 0 &&
     state.triadsStarted < TRIAD_RULES.maxPerGame &&
-    // Au métronome, rien ne rompt la cadence.
-    !state.level.modifiers?.metronome &&
     state.level.targetCount - state.correctCount >= TRIAD_RULES.minNotesLeft
   )
 }

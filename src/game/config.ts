@@ -341,14 +341,11 @@ export const MODIFIER_RULES = {
   /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
   comboBonusMs: 2000,
   /**
-   * Métronome : une note par mesure, à trouver dans une fenêtre de
-   * `metronomeWindow` fois l'allure visée, puis révélée. Toute note doit tenir
-   * dans sa fenêtre (une allure moyenne ne suffit plus) : celle-ci est donc plus
-   * large que l'allure. La partie garde sa durée ; ses mesures moins
-   * `metronomeSlack` de marge donnent les notes à trouver.
+   * Anneau serré (acte III) : le délai de chaque note vaut `tightRing` fois
+   * l'allure visée de la partie. Toute note doit tenir dans son anneau : il est
+   * donc un peu plus large que l'allure.
    */
-  metronomeWindow: 1.25,
-  metronomeSlack: 5,
+  tightRing: 1.25,
 } as const
 
 /**
@@ -380,6 +377,23 @@ export const ITEM_RULES = {
    */
   amp50: { price: 60_000, comboBonusMs: 2000 },
   /**
+   * Tête d'ampli 100 watts, permanente, s'achète une fois l'ampli 50 W
+   * installé et le remplace : la jauge du combo gagne 4 s en tout (au lieu
+   * des 2 s du 50 W), à son déclenchement comme en capacité.
+   */
+  amp100: { price: 400_000, comboBonusMs: 4000, requires: 'amp50' },
+  /**
+   * Double humbucker, permanent : les noms des cordes neuves restent affichés
+   * `revealBonusMs` de plus. Sans cordes neuves activées, il n'a pas d'effet.
+   */
+  humbucker: { price: 300_000, revealBonusMs: 2000 },
+  /**
+   * Tuner, permanent : après une note ordinaire ratée (fausse, ou manquée à
+   * l'anneau), `chance` qu'elle revienne aussitôt à l'octave supérieure ou
+   * inférieure, ailleurs sur le manche. En partie classique.
+   */
+  tuner: { price: 300_000, chance: 0.3 },
+  /**
    * Médiator neuf, à usage unique : une seconde chance. Activé, il attend la
    * première partie classique perdue (temps écoulé, ou dernière vie d'un
    * gardien) et ne se consume qu'à ce moment-là : le joueur se relève là où il
@@ -400,8 +414,8 @@ export const ITEM_RULES = {
   /**
    * Bière, à usage unique : la chance qu'une note ouvre une triade
    * (`TRIAD_RULES.chance`) est multipliée par `triadChanceMultiplier` pour la
-   * partie. Les autres conditions (écart entre triades, notes restantes, pas
-   * au métronome) tiennent toujours.
+   * partie. Les autres conditions (écart entre triades, notes restantes)
+   * tiennent toujours.
    */
   beer: { price: 15_000, triadChanceMultiplier: 2 },
   /**
