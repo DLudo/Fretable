@@ -24,7 +24,13 @@ export type {
   BossState,
 } from './types'
 export { NO_BOSS_PERKS } from './types'
-export { missCheckDelay, useBossGame, type BossGameOptions, type BossLoadout } from './useBossGame'
+export {
+  bossRulesFor,
+  missCheckDelay,
+  useBossGame,
+  type BossGameOptions,
+  type BossLoadout,
+} from './useBossGame'
 export {
   TARGET_OPACITY_BY_RANK,
   targetOpacity,

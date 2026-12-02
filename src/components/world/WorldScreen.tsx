@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Skull, Swords } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Lock, Skull, Swords } from 'lucide-react'
 
 import { SubScreen } from '@/components/screen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { NOTATION } from '@/game/config'
-import { WORLD, type Stage } from '@/game/levels/levels'
+import { WORLD_OFFSETS, WORLDS, type Stage, type World } from '@/game/levels/levels'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
@@ -16,6 +16,10 @@ import { levelRules } from '@/components/game/level-rules'
 import { LevelCard } from './LevelCard'
 
 export interface WorldScreenProps {
+  /** Monde affiché. */
+  world: World
+  /** Passe à un autre palier (flèches autour du palier). */
+  onWorldChange: (world: World) => void
   /** Retour à l'accueil (bouton, ou touche Échap). */
   onBack: () => void
   /** Lance une partie d'un niveau. */
@@ -24,18 +28,13 @@ export interface WorldScreenProps {
   onBoss: () => void
 }
 
-/** Premier niveau (index dans `LEVELS`) de chaque étape. */
-const STAGE_OFFSETS = WORLD.stages.map((_, i) =>
-  WORLD.stages.slice(0, i).reduce((count, stage) => count + stage.levels.length, 0),
-)
-/** Pages du monde : une par étape, puis celle du boss. */
-const PAGES = WORLD.stages.length + 1
-const BOSS_PAGE = WORLD.stages.length
+/** Premier niveau de chaque étape, compté depuis le début du monde. */
+const stageOffsets = (world: World) =>
+  world.stages.map((_, i) =>
+    world.stages.slice(0, i).reduce((count, stage) => count + stage.levels.length, 0),
+  )
 /** Glissé horizontal (px) qui tourne la page sur écran tactile. */
 const SWIPE_PX = 60
-
-const stageOf = (levelIndex: number) =>
-  STAGE_OFFSETS.findLastIndex((offset) => offset <= levelIndex)
 
 /**
  * Écran du monde : ses étapes, une page chacune, puis son boss. Chaque niveau
@@ -44,13 +43,28 @@ const stageOf = (levelIndex: number) =>
  * l'améliorer). Flèches, touches ← → ou glissé pour changer de page ; la page
  * de départ est celle du niveau en cours.
  */
-export function WorldScreen({ onBack, onPlay, onBoss }: WorldScreenProps): ReactNode {
+export function WorldScreen({
+  world,
+  onWorldChange,
+  onBack,
+  onPlay,
+  onBoss,
+}: WorldScreenProps): ReactNode {
   const progress = useProgress()
-  const levels = useMemo(() => worldProgress(progress), [progress])
+  const levels = useMemo(() => worldProgress(progress, world), [progress, world])
+  const STAGE_OFFSETS = stageOffsets(world)
+  // Pages du monde : une par étape, puis celle du boss.
+  const PAGES = world.stages.length + 1
+  const BOSS_PAGE = world.stages.length
+  const worldAt = WORLDS.indexOf(world)
+  const firstLevel = WORLD_OFFSETS[worldAt]
+  const stageOf = (levelIndex: number) =>
+    STAGE_OFFSETS.findLastIndex((offset) => offset <= levelIndex - firstLevel)
+  const locked = levels[0]?.status === 'locked'
   const bossOpen = levels.every((level) => level.status === 'complete')
   const [page, setPage] = useState(() => {
     const current = levels.find((level) => level.status === 'current')
-    return current ? stageOf(current.levelIndex) : BOSS_PAGE
+    return current ? stageOf(current.levelIndex) : locked ? 0 : BOSS_PAGE
   })
   const [direction, setDirection] = useState(1)
   const reduceMotion = useReducedMotion()
@@ -80,13 +94,26 @@ export function WorldScreen({ onBack, onPlay, onBoss }: WorldScreenProps): React
   return (
     <SubScreen
       slot="world-screen"
-      eyebrow="Monde actuel"
-      title={WORLD.name}
+      eyebrow={locked ? 'Monde verrouillé' : 'Monde'}
+      title={world.name}
       onBack={onBack}
       trailing={
-        <Badge variant="outline" className="ml-auto">
-          Palier {WORLD.tier} / {WORLD.tiers}
-        </Badge>
+        <div className="ml-auto flex items-center gap-0.5">
+          <TierArrow
+            side="previous"
+            disabled={worldAt <= 0}
+            onClick={() => onWorldChange(WORLDS[worldAt - 1])}
+          />
+          <Badge variant="outline" data-slot="world-tier">
+            {locked && <Lock aria-hidden className="size-3" />}
+            Palier {world.tier} / {world.tiers}
+          </Badge>
+          <TierArrow
+            side="next"
+            disabled={worldAt >= WORLDS.length - 1}
+            onClick={() => onWorldChange(WORLDS[worldAt + 1])}
+          />
+        </div>
       }
       className="flex flex-col overflow-hidden py-4 sm:py-6 short:py-2"
     >
@@ -106,27 +133,32 @@ export function WorldScreen({ onBack, onPlay, onBoss }: WorldScreenProps): React
             <motion.section
               key={page}
               data-slot="world-page"
-              data-page={page === BOSS_PAGE ? 'boss' : WORLD.stages[page].id}
+              data-page={page === BOSS_PAGE ? 'boss' : world.stages[page].id}
               className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 short:gap-2.5"
               initial={{ opacity: 0, x: direction * offset }}
               animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: 'easeOut' } }}
               exit={{ opacity: 0, x: -direction * offset, transition: { duration: 0.14 } }}
             >
               {page === BOSS_PAGE ? (
-                <BossPage open={bossOpen} onFight={onBoss} />
+                <BossPage world={world} open={bossOpen} onFight={onBoss} />
               ) : (
                 <StagePage
-                  stage={WORLD.stages[page]}
+                  stage={world.stages[page]}
                   levels={levels.slice(
                     STAGE_OFFSETS[page],
-                    STAGE_OFFSETS[page] + WORLD.stages[page].levels.length,
+                    STAGE_OFFSETS[page] + world.stages[page].levels.length,
                   )}
                   onPlay={onPlay}
                 />
               )}
             </motion.section>
           </AnimatePresence>
-          <PageDots page={page} onSelect={(next) => turn(next - page)} />
+          <PageDots
+            page={page}
+            pages={PAGES}
+            bossPage={BOSS_PAGE}
+            onSelect={(next) => turn(next - page)}
+          />
         </div>
         <PageArrow side="next" disabled={page === PAGES - 1} onClick={() => turn(1)} />
       </div>
@@ -158,8 +190,43 @@ function PageArrow({
   )
 }
 
+/** Flèche discrète de passage d'un palier à l'autre. */
+function TierArrow({
+  side,
+  disabled,
+  onClick,
+}: {
+  side: 'previous' | 'next'
+  disabled: boolean
+  onClick: () => void
+}) {
+  const Icon = side === 'previous' ? ChevronLeft : ChevronRight
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      aria-label={side === 'previous' ? 'Palier précédent' : 'Palier suivant'}
+      disabled={disabled}
+      onClick={onClick}
+      className="size-8 disabled:opacity-30"
+    >
+      <Icon className="size-4" />
+    </Button>
+  )
+}
+
 /** Repère des pages : une pastille par étape, puis le boss. */
-function PageDots({ page, onSelect }: { page: number; onSelect: (page: number) => void }) {
+function PageDots({
+  page,
+  pages: PAGES,
+  bossPage: BOSS_PAGE,
+  onSelect,
+}: {
+  page: number
+  pages: number
+  bossPage: number
+  onSelect: (page: number) => void
+}) {
   return (
     <nav
       aria-label="Étapes du monde"
@@ -308,12 +375,12 @@ function StagePage({
   )
 }
 
-function BossPage({ open, onFight }: { open: boolean; onFight: () => void }) {
+function BossPage({ world, open, onFight }: { world: World; open: boolean; onFight: () => void }) {
   // Raccourci de test caché : trois clics sur l'emblème lancent le boss, même verrouillé.
   const forceFight = useTapBurst(3, open ? undefined : onFight)
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 short:gap-2.5">
-      <PageTitle eyebrow={WORLD.boss.stage} title={WORLD.boss.name} large />
+      <PageTitle eyebrow={world.boss.stage} title={world.boss.name} large />
       {/* En attendant l'illustration du boss : son emblème. */}
       <div
         aria-hidden

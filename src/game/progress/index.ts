@@ -1,5 +1,6 @@
 export {
   bossUnlocked,
+  currentWorld,
   EMPTY_PROGRESS,
   gameKey,
   MAX_STARS,

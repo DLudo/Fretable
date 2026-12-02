@@ -34,6 +34,7 @@ import {
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
+import type { World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -109,6 +110,8 @@ function revealResultOf({
 }
 
 export interface BossScreenProps {
+  /** Monde dont on affronte le boss (palier 4 par défaut). */
+  world?: World
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
   /** Retour à l'accueil, proposé à la fin du combat. */
@@ -123,8 +126,8 @@ export interface BossScreenProps {
  * partis du même bas d'écran, jaillissent de son bord. Toute la logique vit
  * dans `useBossGame`.
  */
-export function BossScreen({ modeSwitch, onHome, className }: BossScreenProps) {
-  const boss = useBossGame()
+export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenProps) {
+  const boss = useBossGame({ world })
   const { state, start, press, release, suspend, resume } = boss
   const playing = state.phase === 'playing'
   const layout = useMemo(() => createNeckLayout({ tuning: boss.tuning }), [boss.tuning])

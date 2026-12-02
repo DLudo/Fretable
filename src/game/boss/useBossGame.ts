@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useReducer } from 'react'
+import { useCallback, useEffect, useMemo, useReducer } from 'react'
 
 import type { Random } from '@/game/engine/challenge'
-import { FULL_NECK_LEVEL, getLevel } from '@/game/levels/levels'
+import { bossLevelIndex, getLevel, WORLD, type World } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import type { FretPosition } from '@/game/engine/types'
-import { createBossChart } from './chart'
+import { createBossChart, type ChartRules } from './chart'
 import { bossReducer, createBossState, nextBossEventAt } from './reducer'
 import { NO_BOSS_PERKS, type BossAction, type BossPerks, type BossState } from './types'
 
@@ -39,6 +39,26 @@ export interface BossGameOptions {
   random?: Random
   /** Niveau dont le boss reprend le périmètre (cordes, cases). */
   levelIndex?: number
+  /** Monde dont on affronte le boss : il règle la cadence (palier 4 par défaut). */
+  world?: World
+}
+
+/**
+ * Réglages du boss d'un monde : la partition se resserre selon son `tempo`
+ * (1 au palier 4) : écart entre les notes, trajet des fantômes, notes bonus et
+ * tenues. Les fenêtres de jugement, elles, ne bougent pas.
+ */
+export function bossRulesFor(world: World): ChartRules {
+  const k = world.boss.tempo
+  if (k === 1) return BOSS_RULES
+  const scale = (ms: number) => Math.round(ms * k)
+  return {
+    ...BOSS_RULES,
+    travelMs: scale(BOSS_RULES.travelMs),
+    intervalMs: scale(BOSS_RULES.intervalMs),
+    bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs) },
+    hold: { ...BOSS_RULES.hold, durationMs: scale(BOSS_RULES.hold.durationMs) },
+  }
 }
 
 /**
@@ -49,23 +69,25 @@ export interface BossGameOptions {
 export function useBossGame(options: BossGameOptions = {}) {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
-  // Le boss se joue sur tout le manche, sauf niveau imposé.
-  const level = options.levelIndex === undefined ? FULL_NECK_LEVEL : getLevel(options.levelIndex)
+  const world = options.world ?? WORLD
+  const bossRules = useMemo(() => bossRulesFor(world), [world])
+  // Le boss se joue sur tout le manche de son monde, sauf niveau imposé.
+  const level = getLevel(options.levelIndex ?? bossLevelIndex(world))
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
 
   const start = useCallback(
     ({ perks = NO_BOSS_PERKS, positions, bonusChance = 1 }: BossLoadout = {}) => {
       const t = now()
       const rules = {
-        ...BOSS_RULES,
-        bonus: { ...BOSS_RULES.bonus, chance: Math.min(1, BOSS_RULES.bonus.chance * bonusChance) },
+        ...bossRules,
+        bonus: { ...bossRules.bonus, chance: Math.min(1, bossRules.bonus.chance * bonusChance) },
       }
       // Médiator neuf : la vie qu'il rendra allonge la partition d'autant.
       const extraLife = perks.revive ? BOSS_RULES.life.max * ITEM_RULES.pick.bossLifeShare : 0
       const notes = createBossChart(level, tuning, random, t, rules, { positions, extraLife })
       dispatch({ type: 'start', now: t, notes, perks })
     },
-    [level, tuning, random],
+    [level, tuning, random, bossRules],
   )
 
   const press = useCallback((pc: PitchClass) => dispatch({ type: 'press', pc, at: now() }), [])

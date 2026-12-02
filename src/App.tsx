@@ -9,8 +9,15 @@ import { HomeScreen } from '@/components/home'
 import { InventoryScreen } from '@/components/inventory'
 import { StatsScreen } from '@/components/stats'
 import { WorldScreen } from '@/components/world'
-import { WORLD_LEVELS } from '@/game/levels/levels'
-import { bossUnlocked, nextSlot, readProgress, useProgress, type Slot } from '@/game/progress'
+import { WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
+import {
+  bossUnlocked,
+  currentWorld,
+  nextSlot,
+  readProgress,
+  useProgress,
+  type Slot,
+} from '@/game/progress'
 
 const EffectsLab = lazy(() => import('@/lab/EffectsLab'))
 
@@ -79,6 +86,8 @@ export default function App() {
   const [boss, setBoss] = useState(startsInBoss)
   const [slot, setSlot] = useState<Slot>(firstSlot)
   const progress = useProgress()
+  // Monde ouvert à l'écran du monde, et dont on affronte le boss.
+  const [world, setWorld] = useState<World>(() => currentWorld(readProgress()))
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
@@ -105,18 +114,26 @@ export default function App() {
     </>
   )
   // Après une victoire : la prochaine partie du monde (dans le même niveau, ou
-  // le suivant), ou le boss quand tout est maîtrisé.
-  const upcoming = nextSlot(progress)
+  // le suivant), ou son boss quand tout y est maîtrisé.
+  const slotWorld = worldOfLevel(slot.levelIndex)
+  const upcoming = nextSlot(progress, slotWorld)
   const next: NextGame | null = upcoming
     ? {
         kind: upcoming.levelIndex === slot.levelIndex ? 'game' : 'level',
         go: () => setSlot(upcoming),
       }
-    : bossUnlocked(progress)
-      ? { kind: 'boss', go: () => setBoss(true) }
+    : bossUnlocked(progress, slotWorld)
+      ? {
+          kind: 'boss',
+          go: () => {
+            setWorld(slotWorld)
+            setBoss(true)
+          },
+        }
       : null
   const playClassic = (target: Slot, options?: { replace?: boolean }) => {
     setSlot(target)
+    setWorld(worldOfLevel(target.levelIndex))
     setBoss(false)
     go('play', options)
   }
@@ -125,12 +142,18 @@ export default function App() {
     <RotateGuard>
       {screen === 'home' ? (
         <HomeScreen
-          onPlay={() => go('world')}
+          onPlay={() => {
+            setWorld(currentWorld(readProgress()))
+            go('world')
+          }}
           onInventory={() => go('inventory')}
           onStats={() => go('stats')}
         />
       ) : screen === 'world' ? (
         <WorldScreen
+          key={world.id}
+          world={world}
+          onWorldChange={setWorld}
           onBack={goHome}
           onPlay={(target) => playClassic(target)}
           onBoss={() => {
@@ -147,7 +170,7 @@ export default function App() {
           onPlay={() => playClassic(firstSlot(), { replace: true })}
         />
       ) : boss ? (
-        <BossScreen modeSwitch={leading} onHome={goHome} />
+        <BossScreen key={world.id} world={world} modeSwitch={leading} onHome={goHome} />
       ) : (
         // Un autre niveau remonte l'écran (et son moteur) ; une autre partie du même niveau, non.
         <GameScreen

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { WORLD_LEVELS } from '@/game/levels/levels'
+import { WORLD, WORLD_LEVELS, WORLDS, worldLevels } from '@/game/levels/levels'
 import {
   bossUnlocked,
+  currentWorld,
   EMPTY_PROGRESS,
   nextSlot,
   readProgress,
@@ -91,6 +92,24 @@ describe('progression dans le monde', () => {
     const done = winAll(unlockUpTo(last), last, [3])
     expect(nextSlot(done)).toBeNull()
     expect(bossUnlocked(done)).toBe(true)
+  })
+})
+
+describe('progression d’un palier à l’autre', () => {
+  it('verrouille le palier 5 tant que le palier 4 n’est pas maîtrisé, puis l’ouvre', () => {
+    const [nails, leech] = WORLDS
+    expect(worldProgress(EMPTY_PROGRESS, leech).every((level) => level.status === 'locked')).toBe(
+      true,
+    )
+    expect(currentWorld(EMPTY_PROGRESS)).toBe(nails)
+    const done = unlockUpTo(worldLevels(nails).length)
+    expect(bossUnlocked(done, WORLD)).toBe(true)
+    expect(nextSlot(done, WORLD)).toBeNull()
+    const [first] = worldProgress(done, leech)
+    expect(first).toMatchObject({ status: 'current', levelIndex: worldLevels(nails).length })
+    expect(nextSlot(done)).toEqual({ levelIndex: worldLevels(nails).length, game: 0 })
+    expect(currentWorld(done)).toBe(leech)
+    expect(bossUnlocked(done, leech)).toBe(false)
   })
 })
 
