@@ -3,7 +3,7 @@ import { COMBO_RULES, ITEM_RULES } from '@/game/config'
 /** Consommables : à usage unique, activés pour une partie. */
 export type ConsumableId = 'lamps' | 'partition' | 'pick' | 'strings' | 'beer' | 'echo'
 /** Améliorations permanentes : achetées une fois, elles restent. */
-export type UpgradeId = 'amp50'
+export type UpgradeId = 'amp50' | 'amp100' | 'humbucker' | 'tuner'
 export type ItemId = ConsumableId | UpgradeId
 
 export interface ItemInfo<Id extends ItemId = ItemId> {
@@ -14,6 +14,8 @@ export interface ItemInfo<Id extends ItemId = ItemId> {
   effect: string
   /** Prix en pièces. */
   price: number
+  /** Amélioration à posséder avant de pouvoir acheter celle-ci. */
+  requires?: UpgradeId
 }
 
 const percent = (share: number) => `${Math.round(share * 100)} %`
@@ -73,6 +75,28 @@ export const UPGRADES: readonly ItemInfo<UpgradeId>[] = [
     name: 'Tête d’ampli 50 watts',
     effect: `En partie classique, la jauge du combo tient ${seconds(COMBO_RULES.durationMs + ITEM_RULES.amp50.comboBonusMs)} s au lieu de ${seconds(COMBO_RULES.durationMs)}.`,
     price: ITEM_RULES.amp50.price,
+  },
+  {
+    id: 'amp100',
+    kind: 'upgrade',
+    name: 'Tête d’ampli 100 watts',
+    effect: `Remplace l’ampli 50 watts : en partie classique, la jauge du combo tient ${seconds(COMBO_RULES.durationMs + ITEM_RULES.amp100.comboBonusMs)} s au lieu de ${seconds(COMBO_RULES.durationMs)}.`,
+    price: ITEM_RULES.amp100.price,
+    requires: ITEM_RULES.amp100.requires,
+  },
+  {
+    id: 'humbucker',
+    kind: 'upgrade',
+    name: 'Double humbucker',
+    effect: `Les cordes neuves révèlent le manche ${seconds(ITEM_RULES.humbucker.revealBonusMs)} s de plus : ${seconds(ITEM_RULES.strings.revealMs + ITEM_RULES.humbucker.revealBonusMs)} s au lieu de ${seconds(ITEM_RULES.strings.revealMs)}.`,
+    price: ITEM_RULES.humbucker.price,
+  },
+  {
+    id: 'tuner',
+    kind: 'upgrade',
+    name: 'Tuner',
+    effect: `En partie classique, une note ratée a ${Math.round(ITEM_RULES.tuner.chance * 100)} % de chances de revenir aussitôt, à l’octave supérieure ou inférieure, ailleurs sur le manche.`,
+    price: ITEM_RULES.tuner.price,
   },
 ]
 

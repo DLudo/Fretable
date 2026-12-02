@@ -1,6 +1,6 @@
 import type { LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
-import { pitchClassAt, type Tuning } from '@/game/music/tuning'
+import { midiAt, pitchClassAt, type Tuning } from '@/game/music/tuning'
 import type { Challenge, FretPosition } from './types'
 
 export type Random = () => number
@@ -85,4 +85,69 @@ export function createAssistChallenge(
       ? pick(positions, random)
       : (previous ?? { stringIndex: level.strings[0], fret: level.frets.min })
   return { id, stringIndex: spot.stringIndex, fret: spot.fret, pc, assist: true }
+}
+
+/** Cases jouables du manche dessiné (cases 1 à 12), toutes cordes. */
+const NECK_FRETS = { min: 1, max: 12 }
+
+/**
+ * Tuner : la note ratée revient une octave plus haut ou plus bas, à une autre
+ * case. Cherchée d'abord dans le périmètre du niveau, puis sur tout le manche
+ * (un niveau d'une seule corde n'a pas d'octave à portée) ; `null` sans
+ * octave jouable.
+ */
+export function createOctaveChallenge(
+  id: number,
+  level: Pick<LevelConfig, 'strings' | 'frets'>,
+  tuning: Tuning,
+  random: Random,
+  missed: Pick<Challenge, 'stringIndex' | 'fret' | 'pc'>,
+): Challenge | null {
+  const midi = midiAt(tuning, missed.stringIndex, missed.fret)
+  const octaves = (strings: readonly number[], frets: { min: number; max: number }) => {
+    const found: Challenge[] = []
+    for (const stringIndex of strings) {
+      for (let fret = frets.min; fret <= frets.max; fret++) {
+        const delta = midiAt(tuning, stringIndex, fret) - midi
+        if (delta !== 12 && delta !== -12) continue
+        found.push({
+          id,
+          stringIndex,
+          fret,
+          pc: missed.pc,
+          octave: delta > 0 ? 'up' : 'down',
+        })
+      }
+    }
+    return found
+  }
+  const inLevel = octaves(level.strings, level.frets)
+  const candidates =
+    inLevel.length > 0
+      ? inLevel
+      : octaves(
+          tuning.strings.map((_, i) => i),
+          NECK_FRETS,
+        )
+  return candidates.length > 0 ? pick(candidates, random) : null
+}
+
+/**
+ * Le tuner peut-il faire revenir cette note ratée ? Seulement une note
+ * ordinaire (ni triade, ni parcours, ni coup de pouce), et pas une note déjà
+ * revenue : il ne s'enchaîne pas.
+ */
+export function tunerCanRetry(
+  result: { correct: boolean; challenge: Challenge },
+  assist: unknown,
+): boolean {
+  const { challenge } = result
+  return (
+    !result.correct &&
+    assist === null &&
+    !challenge.triad &&
+    !challenge.scale &&
+    !challenge.assist &&
+    !challenge.octave
+  )
 }
