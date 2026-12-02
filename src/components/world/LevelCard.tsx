@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { Lock, Skull, Star, type LucideIcon } from 'lucide-react'
 
 import { MAX_STARS, type ProgressStatus } from '@/game/progress'
+import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 
 const STATUS_LABEL: Record<ProgressStatus, string> = {
@@ -27,6 +28,11 @@ export interface LevelCardProps {
   /** Icônes des ressorts du niveau (anneau, révision…), discrètes, en haut à gauche. */
   icons?: readonly LucideIcon[]
   onSelect?: () => void
+  /**
+   * Raccourci de test caché : trois clics rapprochés sur la carte verrouillée
+   * lancent tout de même le niveau.
+   */
+  onForceSelect?: () => void
   className?: string
   /** Classes du bouton de la carte (sa hauteur, notamment). */
   cardClassName?: string
@@ -48,10 +54,14 @@ export function LevelCard({
   guardian = false,
   icons = [],
   onSelect,
+  onForceSelect,
   className,
   cardClassName,
 }: LevelCardProps): ReactNode {
   const locked = status === 'locked'
+  // Verrouillée, la carte reste inerte en apparence (`aria-disabled` plutôt que
+  // `disabled`, qui avalerait les clics) : seul le triple clic l'ouvre.
+  const forceSelect = useTapBurst(3, onForceSelect)
   const won = games?.filter((count) => count > 0).length ?? 0
   const summary = [
     name,
@@ -73,9 +83,9 @@ export function LevelCard({
     >
       <button
         type="button"
-        disabled={locked}
+        aria-disabled={locked || undefined}
         aria-label={summary}
-        onClick={onSelect}
+        onClick={locked ? forceSelect : onSelect}
         className={cn(
           'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-24 short:gap-1 short:rounded-lg',
           status === 'complete' && 'border-transparent bg-secondary hover:bg-secondary/80',
