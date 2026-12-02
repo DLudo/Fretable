@@ -347,7 +347,7 @@ export type GameAction =
   | { type: 'comboExpire'; now: number }
   /** L'anneau de la note du parcours de gamme s'est vidé : elle est manquée. */
   | { type: 'scaleNoteTimeUp'; now: number }
-  /** Le délai de la note ordinaire (anneau, métronome) est écoulé : elle est manquée. */
+  /** Le délai de la note ordinaire (anneau) est écoulé : elle est manquée. */
   | { type: 'noteTimeUp'; now: number }
   /** Suspend la partie (décompte ou jeu en cours) : voir `GameState.suspendedAt`. */
   | { type: 'suspend'; now: number }

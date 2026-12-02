@@ -99,21 +99,20 @@ describe('révision', () => {
   })
 })
 
-describe('métronome', () => {
+describe('anneau serré', () => {
   const level = getLevel(levelIndexOf('neck-12'))
-  const metronome = level.modifiers!.metronome!
 
-  it('donne à chaque note sa mesure, un peu plus large que l’allure visée', () => {
-    expect(metronome.windowMs).toBe(3600 * MODIFIER_RULES.metronomeWindow)
-    expect(metronome.intervalMs).toBeGreaterThan(metronome.windowMs)
+  it('donne à chaque note un anneau un peu plus large que l’allure visée, sans imposer de cadence', () => {
+    const ring = level.modifiers!.ringMs!
+    expect(ring).toBe(3600 * MODIFIER_RULES.tightRing)
     const s: GameState = { ...started({}), level }
-    expect(noteDeadlineAt(s)).toBe(1000 + metronome.windowMs)
+    expect(noteDeadlineAt(s)).toBe(1000 + ring)
+    expect(level.durationMs).toBe(120_000)
   })
 
-  it('ne laisse aucune triade rompre la cadence', () => {
+  it('laisse les triades surgir comme ailleurs', () => {
     const s: GameState = { ...started({}), level, phase: 'playing' }
-    expect(canStartTriad(s)).toBe(false)
-    expect(canStartTriad({ ...s, level: TEST_LEVEL })).toBe(true)
+    expect(canStartTriad(s)).toBe(true)
   })
 })
 
@@ -167,9 +166,9 @@ describe('règles annoncées', () => {
     expect(rules(9)).toEqual(['scale'])
     expect(rules(10)).toEqual(['guardian', 'ring', 'lives'])
     expect(rules(11)).toEqual(['combo'])
-    expect(rules(12)).toEqual(['metronome'])
+    expect(rules(12)).toEqual(['ring'])
     expect(rules(13)).toEqual(['ring', 'sections'])
     expect(rules(14)).toEqual(['focus', 'ring'])
-    expect(rules(15)).toEqual(['guardian', 'metronome', 'lives'])
+    expect(rules(15)).toEqual(['guardian', 'ring', 'lives'])
   })
 })

@@ -287,7 +287,7 @@ export function GameScreen({
                   countdownMs: SCALE_RULES.noteMs,
                   countdownEndsAt: (state.challengeShownAt ?? 0) + SCALE_RULES.noteMs,
                 }
-              : // Anneau, métronome : chaque note ordinaire a son délai ; vide, elle est manquée.
+              : // Anneau : chaque note ordinaire a son délai ; vide, elle est manquée.
                 noteWindow !== null && !state.challenge.assist
                 ? {
                     countdownMs: noteWindow,

@@ -2,11 +2,11 @@ import type { FretRange, LevelConfig } from '@/game/levels/levels'
 import type { GameState } from './types'
 
 /**
- * Délai de réponse imposé aux notes ordinaires (ms) : la fenêtre du métronome,
- * ou l'anneau ; `null` sans l'un ni l'autre.
+ * Délai de réponse imposé aux notes ordinaires (ms) : l'anneau ; `null` sans
+ * anneau.
  */
 export function noteWindowMs(level: Pick<LevelConfig, 'modifiers'>): number | null {
-  return level.modifiers?.metronome?.windowMs ?? level.modifiers?.ringMs ?? null
+  return level.modifiers?.ringMs ?? null
 }
 
 /** Temps de jeu écoulé à `now` (ms), pauses déduites ; 0 avant le départ. */

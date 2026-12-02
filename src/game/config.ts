@@ -341,14 +341,11 @@ export const MODIFIER_RULES = {
   /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
   comboBonusMs: 2000,
   /**
-   * Métronome : une note par mesure, à trouver dans une fenêtre de
-   * `metronomeWindow` fois l'allure visée, puis révélée. Toute note doit tenir
-   * dans sa fenêtre (une allure moyenne ne suffit plus) : celle-ci est donc plus
-   * large que l'allure. La partie garde sa durée ; ses mesures moins
-   * `metronomeSlack` de marge donnent les notes à trouver.
+   * Anneau serré (acte III) : le délai de chaque note vaut `tightRing` fois
+   * l'allure visée de la partie. Toute note doit tenir dans son anneau : il est
+   * donc un peu plus large que l'allure.
    */
-  metronomeWindow: 1.25,
-  metronomeSlack: 5,
+  tightRing: 1.25,
 } as const
 
 /**
@@ -417,8 +414,8 @@ export const ITEM_RULES = {
   /**
    * Bière, à usage unique : la chance qu'une note ouvre une triade
    * (`TRIAD_RULES.chance`) est multipliée par `triadChanceMultiplier` pour la
-   * partie. Les autres conditions (écart entre triades, notes restantes, pas
-   * au métronome) tiennent toujours.
+   * partie. Les autres conditions (écart entre triades, notes restantes)
+   * tiennent toujours.
    */
   beer: { price: 15_000, triadChanceMultiplier: 2 },
   /**

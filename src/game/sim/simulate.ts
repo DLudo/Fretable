@@ -171,7 +171,7 @@ export function simulateClassicGame(
     if (scaleDeadline !== null) {
       events.push([scaleDeadline, () => dispatch({ type: 'scaleNoteTimeUp', now: scaleDeadline })])
     }
-    // Anneau, métronome : la note ordinaire sans réponse à temps est manquée.
+    // Anneau : la note ordinaire sans réponse à temps est manquée.
     const noteDeadline = noteDeadlineAt(state)
     if (noteDeadline !== null) {
       events.push([noteDeadline, () => dispatch({ type: 'noteTimeUp', now: noteDeadline })])
@@ -200,15 +200,9 @@ export function simulateClassicGame(
             }),
         ])
       } else {
-        // Au métronome, la note suivante tombe sur la mesure suivante.
-        const metronome = state.level.modifiers?.metronome
-        const last = state.lastResult.challenge
-        const shownAt = state.challengeShownAt
         const nextAt =
-          metronome && !last.triad && !last.scale && shownAt !== null
-            ? Math.max(revealedAt, shownAt + metronome.intervalMs)
-            : revealedAt +
-              (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
+          revealedAt +
+          (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
         events.push([nextAt, advance])
       }
     }
