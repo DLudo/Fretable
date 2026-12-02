@@ -11,7 +11,7 @@ import { noteWindowMs } from '@/game/engine/modifiers'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
-import { consumeArmed, isArmed, perksFor, spendArmed } from '@/game/items'
+import { consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
 import {
   answerOf,
   boardPositions,
@@ -37,6 +37,7 @@ import { ReviveBanner } from './ReviveBanner'
 import { ScaleBanner } from './ScaleBanner'
 import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
+import { TunerBanner } from './TunerBanner'
 import { TriadIntro } from './TriadIntro'
 import { useBoardFit } from './useBoardFit'
 import { useBoardImpact } from './useBoardImpact'
@@ -171,7 +172,7 @@ export function GameScreen({
       ...perks,
       // Médiator neuf : il veille sur la partie, et ne se consume que s'il sert.
       revive: isArmed(inventory, 'pick'),
-      revealMs: used.includes('strings') ? ITEM_RULES.strings.revealMs : 0,
+      revealMs: revealMsFor(inventory, used.includes('strings')),
       triadChance: used.includes('beer') ? ITEM_RULES.beer.triadChanceMultiplier : 1,
       echo: used.includes('echo'),
       // Répit : le combo dure plus longtemps, en plus des amplis.
@@ -431,6 +432,7 @@ export function GameScreen({
         >
           <ReviveBanner revival={playing ? state.revival : null} />
           <AssistBanner assist={playing ? state.assist : null} />
+          <TunerBanner challenge={playing ? state.challenge : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
           <ScaleBanner outcome={playing ? state.lastScaleRun : null} scoreBoost={scoreBoost} />
         </div>
