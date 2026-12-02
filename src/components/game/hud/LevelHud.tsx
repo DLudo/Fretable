@@ -1,8 +1,20 @@
 import { useState, type ReactNode } from 'react'
 import { motion, useReducedMotion } from 'motion/react'
-import { AudioWaveform, Beer, Columns3, FileMusic, Flame, Heart, HeartPulse } from 'lucide-react'
+import {
+  AudioWaveform,
+  Beer,
+  Columns3,
+  FileMusic,
+  Flame,
+  Heart,
+  HeartPulse,
+  Skull,
+} from 'lucide-react'
 
-import { COMBO_RULES, GUARDIAN_RULES, ITEM_RULES } from '@/game/config'
+import { COMBO_RULES, GUARDIAN_RULES, HERO_RULES, ITEM_RULES, NOTATION } from '@/game/config'
+import { heroKeyRoot } from '@/game/engine/hero'
+import { heroInfo } from '@/game/heroes/catalog'
+import { noteName } from '@/game/music/notes'
 import { activeMs, livesLeft, sectionIndex } from '@/game/engine/modifiers'
 import { comboTier } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
@@ -60,6 +72,41 @@ function LivesChip({ state, className }: { state: GameState; className?: string 
         />
       ))}
     </span>
+  )
+}
+
+const boostOf = (factor: number) => `+${Math.round((factor - 1) * 100)} %`
+
+/**
+ * Pastille du héros de la partie : son nom pour les lecteurs d'écran, et ce
+ * qu'il faut garder à l'œil (tonalité d'Aura Crusher, gain de points).
+ */
+function HeroChip({ state, className }: { state: GameState; className?: string }) {
+  const { hero } = state.perks
+  const root = heroKeyRoot(state)
+  const value =
+    hero === 'aura-crusher'
+      ? root === null
+        ? ''
+        : `${noteName(root, NOTATION)} majeur`
+      : hero === 'eater-of-sanity'
+        ? boostOf(HERO_RULES.eaterOfSanity.scoreFactor)
+        : hero === 'malignant-monstrosity'
+          ? boostOf(HERO_RULES.malignantMonstrosity.scoreFactor)
+          : hero === 'mentor-of-satan'
+            ? `×${HERO_RULES.mentorOfSatan.scoreFactor}`
+            : ''
+  const info = heroInfo(hero)
+  return (
+    <ItemChip
+      active={hero !== 'none'}
+      icon={Skull}
+      value={value}
+      label={`Héros ${info.name}, ${info.power}${hero === 'aura-crusher' && value ? ', tonalité :' : ''}`}
+      tone="bg-boss-life text-background"
+      slot="level-hero"
+      className={className}
+    />
   )
 }
 
@@ -181,6 +228,7 @@ export function LevelHud({
             slot="level-echo"
             className="short:shrink-0"
           />
+          <HeroChip state={state} className="short:shrink-0" />
           <ItemChip
             active={section !== null && phase === 'playing'}
             icon={Columns3}

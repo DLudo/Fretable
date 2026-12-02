@@ -22,6 +22,7 @@ import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
+import { rememberBossWin } from '@/game/progress'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
   bossComboTier,
@@ -34,7 +35,7 @@ import {
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
-import type { World } from '@/game/levels/levels'
+import { WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -166,6 +167,13 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       stars: rateBossFight(state).stars,
     },
   )
+
+  // Victoire : le boss vaincu rejoint les héros de l'inventaire (la meilleure note reste).
+  const bossStars = state.phase === 'won' ? rateBossFight(state).stars : null
+  const worldTier = (world ?? WORLD).tier
+  useEffect(() => {
+    if (bossStars !== null && bossStars > 0) rememberBossWin(worldTier, bossStars)
+  }, [bossStars, worldTier, state.endedAt])
 
   // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
   // (une seule fois par combat) ; une annonce le dit un instant.

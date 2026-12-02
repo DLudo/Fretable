@@ -1,5 +1,5 @@
 import { createStoredState, useStoredState } from '@/lib/stored-state'
-import { EMPTY_PROGRESS, MAX_STARS, recordWin, type Progress } from './progress'
+import { EMPTY_PROGRESS, MAX_STARS, recordBossWin, recordWin, type Progress } from './progress'
 
 const STORAGE_KEY = 'fretable.progress.v1'
 
@@ -37,6 +37,14 @@ export function readProgress(): Progress {
 export function rememberWin(levelId: string, game: number, stars: number): Progress {
   return store.update((progress) => {
     const next = recordWin(progress, levelId, game, stars)
+    return next === progress ? null : next
+  })
+}
+
+/** Retient une victoire contre le boss d'un palier : son héros rejoint l'inventaire. */
+export function rememberBossWin(tier: number, stars: number): Progress {
+  return store.update((progress) => {
+    const next = recordBossWin(progress, tier, stars)
     return next === progress ? null : next
   })
 }

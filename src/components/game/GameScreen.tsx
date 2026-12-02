@@ -7,8 +7,10 @@ import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/con
 import { rateGame } from '@/game/engine/rating'
 import { worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
-import { noteWindowMs } from '@/game/engine/modifiers'
+import { noteWindowFor } from '@/game/engine/modifiers'
+import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
+import type { GameState } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
@@ -43,6 +45,7 @@ import { useBoardFit } from './useBoardFit'
 import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
+const NO_QUEUE: GameState['queue'] = []
 
 /**
  * Suite d'une partie gagnée : la partie suivante du même niveau (lancée
@@ -169,8 +172,11 @@ export function GameScreen({
     const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
     setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
     const perks = perksFor(inventory)
+    // Héros choisi dans l'inventaire (s'il est toujours débloqué).
+    const hero = heroPerksFor(selectedHero(readProgress()), level, readStats())
     game.start({
       ...perks,
+      ...hero,
       // Médiator neuf : il veille sur la partie, et ne se consume que s'il sert.
       revive: isArmed(inventory, 'pick'),
       revealMs: revealMsFor(inventory, used.includes('strings')),
@@ -260,7 +266,7 @@ export function GameScreen({
 
   // Anneau de la note de triade en cours : il pilote l'anneau du manche et la pastille « ×2 ».
   const ringRunning = useTriadRing(state)
-  const noteWindow = noteWindowMs(level)
+  const noteWindow = noteWindowFor(state)
   // En pause, la note à deviner se cache : pas question de la chercher à loisir.
   const marker =
     playing && !suspended && !state.locked && state.challenge
@@ -305,6 +311,7 @@ export function GameScreen({
   const triad = playing ? state.triad : null
   const run = playing ? state.scaleRun : null
   const locked = state.locked
+  const queue = playing ? state.queue : NO_QUEUE
   const ghosts = useMemo<readonly FretboardGhost[]>(() => {
     if (run) {
       const drawing = run.outcomes.length === 0 && locked
@@ -322,6 +329,15 @@ export function GameScreen({
         ]
       })
     }
+    // Grappe (Flesh Sacrificer) : les notes qui suivent attendent en filigrane.
+    if (!triad && queue.length > 0) {
+      return queue.map((note) => ({
+        key: `${note.stringIndex}:${note.fret}`,
+        stringIndex: note.stringIndex,
+        fret: note.fret,
+        tone: 'plain' as const,
+      }))
+    }
     if (!triad) return NO_GHOSTS
     return triad.notes.slice(locked ? triad.step : triad.step + 1).map((note) => ({
       key: `${note.stringIndex}:${note.fret}`,
@@ -329,7 +345,7 @@ export function GameScreen({
       fret: note.fret,
       tone: 'triad' as const,
     }))
-  }, [run, triad, locked])
+  }, [run, triad, locked, queue])
 
   // Carte du manche (écran Statistiques) : chaque réponse est retenue avec sa
   // partie, dont seules les dernières comptent.
@@ -363,6 +379,7 @@ export function GameScreen({
   if (tier && tier !== auraTier) setAuraTier(tier)
   const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
   const markerKey = marker && `${marker.stringIndex}:${marker.fret}`
+  const hinted = marker !== null && state.challenge?.hint === true
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -378,6 +395,14 @@ export function GameScreen({
           projection={projection}
           highlight={markerKey}
         />
+        {/* Hope Smasher : le nom du dièse à trouver, seul. */}
+        <NoteNamesLayer
+          visible={!revealing && hinted}
+          layout={layout}
+          projection={projection}
+          highlight={markerKey}
+          only={markerKey}
+        />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
@@ -387,7 +412,7 @@ export function GameScreen({
         />
       </>
     ),
-    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, revealing, markerKey],
+    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, revealing, markerKey, hinted],
   )
 
   return (
