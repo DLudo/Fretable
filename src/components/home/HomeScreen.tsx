@@ -4,6 +4,8 @@ import { Backpack, ChartColumn, Play } from 'lucide-react'
 import { CoinBalance } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory'
 import { Button } from '@/components/ui/button'
+import { updateWallet } from '@/game/coins'
+import { useTapBurst } from '@/hooks/useTapBurst'
 
 export interface HomeScreenProps {
   onPlay: () => void
@@ -52,7 +54,16 @@ function NeckMotif() {
  * objets avec les pièces gagnées, ou les statistiques pour voir sa progression
  * sur le manche. Le solde et les objets actifs y sont rappelés.
  */
+/** Pièces offertes par le raccourci de test caché du titre. */
+const TEST_COINS = 1_000_000
+
+/** Raccourci de test caché : crédite `TEST_COINS` pièces au portefeuille. */
+const grantTestCoins = () =>
+  updateWallet((state) => ({ ...state, balance: state.balance + TEST_COINS }))
+
 export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): ReactNode {
+  // Cinq clics rapprochés sur le titre : un million de pièces, pour tester la boutique.
+  const onTitleTap = useTapBurst(5, grantTestCoins)
   return (
     <div
       data-slot="home-screen"
@@ -60,7 +71,12 @@ export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): R
     >
       <header className="flex flex-col items-center gap-3 short:gap-2">
         <NeckMotif />
-        <h1 className="text-4xl font-semibold tracking-tight short:text-3xl">Fretable</h1>
+        <h1
+          onClick={onTitleTap}
+          className="text-4xl font-semibold tracking-tight select-none short:text-3xl"
+        >
+          Fretable
+        </h1>
         <p className="max-w-xs text-sm text-muted-foreground">
           Retrouve chaque note du manche, du sillet à la douzième case.
         </p>
