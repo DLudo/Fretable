@@ -12,16 +12,20 @@ export interface HeroUnlockModalProps {
   onClose: () => void
 }
 
+/** Durée du ruissellement d'étincelles après l'explosion (ms). */
+const TRICKLE_MS = 1800
+
 /** Le coffre tremble avant de s'ouvrir (ms). */
 const CHARGE_MS = 900
 
 /**
  * Victoire sur un boss qui rallie un nouveau héros : une modale façon coffre de
  * butin. Un écrin violet tremble et se charge, puis éclate : la carte du héros
- * jaillit, et une gerbe de particules part de tout son contour, avant que des
- * étincelles continuent d'en faire le tour. Elle félicite le joueur et
- * l'envoie trouver son héros dans l'inventaire. En mouvement réduit, la carte
- * apparaît simplement.
+ * jaillit, et une gerbe de particules part de tout son contour, suivie de
+ * quelques étincelles. Elle félicite le joueur et l'envoie trouver son héros
+ * dans l'inventaire. Volontairement légère : un voile à peine sombre, sans flou
+ * ni rayons, et une animation qui s'arrête d'elle-même. En mouvement réduit,
+ * la carte apparaît simplement.
  */
 export function HeroUnlockModal({ hero, onClose }: HeroUnlockModalProps): ReactNode {
   const reduceMotion = useReducedMotion() ?? false
@@ -65,7 +69,7 @@ function UnlockScene({
       aria-modal="true"
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-background/80 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-background/40 p-4"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.25 } }}
@@ -73,26 +77,6 @@ function UnlockScene({
         if (event.key === 'Escape') onClose()
       }}
     >
-      {/* Rayons qui tournent derrière la carte, une fois le coffre ouvert. */}
-      {opened && !reduceMotion && (
-        <motion.div
-          aria-hidden
-          className="pointer-events-none absolute size-[160vmax] rounded-full opacity-40"
-          style={{
-            background:
-              'repeating-conic-gradient(from 0deg, color-mix(in oklch, var(--boss-life) 55%, transparent) 0deg 8deg, transparent 8deg 22deg)',
-            maskImage: 'radial-gradient(circle, black 0%, transparent 45%)',
-          }}
-          initial={{ scale: 0.2, opacity: 0, rotate: 0 }}
-          animate={{ scale: 1, opacity: 0.45, rotate: 360 }}
-          transition={{
-            scale: { duration: 0.6, ease: ease.outExpo },
-            opacity: { duration: 0.6 },
-            rotate: { duration: 40, ease: 'linear', repeat: Infinity },
-          }}
-        />
-      )}
-
       {/* Particules sous la carte : elles partent de son contour, sans masquer son texte. */}
       {opened && !reduceMotion && <ContourBurst target={card} />}
 
@@ -101,7 +85,7 @@ function UnlockScene({
           <motion.div
             key="chest"
             aria-hidden
-            className="grid size-32 place-items-center rounded-3xl border-2 border-boss-life bg-card shadow-[0_0_40px_-4px_var(--boss-life)]"
+            className="grid size-32 place-items-center rounded-3xl border-2 border-boss-life bg-card shadow-[0_0_16px_-4px_var(--boss-life)]"
             initial={{ scale: 0.3, opacity: 0 }}
             animate={{
               scale: [1, 1.04, 0.97, 1.08, 0.95, 1.14],
@@ -122,7 +106,7 @@ function UnlockScene({
             animate={{ scale: 1, opacity: 1, rotate: 0 }}
             transition={reduceMotion ? { duration: 0.2 } : spring.bouncy}
           >
-            <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-3 overflow-y-auto rounded-2xl border-2 border-boss-life bg-card px-6 pt-7 pb-6 text-center short:gap-1.5 short:pt-4 short:pb-4 shadow-[0_0_0_1px_var(--boss-life),0_0_60px_-6px_var(--boss-life)]">
+            <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-3 overflow-y-auto rounded-2xl border-2 border-boss-life bg-card px-6 pt-7 pb-6 text-center short:gap-1.5 short:pt-4 short:pb-4 shadow-[0_0_0_1px_var(--boss-life),0_0_20px_-6px_var(--boss-life)]">
               <motion.span
                 className="grid size-16 shrink-0 place-items-center rounded-2xl bg-boss-life text-background short:size-10"
                 initial={reduceMotion ? false : { scale: 0, rotate: -90 }}
@@ -166,9 +150,9 @@ interface Particle {
 }
 
 /**
- * Gerbe de particules qui part de tout le contour de la carte, puis un
- * ruissellement d'étincelles qui en fait le tour tant que la modale reste
- * ouverte. Canvas posé sur toute la fenêtre, sans capter les clics.
+ * Gerbe de particules qui part de tout le contour de la carte, puis quelques
+ * étincelles pendant `TRICKLE_MS` ; la boucle s'arrête quand tout est retombé.
+ * Canvas posé sur toute la fenêtre, sans capter les clics.
  */
 function ContourBurst({ target }: { target: RefObject<HTMLDivElement | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -179,7 +163,8 @@ function ContourBurst({ target }: { target: RefObject<HTMLDivElement | null> }) 
     const style = getComputedStyle(document.documentElement)
     const violet = style.getPropertyValue('--boss-life').trim() || '#a855f7'
     const palette = [violet, violet, '#ffd166', '#ffffff', '#ff7ab6']
-    const dpr = Math.min(2, window.devicePixelRatio || 1)
+    // Résolution simple : des points flous à 1× ne se voient pas, et coûtent quatre fois moins.
+    const dpr = 1
     const resize = () => {
       el.width = window.innerWidth * dpr
       el.height = window.innerHeight * dpr
@@ -231,22 +216,21 @@ function ContourBurst({ target }: { target: RefObject<HTMLDivElement | null> }) 
       last = now
       const r = rect()
       if (burst === 0 && r && r.width > 200) {
-        spawn(420, [300, 900], [0.8, 1.7])
+        spawn(140, [280, 800], [0.7, 1.4])
         burst = 1
         burstAt = now
       } else if (burst === 1 && now - burstAt > 180) {
-        spawn(160, [140, 420], [0.8, 1.6])
+        spawn(50, [140, 400], [0.7, 1.3])
         burst = 2
       }
-      if (burst > 0) trickle += dt
-      // Étincelles continues le long du contour.
-      while (trickle > 0.03) {
-        trickle -= 0.03
-        spawn(2, [30, 110], [0.5, 1.1])
+      // Quelques étincelles le long du contour, pendant TRICKLE_MS seulement.
+      if (burst > 0 && now - burstAt < TRICKLE_MS) trickle += dt
+      while (trickle > 0.08) {
+        trickle -= 0.08
+        spawn(1, [30, 110], [0.5, 1.1])
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       ctx.clearRect(0, 0, el.width, el.height)
-      ctx.globalCompositeOperation = 'lighter'
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i]
         p.life += dt
@@ -265,6 +249,8 @@ function ContourBurst({ target }: { target: RefObject<HTMLDivElement | null> }) 
         ctx.arc(p.x, p.y, p.size * (0.4 + 0.6 * fade), 0, Math.PI * 2)
         ctx.fill()
       }
+      // Tout est retombé : plus rien à dessiner, la boucle s'arrête.
+      if (burst > 0 && particles.length === 0 && now - burstAt > TRICKLE_MS) return
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
