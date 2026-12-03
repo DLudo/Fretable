@@ -1,4 +1,12 @@
-import { WORLD, type World, type WorldLevel } from '@/game/levels/levels'
+import {
+  WORLD,
+  WORLD_OFFSETS,
+  WORLDS,
+  worldLevels,
+  worldOfLevel,
+  type World,
+  type WorldLevel,
+} from '@/game/levels/levels'
 
 /**
  * Progression dans le monde : les étoiles de chaque partie gagnée, la
@@ -57,14 +65,44 @@ export interface LevelProgress {
   game: number | null
 }
 
+/** Un niveau est maîtrisé quand toutes ses parties sont gagnées. */
+const mastered = (progress: Progress, entry: WorldLevel) =>
+  Array.from({ length: entry.games }, (_, game) => game).every(
+    (game) => (progress.games[gameKey(entry.level.id, game)] ?? 0) > 0,
+  )
+
+/**
+ * Une partie a déjà été gagnée dans ce monde ou un suivant : le joueur y est
+ * arrivé avant l'ajout des paliers qui le précèdent (le palier 4 a longtemps
+ * été le premier). Son monde reste alors ouvert, sans repasser par eux.
+ */
+const playedFrom = (progress: Progress, position: number) =>
+  WORLDS.some((_, i) => i >= position && playedIn(progress, i))
+
+/** Une partie a déjà été gagnée dans ce monde (position dans `WORLDS`). */
+const playedIn = (progress: Progress, position: number) =>
+  worldLevels(WORLDS[position]).some((entry) =>
+    Array.from({ length: entry.games }, (_, game) => game).some(
+      (game) => (progress.games[gameKey(entry.level.id, game)] ?? 0) > 0,
+    ),
+  )
+
 /**
  * Progression de chaque niveau du monde, dans l'ordre : un niveau se débloque
  * quand le précédent est maîtrisé (toutes ses parties gagnées), et ses parties
- * se jouent dans l'ordre.
+ * se jouent dans l'ordre. Un monde s'ouvre quand tous les niveaux des
+ * précédents sont maîtrisés, ou dès qu'une partie y a été gagnée (voir
+ * `playedFrom`) ; ses index comptent dans `LEVELS`.
  */
 export function worldProgress(progress: Progress, world: World = WORLD): LevelProgress[] {
-  let unlocked = true
-  let levelIndex = 0
+  const position = WORLDS.indexOf(world)
+  const earlier = position < 0 ? [] : WORLDS.slice(0, position)
+  let unlocked =
+    earlier.every((previous) =>
+      worldLevels(previous).every((entry) => mastered(progress, entry)),
+    ) ||
+    (position >= 0 && playedFrom(progress, position))
+  let levelIndex = position < 0 ? 0 : WORLD_OFFSETS[position]
   return world.stages.flatMap((stage) =>
     stage.levels.map((entry: WorldLevel) => {
       const stars = Array.from(
@@ -82,10 +120,25 @@ export function worldProgress(progress: Progress, world: World = WORLD): LevelPr
   )
 }
 
-/** Prochaine partie à jouer dans le monde ; `null` quand tout est maîtrisé. */
-export function nextSlot(progress: Progress, world: World = WORLD): Slot | null {
-  const current = worldProgress(progress, world).find((level) => level.status === 'current')
-  return current ? { levelIndex: current.levelIndex, game: current.game! } : null
+/**
+ * Prochaine partie à jouer dans ce monde, ou, sans monde précisé, dans toute
+ * la progression, à partir du monde le plus avancé où une partie a été gagnée
+ * (un joueur arrivé au palier 4 avant l'ajout des paliers 1 à 3 y reste) ;
+ * `null` quand tout est maîtrisé.
+ */
+export function nextSlot(progress: Progress, world?: World): Slot | null {
+  const furthest = WORLDS.findLastIndex((_, i) => playedIn(progress, i))
+  for (const candidate of world ? [world] : WORLDS.slice(Math.max(0, furthest))) {
+    const current = worldProgress(progress, candidate).find((level) => level.status === 'current')
+    if (current) return { levelIndex: current.levelIndex, game: current.game! }
+  }
+  return null
+}
+
+/** Monde en cours : celui de la prochaine partie, ou, tout maîtrisé, le dernier. */
+export function currentWorld(progress: Progress): World {
+  const slot = nextSlot(progress)
+  return slot ? worldOfLevel(slot.levelIndex) : WORLDS[WORLDS.length - 1]
 }
 
 /** Le boss s'affronte une fois tous les niveaux du monde maîtrisés. */

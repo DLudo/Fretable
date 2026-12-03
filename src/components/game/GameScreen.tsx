@@ -5,7 +5,7 @@ import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { WORLD } from '@/game/levels/levels'
+import { worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
 import { noteWindowMs } from '@/game/engine/modifiers'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
@@ -53,11 +53,12 @@ export interface NextGame {
   go: () => void
 }
 
-const NEXT_LABEL: Record<NextGame['kind'], string> = {
-  game: 'Partie suivante',
-  level: 'Niveau suivant',
-  boss: `Affronter ${WORLD.boss.name}`,
-}
+const nextLabel = (kind: NextGame['kind'], levelIndex: number): string =>
+  kind === 'game'
+    ? 'Partie suivante'
+    : kind === 'level'
+      ? 'Niveau suivant'
+      : `Affronter ${worldOfLevel(levelIndex).boss.name}`
 
 export interface GameScreenProps {
   /** Niveau joué (index dans `LEVELS`) ; l'écran se remonte pour en changer. */
@@ -208,7 +209,7 @@ export function GameScreen({
 
   // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
   const nextAction = next && {
-    label: NEXT_LABEL[next.kind],
+    label: nextLabel(next.kind, levelIndex),
     onClick: () => {
       next.go()
       if (next.kind === 'game') startGame()

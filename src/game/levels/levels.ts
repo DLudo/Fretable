@@ -1,4 +1,4 @@
-import { GAME_FEEL, MODIFIER_RULES, NOTATION, type RatingRules } from '@/game/config'
+import { GAME_FEEL, MODIFIER_RULES, NOTATION, RATING_RULES, type RatingRules } from '@/game/config'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 
@@ -105,28 +105,58 @@ export interface World {
   tier: number
   tiers: number
   /**
-   * Temps de réaction moyen visé (ms) : il règle la difficulté de chaque
-   * niveau, quelle que soit sa durée (voir `notesForPace`).
+   * Temps de réaction moyen visé (ms) à l'entrée du monde : il règle cordes et
+   * positions, quelle que soit leur durée (voir `notesForPace`). Neck of madness
+   * accélère ensuite jusqu'à `finalReactionMs`.
    */
   targetReactionMs: number
+  /** Allure du dernier gardien (ms) : celle d'entrée du palier suivant. */
+  finalReactionMs: number
+  /** Anneau de ce monde (ms) : délai de chaque note ordinaire sous anneau simple. */
+  ringMs: number
   stages: readonly Stage[]
-  /** Boss final, à affronter une fois toutes les étapes maîtrisées (mode boss). */
-  boss: { name: string; stage: string }
+  /**
+   * Boss final, à affronter une fois toutes les étapes maîtrisées (mode boss).
+   * `tempo` règle sa partition : 1 au palier 4, et en proportion de l'allure
+   * finale du monde ailleurs (plus lente avant, plus serrée après) (voir `bossRulesFor`).
+   */
+  boss: { name: string; stage: string; tempo: number }
 }
+
+/**
+ * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s).
+ * Chacun commence à l'allure où finit le précédent. Seul le palier 4 a son
+ * habillage définitif : les noms des autres sont provisoires.
+ */
+export const TIERS = 8
+
+interface WorldSpec {
+  id: string
+  name: string
+  tier: number
+  /** Allure d'entrée et allure du dernier gardien (ms par note). */
+  fromMs: number
+  toMs: number
+  /** Préfixe des identifiants de niveau (vide au palier 4, pour garder sa progression). */
+  prefix: string
+}
+
+const WORLD_SPECS: readonly WorldSpec[] = [
+  { id: 'rot-larva', name: 'Rot Larva', tier: 1, fromMs: 7000, toMs: 6100, prefix: 't1-' },
+  { id: 'grave-crawler', name: 'Grave Crawler', tier: 2, fromMs: 6100, toMs: 5300, prefix: 't2-' },
+  { id: 'bog-ghoul', name: 'Bog Ghoul', tier: 3, fromMs: 5300, toMs: 4650, prefix: 't3-' },
+  { id: 'nails-butcher', name: 'Nails Butcher', tier: 4, fromMs: 4650, toMs: 3200, prefix: '' },
+  { id: 'rust-leech', name: 'Rust Leech', tier: 5, fromMs: 3200, toMs: 2200, prefix: 't5-' },
+  { id: 'bone-grinder', name: 'Bone Grinder', tier: 6, fromMs: 2200, toMs: 1500, prefix: 't6-' },
+  { id: 'hex-shredder', name: 'Hex Shredder', tier: 7, fromMs: 1500, toMs: 1000, prefix: 't7-' },
+  { id: 'fret-reaper', name: 'Fret Reaper', tier: 8, fromMs: 1000, toMs: 700, prefix: 't8-' },
+]
+
+/** Palier de référence, le 4 : celui dont Neck of madness fixe le profil d'accélération. */
+const BASE = WORLD_SPECS.find((spec) => spec.tier === 4)!
 
 const ALL_STRINGS = [0, 1, 2, 3, 4, 5] as const
 const ALL_FRETS = { min: 1, max: 12 } as const
-
-/** Monde du palier intermédiaire : 4,65 s de réaction moyenne par note. */
-const TARGET_REACTION_MS = 4650
-
-const paced = (
-  level: Omit<LevelConfig, 'targetCount'>,
-  reactionMs = TARGET_REACTION_MS,
-): LevelConfig => ({
-  ...level,
-  targetCount: notesForPace(level.durationMs, reactionMs),
-})
 
 /** Nom d'une corde à vide (« Mi grave », « La »… « Mi aigu »). */
 function stringName(stringIndex: number): string {
@@ -153,126 +183,225 @@ interface NeckGame {
   modifiers?: LevelModifiers
 }
 
-const { weakShare, blindSpots, ringMs, lives } = MODIFIER_RULES
+const { weakShare, blindSpots, lives } = MODIFIER_RULES
 
 /** Anneau serré : délai de chaque note (ms), `tightRing` fois l'allure visée. */
 const tightRing = (reactionMs: number) => Math.round(reactionMs * MODIFIER_RULES.tightRing)
 
 /**
- * Neck of madness, partie par partie. L'allure monte en dents de scie, de
- * celle du palier à celle du suivant, en trois actes de cinq parties : chacun
- * se clôt sur un gardien, le plus rapide de l'acte, et repart sur un répit.
- * Un ressort apparaît d'abord seul, à une allure connue, puis revient combiné.
- * L'acte I travaille la carte du manche, l'acte II la vitesse et les
- * positions, l'acte III les délais serrés, avant-goût du boss.
+ * Neck of madness, partie par partie, aux allures du palier 4. L'allure monte
+ * en dents de scie, de celle du palier à celle du suivant, en trois actes de
+ * cinq parties : chacun se clôt sur un gardien, le plus rapide de l'acte, et
+ * repart sur un répit. Un ressort apparaît d'abord seul, à une allure connue,
+ * puis revient combiné. L'acte I travaille la carte du manche, l'acte II la
+ * vitesse et les positions, l'acte III les délais serrés, avant-goût du boss.
+ * Les autres paliers reprennent ce profil, ramené à leur propre plage
+ * d'allures (voir `paceIn`). `ring` marque l'anneau simple du monde ;
+ * `tight` l'anneau serré, calculé sur l'allure de la partie.
  */
-const NECK_OF_MADNESS: readonly NeckGame[] = [
-  { name: 'Échauffement', reactionMs: TARGET_REACTION_MS },
-  {
-    name: 'Points faibles',
-    reactionMs: TARGET_REACTION_MS,
-    modifiers: { focus: { share: weakShare } },
-  },
+const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
+  ring?: 'ring' | 'tight'
+  modifiers?: Omit<LevelModifiers, 'ringMs'>
+})[] = [
+  { name: 'Échauffement', reactionMs: 4650 },
+  { name: 'Points faibles', reactionMs: 4650, modifiers: { focus: { share: weakShare } } },
   { name: 'Cadence', reactionMs: 4300 },
   { name: 'Angles morts', reactionMs: 4300, modifiers: { focus: { count: blindSpots } } },
   { name: 'Gardien I', reactionMs: 4000, guardian: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 4300, modifiers: { coinMultiplier: MODIFIER_RULES.coinMultiplier } },
-  { name: 'Anneau', reactionMs: 4000, modifiers: { ringMs } },
+  { name: 'Anneau', reactionMs: 4000, ring: 'ring' },
   { name: 'Révision', reactionMs: 3800, modifiers: { sections: POSITIONS } },
   { name: 'Gamme majeure', reactionMs: 3800, modifiers: { fullScale: true } },
-  { name: 'Gardien II', reactionMs: 3600, guardian: true, modifiers: { ringMs, lives } },
+  { name: 'Gardien II', reactionMs: 3600, guardian: true, ring: 'ring', modifiers: { lives } },
   { name: 'Répit', reactionMs: 3800, modifiers: { comboBonusMs: MODIFIER_RULES.comboBonusMs } },
-  { name: 'Anneau serré', reactionMs: 3600, modifiers: { ringMs: tightRing(3600) } },
-  { name: 'Révision en anneau', reactionMs: 3600, modifiers: { sections: POSITIONS, ringMs } },
-  { name: 'Chaos', reactionMs: 3400, modifiers: { ringMs, focus: { count: blindSpots } } },
+  { name: 'Anneau serré', reactionMs: 3600, ring: 'tight' },
   {
-    name: 'Gardien III',
-    reactionMs: 3200,
-    guardian: true,
-    modifiers: { ringMs: tightRing(3200), lives },
+    name: 'Révision en anneau',
+    reactionMs: 3600,
+    ring: 'ring',
+    modifiers: { sections: POSITIONS },
   },
+  { name: 'Chaos', reactionMs: 3400, ring: 'ring', modifiers: { focus: { count: blindSpots } } },
+  { name: 'Gardien III', reactionMs: 3200, guardian: true, ring: 'tight', modifiers: { lives } },
 ]
+
+/**
+ * Allure d'un monde (ms) pour une allure du profil du palier 4 : la plage
+ * 4,65 → 3,2 s est ramenée, à proportion, sur celle du monde. Arrondie à 10 ms.
+ */
+function paceIn(spec: WorldSpec, baseMs: number): number {
+  const t = (BASE.fromMs - baseMs) / (BASE.fromMs - BASE.toMs)
+  return Math.round((spec.fromMs - t * (spec.fromMs - spec.toMs)) / 10) * 10
+}
+
+/**
+ * Anneau simple d'un monde (ms) : `tightRing` fois l'allure de la partie où il
+ * apparaît (« Anneau », 4 s au palier 4), soit 5 s au palier 4
+ * (`MODIFIER_RULES.ringMs`). L'anneau serré, calculé de même sur des parties
+ * plus rapides, reste ainsi toujours plus court. Arrondi à 10 ms.
+ */
+function ringFor(spec: WorldSpec): number {
+  return Math.round(tightRing(paceIn(spec, RING_DEBUT_MS)) / 10) * 10
+}
+
+/** Allure de la partie « Anneau » au palier 4 (ms), où l'anneau apparaît. */
+const RING_DEBUT_MS = 4000
+
+/**
+ * Notation d'un niveau hors du palier 4. Au palier 4, l'allure étalon des
+ * trois étoiles (`RATING_RULES.referencePaceMs`, 1,5 s) vaut le tiers de
+ * l'allure d'entrée ; la suivre dans la même proportion la rendrait
+ * inhumaine aux derniers paliers (0,23 s). Elle suit donc la racine de
+ * l'allure du niveau : 1,84 s à l'entrée du palier 1, 1,25 s à celle du
+ * palier 5, 0,58 s au dernier gardien du palier 8. La part de temps à garder en réserve est celle que
+ * laisse cette allure, sans erreur. Le palier 4 garde les réglages communs.
+ */
+function ratingFor(
+  spec: WorldSpec,
+  durationMs: number,
+  targetCount: number,
+  reactionMs: number,
+): Partial<RatingRules> | undefined {
+  if (spec === BASE) return undefined
+  const hold = GAME_FEEL.holdAfterCorrectMs
+  const referencePaceMs = Math.round(
+    RATING_RULES.referencePaceMs * Math.sqrt(reactionMs / BASE.fromMs),
+  )
+  const used = targetCount * referencePaceMs + (targetCount - 1) * hold
+  const share = Math.min(RATING_RULES.referenceTimeShare, Math.max(0.05, 1 - used / durationMs))
+  return { referencePaceMs, referenceTimeShare: Math.round(share * 100) / 100 }
+}
+
+/** Fabrique les niveaux d'un monde. */
+function buildWorld(spec: WorldSpec): World {
+  const ringMs = ringFor(spec)
+  const paced = (
+    level: Omit<LevelConfig, 'targetCount'>,
+    reactionMs = spec.fromMs,
+  ): LevelConfig => {
+    const targetCount = notesForPace(level.durationMs, reactionMs)
+    const rating = ratingFor(spec, level.durationMs, targetCount, reactionMs)
+    return { ...level, targetCount, ...(rating ? { rating } : {}) }
+  }
+  const id = (base: string) => `${spec.prefix}${base}`
+  return {
+    id: spec.id,
+    name: spec.name,
+    tier: spec.tier,
+    tiers: TIERS,
+    targetReactionMs: spec.fromMs,
+    finalReactionMs: spec.toMs,
+    ringMs,
+    stages: [
+      {
+        id: id('strings-of-the-swamps'),
+        number: 1,
+        title: 'Strings of the swamps',
+        kind: 'strings',
+        // Les notes corde par corde : une partie de 2 minutes pour chacune des six cordes.
+        levels: ALL_STRINGS.map((stringIndex) => ({
+          games: 1,
+          level: paced({
+            id: id(`string-${stringIndex}`),
+            number: 1,
+            title: `Corde de ${stringName(stringIndex)}`,
+            durationMs: 120_000,
+            frets: ALL_FRETS,
+            strings: [stringIndex],
+          }),
+        })),
+      },
+      {
+        id: id('putrid-boxes'),
+        number: 2,
+        title: 'Putrid boxes',
+        kind: 'positions',
+        // Le manche par positions : dix parties de 45 s pour chacune des trois.
+        levels: POSITIONS.map((frets, i) => ({
+          games: 10,
+          level: paced({
+            id: id(`position-${i + 1}`),
+            number: 2 + i,
+            title: `${ORDINALS[i]} position`,
+            durationMs: 45_000,
+            frets,
+            strings: ALL_STRINGS,
+          }),
+        })),
+      },
+      {
+        id: id('neck-of-madness'),
+        number: 3,
+        title: 'Neck of madness',
+        kind: 'neck',
+        // Tout le manche : quinze parties de 2 minutes, de plus en plus rapides.
+        levels: NECK_OF_MADNESS.map(
+          ({ name, reactionMs: baseMs, guardian, ring, modifiers }, i) => {
+            const reactionMs = paceIn(spec, baseMs)
+            const all: LevelModifiers = {
+              ...modifiers,
+              ...(ring === 'ring'
+                ? { ringMs }
+                : ring === 'tight'
+                  ? { ringMs: tightRing(reactionMs) }
+                  : {}),
+            }
+            return {
+              games: 1,
+              level: paced(
+                {
+                  id: id(`neck-${i + 1}`),
+                  number: 5,
+                  title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
+                  frets: ALL_FRETS,
+                  strings: ALL_STRINGS,
+                  ...(guardian ? { guardian } : {}),
+                  durationMs: NECK_DURATION_MS,
+                  ...(Object.keys(all).length ? { modifiers: all } : {}),
+                },
+                reactionMs,
+              ),
+            }
+          },
+        ),
+      },
+    ],
+    boss: {
+      name: spec.name,
+      stage: 'Abomination',
+      tempo: spec.toMs / BASE.toMs,
+    },
+  }
+}
 
 /** Durée d'une partie de Neck of madness. */
 const NECK_DURATION_MS = 120_000
 
-/** Niveau d'une partie de Neck of madness. */
-function neckLevel({ name, reactionMs, guardian, modifiers }: NeckGame, i: number): LevelConfig {
-  return paced(
-    {
-      id: `neck-${i + 1}`,
-      number: 5,
-      title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
-      frets: ALL_FRETS,
-      strings: ALL_STRINGS,
-      ...(guardian ? { guardian } : {}),
-      durationMs: NECK_DURATION_MS,
-      ...(modifiers ? { modifiers } : {}),
-    },
-    reactionMs,
-  )
-}
+/** Mondes de la progression, du palier 1 au palier 8, dans l'ordre où ils se débloquent. */
+export const WORLDS: readonly World[] = WORLD_SPECS.map(buildWorld)
 
-export const WORLD: World = {
-  id: 'nails-butcher',
-  name: 'Nails Butcher',
-  tier: 4,
-  tiers: 8,
-  targetReactionMs: TARGET_REACTION_MS,
-  stages: [
-    {
-      id: 'strings-of-the-swamps',
-      number: 1,
-      title: 'Strings of the swamps',
-      kind: 'strings',
-      // Les notes corde par corde : une partie de 2 minutes pour chacune des six cordes.
-      levels: ALL_STRINGS.map((stringIndex) => ({
-        games: 1,
-        level: paced({
-          id: `string-${stringIndex}`,
-          number: 1,
-          title: `Corde de ${stringName(stringIndex)}`,
-          durationMs: 120_000,
-          frets: ALL_FRETS,
-          strings: [stringIndex],
-        }),
-      })),
-    },
-    {
-      id: 'putrid-boxes',
-      number: 2,
-      title: 'Putrid boxes',
-      kind: 'positions',
-      // Le manche par positions : dix parties de 45 s pour chacune des trois.
-      levels: POSITIONS.map((frets, i) => ({
-        games: 10,
-        level: paced({
-          id: `position-${i + 1}`,
-          number: 2 + i,
-          title: `${ORDINALS[i]} position`,
-          durationMs: 45_000,
-          frets,
-          strings: ALL_STRINGS,
-        }),
-      })),
-    },
-    {
-      id: 'neck-of-madness',
-      number: 3,
-      title: 'Neck of madness',
-      kind: 'neck',
-      // Tout le manche : quinze parties de 2 minutes, de plus en plus rapides.
-      levels: NECK_OF_MADNESS.map((game, i) => ({ games: 1, level: neckLevel(game, i) })),
-    },
-  ],
-  boss: { name: 'Nails Butcher', stage: 'Abomination' },
-}
+/** Monde de référence, le palier 4 : Nails Butcher. */
+export const WORLD: World = WORLDS.find((world) => world.tier === 4)!
 
-/** Niveaux du monde, dans l'ordre où ils se débloquent. */
-export const WORLD_LEVELS: readonly WorldLevel[] = WORLD.stages.flatMap((stage) => stage.levels)
+/** Niveaux d'un monde, dans l'ordre où ils se débloquent. */
+export const worldLevels = (world: World): readonly WorldLevel[] =>
+  world.stages.flatMap((stage) => stage.levels)
 
-/** Niveaux de partie classique, dans l'ordre du monde ; l'index sert d'identifiant au moteur. */
+/** Niveaux de tous les mondes, dans l'ordre où ils se débloquent. */
+export const WORLD_LEVELS: readonly WorldLevel[] = WORLDS.flatMap(worldLevels)
+
+/** Niveaux de partie classique, dans l'ordre des mondes ; l'index sert d'identifiant au moteur. */
 export const LEVELS: readonly LevelConfig[] = WORLD_LEVELS.map(({ level }) => level)
+
+/** Premier niveau (index dans `LEVELS`) de chaque monde. */
+export const WORLD_OFFSETS: readonly number[] = WORLDS.map((_, i) =>
+  WORLDS.slice(0, i).reduce((count, world) => count + worldLevels(world).length, 0),
+)
+
+/** Monde d'un niveau (index dans `LEVELS`). */
+export function worldOfLevel(levelIndex: number): World {
+  return WORLDS[WORLD_OFFSETS.findLastIndex((offset) => offset <= levelIndex)] ?? WORLDS[0]
+}
 
 export function getLevel(index: number): LevelConfig {
   const level = LEVELS[index]
@@ -286,5 +415,10 @@ export function levelIndexOf(id: string): number {
   return index
 }
 
-/** Tout le manche (toutes les cordes, cases 1 à 12), à l'allure du palier : le terrain du boss final. */
+/** Terrain du boss d'un monde : tout le manche, à l'allure d'entrée du monde (index dans `LEVELS`). */
+export function bossLevelIndex(world: World): number {
+  return WORLD_OFFSETS[WORLDS.indexOf(world)] + worldLevels(world).length - NECK_OF_MADNESS.length
+}
+
+/** Tout le manche (toutes les cordes, cases 1 à 12), à l'allure du palier 4 : le terrain du boss final. */
 export const FULL_NECK_LEVEL: LevelConfig = getLevel(levelIndexOf('neck-1'))

@@ -8,7 +8,14 @@ import {
   notesForPace,
   WORLD,
   WORLD_LEVELS,
+  WORLD_OFFSETS,
+  WORLDS,
+  worldLevels,
+  worldOfLevel,
+  bossLevelIndex,
 } from '@/game/levels/levels'
+import { bossRulesFor } from '@/game/boss'
+import { BOSS_RULES } from '@/game/config'
 
 describe('difficulté réglée sur un temps de réaction', () => {
   it('compte les notes d’une partie selon sa durée, révélations comprises', () => {
@@ -95,13 +102,19 @@ describe('monde Nails Butcher', () => {
       const paces = neck.slice(act, act + 5).map(maxAverageReactionMs)
       expect(paces[4]).toBe(Math.min(...paces))
     }
-    expect(LEVELS.filter((level) => level.guardian)).toHaveLength(3)
+    expect(LEVELS.filter((level) => level.guardian)).toHaveLength(3 * WORLDS.length)
+  })
+
+  it('vient après les paliers 1 à 3 dans LEVELS', () => {
+    const from = WORLD_OFFSETS[WORLDS.indexOf(WORLD)]
+    expect(worldLevels(WORLD)).toEqual(WORLD_LEVELS.slice(from, from + worldLevels(WORLD).length))
   })
 
   it('range ses niveaux dans l’ordre du déblocage, chacun sous un identifiant unique', () => {
     expect(LEVELS).toHaveLength(WORLD_LEVELS.length)
     expect(new Set(LEVELS.map((level) => level.id)).size).toBe(LEVELS.length)
-    expect(LEVELS.map((level) => level.id).slice(0, 7)).toEqual([
+    const from = WORLD_OFFSETS[WORLDS.indexOf(WORLD)]
+    expect(LEVELS.map((level) => level.id).slice(from, from + 7)).toEqual([
       'string-0',
       'string-1',
       'string-2',
@@ -110,5 +123,73 @@ describe('monde Nails Butcher', () => {
       'string-5',
       'position-1',
     ])
+  })
+})
+
+describe('paliers 1 à 8', () => {
+  const neckOf = (world: (typeof WORLDS)[number]) =>
+    world.stages[2].levels.map(({ level }) => level)
+
+  it('s’enchaînent du palier 1 au palier 8, chacun partant de l’allure où finit le précédent', () => {
+    expect(WORLDS.map((world) => world.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    expect(WORLDS.map((world) => [world.targetReactionMs, world.finalReactionMs])).toEqual([
+      [7000, 6100],
+      [6100, 5300],
+      [5300, 4650],
+      [4650, 3200],
+      [3200, 2200],
+      [2200, 1500],
+      [1500, 1000],
+      [1000, 700],
+    ])
+    for (let i = 1; i < WORLDS.length; i++) {
+      expect(WORLDS[i].targetReactionMs).toBe(WORLDS[i - 1].finalReactionMs)
+    }
+  })
+
+  it('reprennent la structure du palier 4 : mêmes étapes, mêmes ressorts, plus rapides', () => {
+    for (const world of WORLDS) {
+      expect(world.stages.map((stage) => stage.levels.length)).toEqual([6, 3, 15])
+      const neck = neckOf(world)
+      expect(neck.flatMap((level, i) => (level.guardian ? [i + 1] : []))).toEqual([5, 10, 15])
+      // Le dernier gardien se gagne tout juste à l'allure finale du monde.
+      expect(Math.abs(maxAverageReactionMs(neck[14]) - world.finalReactionMs)).toBeLessThan(
+        world.finalReactionMs * 0.03,
+      )
+      for (const { level } of world.stages[0].levels) {
+        expect(Math.abs(maxAverageReactionMs(level) - world.targetReactionMs)).toBeLessThan(
+          world.targetReactionMs * 0.03,
+        )
+      }
+    }
+  })
+
+  it('resserrent l’anneau avec l’allure, l’anneau serré restant plus court que l’anneau simple', () => {
+    expect(WORLDS.map((world) => world.ringMs)).toEqual([
+      8250, 7180, 6260, 5000, 3440, 2360, 1600, 1090,
+    ])
+    for (const world of WORLDS) {
+      const rings = neckOf(world).map((level) => level.modifiers?.ringMs)
+      const tight = [rings[11], rings[14]]
+      expect(rings.filter((ring) => ring === world.ringMs)).toHaveLength(4)
+      for (const ring of tight) expect(ring).toBeLessThan(world.ringMs)
+    }
+  })
+
+  it('gardent des identifiants uniques, et la progression du palier 4 intacte', () => {
+    expect(new Set(LEVELS.map((level) => level.id)).size).toBe(LEVELS.length)
+    expect(LEVELS[0].id).toBe('t1-string-0')
+    expect(LEVELS[WORLD_OFFSETS[WORLDS.indexOf(WORLD)]].id).toBe('string-0')
+    expect(worldOfLevel(0)).toBe(WORLDS[0])
+    expect(worldOfLevel(LEVELS.length - 1)).toBe(WORLDS[7])
+    expect(LEVELS[bossLevelIndex(WORLDS[4])].id).toBe('t5-neck-1')
+  })
+
+  it('accélèrent le boss en proportion de l’allure finale du monde', () => {
+    expect(bossRulesFor(WORLD)).toBe(BOSS_RULES)
+    const reaper = bossRulesFor(WORLDS[7])
+    expect(reaper.intervalMs).toBe(438)
+    expect(reaper.travelMs).toBe(1313)
+    expect(bossRulesFor(WORLDS[0]).intervalMs).toBe(3813)
   })
 })

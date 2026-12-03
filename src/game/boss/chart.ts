@@ -7,11 +7,11 @@ import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { windowOf, type WindowRules } from './reducer'
 import type { BossNote } from './types'
 
-type ChartRules = Pick<
-  typeof BOSS_RULES,
-  'bossLife' | 'life' | 'travelMs' | 'intervalMs' | 'startDelayMs' | 'fadeMs'
-> &
+export type ChartRules = Pick<typeof BOSS_RULES, 'bossLife' | 'life' | 'startDelayMs' | 'fadeMs'> &
   WindowRules & {
+    /** Trajet d'un fantôme et écart entre deux notes (voir `BOSS_RULES`). */
+    travelMs: number
+    intervalMs: number
     /** Notes bonus : chance par intervalle, trajet, fenêtre (voir `BOSS_RULES.bonus`). */
     bonus: { chance: number; travelMs: number; earlyMs: number; lateMs: number }
     /** Notes tenues : chance par note du boss, durée du maintien, battement de la touche (voir `BOSS_RULES.hold`). */
