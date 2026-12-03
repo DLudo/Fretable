@@ -10,7 +10,7 @@ import {
 
 import { Fretboard } from '@/components/game/fretboard'
 import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
-import { ReviveBanner } from '@/components/game/ReviveBanner'
+import { ReviveIntro } from '@/components/game/ReviveIntro'
 import { useAutoSuspend, usePortraitBlocked } from '@/components/game/orientation'
 import { PauseOverlay } from '@/components/game/overlays'
 import { Piano, type PianoFeedback } from '@/components/game/piano'
@@ -504,12 +504,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
         <p className="sr-only" aria-live="polite">
           {comboAnnouncement}
         </p>
-        <div
-          data-slot="stage-banners"
-          className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5"
-        >
-          <ReviveBanner revival={revivalNotice} />
-        </div>
+        <ReviveIntro revival={revivalNotice} />
         <BossOverlay
           state={state}
           visible={overlayVisible}

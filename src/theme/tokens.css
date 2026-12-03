@@ -82,6 +82,12 @@
   /* Encre de l'annonce « Trouve Fa majeur » : un noir à peine teinté de vert */
   --triad-ink: oklch(0.15 0.03 128);
 
+  /* — Résurrection (médiator neuf) — ivoire doré, halo céleste, plumes blanches */
+  --revive: oklch(0.95 0.06 92);
+  --revive-ink: oklch(0.3 0.07 75);
+  --revive-glow: color-mix(in oklab, oklch(0.9 0.11 90) 65%, transparent);
+  --revive-feather: oklch(0.985 0.01 95);
+
   /* — Notation — étoiles de l'écran de victoire (gagnées, puis manquées) */
   --rating-star: oklch(0.86 0.16 88);
   --rating-star-empty: color-mix(in oklab, var(--foreground) 14%, transparent);
@@ -185,6 +191,10 @@
   --color-triad-foreground: var(--triad-foreground);
   --color-triad-glow: var(--triad-glow);
   --color-triad-ink: var(--triad-ink);
+  --color-revive: var(--revive);
+  --color-revive-ink: var(--revive-ink);
+  --color-revive-glow: var(--revive-glow);
+  --color-revive-feather: var(--revive-feather);
   --color-marker-ghost: var(--marker-ghost);
   --color-rating-star: var(--rating-star);
   --color-rating-star-empty: var(--rating-star-empty);
