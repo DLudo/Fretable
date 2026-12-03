@@ -37,6 +37,8 @@ export interface BossOverlayProps {
   onHome?: () => void
   /** Lampes en surchauffe : le score affiché est multiplié. */
   scoreBoost?: number
+  /** Notes bonus sur le temps (derniers paliers) : les règles le disent. */
+  onBeatBonus?: boolean
   className?: string
 }
 
@@ -52,6 +54,7 @@ export function BossOverlay({
   onStart,
   onHome,
   scoreBoost = 1,
+  onBeatBonus = false,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -79,7 +82,7 @@ export function BossOverlay({
             animate={{ opacity: 1, scale: 1, y: 0, transition: ENTER }}
           >
             {phase === 'ready' ? (
-              <ReadyPanel touch={touch} onStart={onStart} />
+              <ReadyPanel touch={touch} onBeatBonus={onBeatBonus} onStart={onStart} />
             ) : (
               <EndPanel
                 state={state}
@@ -96,7 +99,15 @@ export function BossOverlay({
   )
 }
 
-function ReadyPanel({ touch, onStart }: { touch: boolean; onStart: () => void }) {
+function ReadyPanel({
+  touch,
+  onBeatBonus,
+  onStart,
+}: {
+  touch: boolean
+  onBeatBonus: boolean
+  onStart: () => void
+}) {
   return (
     <Panel
       title={
@@ -123,10 +134,11 @@ function ReadyPanel({ touch, onStart }: { touch: boolean; onStart: () => void })
         <p>
           Trop tôt, la frappe ne compte pas. Chaque réussite blesse le boss et te rend un peu de vie
           : touche-le {BOSS_RULES.bossLife} fois pour le vaincre. Une note manquée ne l'entame pas
-          et te coûte de la vie, une erreur davantage ; le combat dure tant qu'il tient debout. Des
-          notes bonus, jaunes et plus rapides, s'intercalent parfois : frappées, elles valent le
-          triple de points, sans blesser le boss ni rendre de vie ; une fausse touche s'y rattrape
-          une fois, et manquées ou fausses, elles ne coûtent rien.
+          et te coûte de la vie, une erreur davantage ; le combat dure tant qu'il tient debout.{' '}
+          {onBeatBonus
+            ? "Parfois, une note bonus, jaune, prend la place d'une note du boss, sur le temps : frappée, elle vaut le triple de points, sans blesser le boss ni rendre de vie ; manquée ou fausse, elle ne coûte rien."
+            : "Des notes bonus, jaunes et plus rapides, s'intercalent parfois : frappées, elles valent le triple de points, sans blesser le boss ni rendre de vie ; une fausse touche s'y rattrape une fois, et manquées ou fausses, elles ne coûtent rien."}{' '}
+          Chaque note tombe à {BOSS_RULES.reachFrets} cases au plus de la précédente.
         </p>
         {touch ? (
           <p>Touche le piano quand chaque fantôme atteint sa cible.</p>

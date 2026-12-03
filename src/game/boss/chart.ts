@@ -1,6 +1,6 @@
 import { BOSS_RULES } from '@/game/config'
-import { createChallenge, createChallengeAmong, pick, type Random } from '@/game/engine/challenge'
-import type { Challenge, FretPosition } from '@/game/engine/types'
+import { pick, type Random } from '@/game/engine/challenge'
+import type { FretPosition } from '@/game/engine/types'
 import type { LevelConfig } from '@/game/levels/levels'
 import { isSharp } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
@@ -12,8 +12,14 @@ export type ChartRules = Pick<typeof BOSS_RULES, 'bossLife' | 'life' | 'startDel
     /** Trajet d'un fantôme et écart entre deux notes (voir `BOSS_RULES`). */
     travelMs: number
     intervalMs: number
-    /** Notes bonus : chance par intervalle, trajet, fenêtre (voir `BOSS_RULES.bonus`). */
-    bonus: { chance: number; travelMs: number; earlyMs: number; lateMs: number }
+    /** Écart maximal (en cases) entre deux notes successives (voir `BOSS_RULES.reachFrets`). */
+    reachFrets: number
+    /**
+     * Notes bonus : chance par intervalle, trajet, fenêtre (voir `BOSS_RULES.bonus`).
+     * `onBeat` : elles remplacent une note du boss, sur le temps, au lieu de
+     * s'intercaler (`BOSS_RULES.bonus.onBeatFromTier`).
+     */
+    bonus: { chance: number; travelMs: number; earlyMs: number; lateMs: number; onBeat?: boolean }
     /** Notes tenues : chance par note du boss, durée du maintien, battement de la touche (voir `BOSS_RULES.hold`). */
     hold: { chance: number; durationMs: number; keyGapMs: number }
   }
@@ -43,12 +49,15 @@ export function bossChartLength(
 
 /**
  * Partition du boss : `bossChartLength` positions tirées au hasard dans le
- * périmètre du niveau (jamais deux fois la même note d'affilée), parties à
- * intervalle régulier : la première `startDelayMs` après `startAt`, puis une
+ * périmètre du niveau (jamais deux fois la même note d'affilée, ni à plus de
+ * `reachFrets` cases de la précédente), parties à intervalle régulier : la première `startDelayMs` après `startAt`, puis une
  * toutes les `intervalMs`, chacune `travelMs` avant d'atteindre sa cible. Entre
  * deux d'entre elles, une note bonus peut s'intercaler (`bonus.chance`) : elle
  * atteint sa cible à mi-chemin, après un trajet plus court (`bonus.travelMs`),
- * sur une case libre (voir `bonusPosition`). Les notes sont rangées dans leur
+ * sur une case libre (voir `bonusPosition`). Sur le temps (`bonus.onBeat`),
+ * elle remplace au contraire une note du boss, à sa place dans la cadence ; la
+ * partition s'allonge d'autant, pour garder `bossChartLength` notes du boss.
+ * Les notes sont rangées dans leur
  * ordre d'arrivée. Le calendrier ne bouge plus ensuite, quels que soient les
  * jugements ; le combat s'arrête dès que le boss ou le joueur tombe, notes
  * encore en vol comprises.
@@ -65,19 +74,34 @@ export function createBossChart(
   const positions = options.positions ?? []
   const inPartition = (note: Pick<BossNote, 'stringIndex' | 'fret'>) =>
     positions.some((p) => p.stringIndex === note.stringIndex && p.fret === note.fret)
-  // Les notes du boss d'abord, chacune différente de la précédente ; avec la
-  // partoche, tirées parmi ses cases.
+  const onBeat = rules.bonus.onBeat === true
+  // Les notes du boss d'abord, chacune différente de la précédente et proche
+  // d'elle ; avec la partoche, tirées parmi ses cases. Sur le temps, une note
+  // bonus prend parfois la place de l'une d'elles (jamais la première), tirée
+  // de la même façon mais hors partoche.
   const regular: BossNote[] = []
-  let previous: Challenge | null = null
-  for (let i = 0; i < count; i++) {
-    previous =
-      positions.length > 0
-        ? createChallengeAmong(i + 1, positions, tuning, random, previous)
-        : createChallenge(i + 1, level, tuning, random, previous)
-    const { stringIndex, fret, pc } = previous
-    const launchAt = startAt + rules.startDelayMs + i * rules.intervalMs
-    regular.push({ id: 0, stringIndex, fret, pc, launchAt, hitAt: launchAt + rules.travelMs })
+  let previous: Placed | null = null
+  for (let slot = 0, bossNotes = 0; bossNotes < count; slot++) {
+    const bonus = onBeat && slot > 0 && random() < rules.bonus.chance
+    previous = nearPosition(
+      previous,
+      level,
+      tuning,
+      random,
+      rules.reachFrets,
+      bonus ? [] : positions,
+    )
+    const launchAt = startAt + rules.startDelayMs + slot * rules.intervalMs
+    regular.push({
+      id: 0,
+      ...previous,
+      launchAt,
+      hitAt: launchAt + rules.travelMs,
+      ...(bonus ? { bonus: true as const, onBeat: true as const } : {}),
+    })
+    if (!bonus) bossNotes++
   }
+  const total = regular.length
   // Certaines se tiennent, une à la fois : aucune ne commence avant que la
   // touche de la précédente ait été relâchée.
   // Deux notes tenues à l'écran en même temps ne partagent pas non plus de couloir.
@@ -85,7 +109,8 @@ export function createBossChart(
   // Maj enfoncée, et toutes les notes jouées pendant ce temps deviendraient dièses.
   let freeAt = Number.NEGATIVE_INFINITY
   const holds: BossNote[] = []
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < total; i++) {
+    if (regular[i].bonus) continue
     if (regular[i].hitAt <= freeAt || isSharp(regular[i].pc) || random() >= rules.hold.chance) {
       continue
     }
@@ -101,23 +126,25 @@ export function createBossChart(
   }
   // Pendant un maintien, aucune autre note ne demande sa touche ni ne monte dans
   // son couloir : celles qui le feraient changent de case.
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < total; i++) {
     const note = regular[i]
     if (note.holdMs || !clashes(note, holds, rules)) continue
     const neighbours = [regular[i - 1], regular[i + 1]].filter(Boolean)
-    const position = freePosition(note, neighbours, holds, level, tuning, random, rules, positions)
+    const preferred = note.bonus ? [] : positions
+    const position = freePosition(note, neighbours, holds, level, tuning, random, rules, preferred)
     if (position) regular[i] = { ...note, ...position }
   }
   // Partoche : les notes restées sur ses cases valent double.
   if (positions.length > 0) {
-    for (let i = 0; i < count; i++) {
-      if (inPartition(regular[i])) regular[i] = { ...regular[i], partition: true }
+    for (let i = 0; i < total; i++) {
+      if (!regular[i].bonus && inPartition(regular[i]))
+        regular[i] = { ...regular[i], partition: true }
     }
   }
-  // Puis les notes bonus, à mi-chemin de la suivante (jamais après la dernière),
-  // chacune placée parmi toutes les notes déjà posées.
+  // Puis, hors cadence, les notes bonus, à mi-chemin de la suivante (jamais
+  // après la dernière), chacune placée parmi toutes les notes déjà posées.
   const notes = regular.slice()
-  for (let i = 0; i < count - 1; i++) {
+  for (let i = 0; !onBeat && i < total - 1; i++) {
     if (random() >= rules.bonus.chance) continue
     const hitAt = regular[i].hitAt + rules.intervalMs / 2
     const timing = { launchAt: hitAt - rules.bonus.travelMs, hitAt, bonus: true as const }
@@ -141,7 +168,62 @@ export interface BossChartOptions {
   extraLife?: number
 }
 
-type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'holdMs'>
+type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'onBeat' | 'holdMs'>
+
+type Placed = Pick<BossNote, 'stringIndex' | 'fret' | 'pc'>
+
+/** Toutes les cases du niveau, avec leur note. */
+function levelPositions(level: LevelConfig, tuning: Tuning): Placed[] {
+  const all: Placed[] = []
+  for (const stringIndex of level.strings) {
+    for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
+      all.push({ stringIndex, fret, pc: pitchClassAt(tuning, stringIndex, fret) })
+    }
+  }
+  return all
+}
+
+/** Écart (en cases) entre `fret` et la plus éloignée des notes `refs`. */
+const farthest = (fret: number, refs: readonly Pick<BossNote, 'fret'>[]) =>
+  refs.reduce((gap, ref) => Math.max(gap, Math.abs(fret - ref.fret)), 0)
+
+/**
+ * Parmi `candidates`, celles à `reach` cases au plus de chacune des notes
+ * `refs` ; à défaut, les plus proches d'entre elles. Vide seulement si
+ * `candidates` l'est.
+ */
+function closest<T extends Pick<BossNote, 'fret'>>(
+  candidates: readonly T[],
+  refs: readonly Pick<BossNote, 'fret'>[],
+  reach: number,
+): T[] {
+  const near = candidates.filter((c) => farthest(c.fret, refs) <= reach)
+  if (near.length > 0 || candidates.length === 0) return near
+  const best = Math.min(...candidates.map((c) => farthest(c.fret, refs)))
+  return candidates.filter((c) => farthest(c.fret, refs) === best)
+}
+
+/**
+ * Note suivante de la partition : une autre note que `previous`, à `reach`
+ * cases d'elle au plus (sinon, au plus près). Avec la partoche (`preferred`),
+ * tirée parmi ses cases.
+ */
+function nearPosition(
+  previous: Placed | null,
+  level: LevelConfig,
+  tuning: Tuning,
+  random: Random,
+  reach: number,
+  preferred: readonly FretPosition[],
+): Placed {
+  const pool =
+    preferred.length > 0
+      ? preferred.map((p) => ({ ...p, pc: pitchClassAt(tuning, p.stringIndex, p.fret) }))
+      : levelPositions(level, tuning)
+  const other = pool.filter((c) => !previous || c.pc !== previous.pc)
+  const candidates = other.length > 0 ? other : pool
+  return pick(previous ? closest(candidates, [previous], reach) : candidates, random)
+}
 
 /**
  * Présence d'une note à l'écran : de son départ (anneau et couloir paraissent)
@@ -198,13 +280,17 @@ function freePosition(
     ...neighbours.map((n) => n.pc),
     ...holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc),
   ])
-  const candidates: Pick<BossNote, 'stringIndex' | 'fret' | 'pc'>[] = []
-  for (const stringIndex of level.strings) {
-    for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
-      const pc = pitchClassAt(tuning, stringIndex, fret)
-      if (!blockedFrets.has(fret) && !blockedPcs.has(pc)) candidates.push({ stringIndex, fret, pc })
-    }
-  }
+  // À portée de ses voisines, pour garder les notes groupées ; s'il le faut,
+  // dans le couloir d'une note tenue plutôt que loin d'elles (mais jamais sur
+  // une touche bloquée).
+  const keys = levelPositions(level, tuning).filter((c) => !blockedPcs.has(c.pc))
+  const lanes = keys.filter((c) => !blockedFrets.has(c.fret))
+  const inReach = (c: Placed) => farthest(c.fret, neighbours) <= rules.reachFrets
+  const candidates = lanes.some(inReach)
+    ? lanes.filter(inReach)
+    : keys.some(inReach)
+      ? keys.filter(inReach)
+      : closest(lanes, neighbours, rules.reachFrets)
   const favoured = candidates.filter((c) =>
     preferred.some((p) => p.stringIndex === c.stringIndex && p.fret === c.fret),
   )
@@ -236,14 +322,12 @@ function bonusPosition(
     return other.from < span.until && span.from < other.until
   })
   const frets = new Set(alongside.map((note) => note.fret))
-  const candidates: Pick<BossNote, 'stringIndex' | 'fret' | 'pc'>[] = []
-  for (const stringIndex of level.strings) {
-    for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
-      const pc = pitchClassAt(tuning, stringIndex, fret)
-      if (frets.has(fret)) continue
-      if (neighbours.some((note) => note.pc === pc)) continue
-      candidates.push({ stringIndex, fret, pc })
-    }
-  }
+  const free = levelPositions(level, tuning).filter(
+    (c) => !frets.has(c.fret) && !neighbours.some((note) => note.pc === c.pc),
+  )
+  // À portée des deux notes qu'elle sépare, pour garder les notes groupées :
+  // faute de place, elle saute son tour.
+  const between = neighbours.slice(0, 2)
+  const candidates = free.filter((c) => farthest(c.fret, between) <= rules.reachFrets)
   return candidates.length > 0 ? pick(candidates, random) : null
 }

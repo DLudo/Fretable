@@ -46,17 +46,19 @@ export interface BossGameOptions {
 /**
  * Réglages du boss d'un monde : la partition se resserre selon son `tempo`
  * (1 au palier 4) : écart entre les notes, trajet des fantômes, notes bonus et
- * tenues. Les fenêtres de jugement, elles, ne bougent pas.
+ * tenues. Les fenêtres de jugement, elles, ne bougent pas. À partir de
+ * `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus tombent sur le temps.
  */
 export function bossRulesFor(world: World): ChartRules {
   const k = world.boss.tempo
-  if (k === 1) return BOSS_RULES
+  const onBeat = world.tier >= BOSS_RULES.bonus.onBeatFromTier
+  if (k === 1 && !onBeat) return BOSS_RULES
   const scale = (ms: number) => Math.round(ms * k)
   return {
     ...BOSS_RULES,
     travelMs: scale(BOSS_RULES.travelMs),
     intervalMs: scale(BOSS_RULES.intervalMs),
-    bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs) },
+    bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs), onBeat },
     hold: { ...BOSS_RULES.hold, durationMs: scale(BOSS_RULES.hold.durationMs) },
   }
 }

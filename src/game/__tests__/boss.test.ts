@@ -115,10 +115,13 @@ describe('partition du boss', () => {
     expect(chart(1, { min: 1, max: 1 }).some((n) => n.bonus)).toBe(false)
   })
 
-  it('n’intercale rien sans chance de bonus, et partout avec une chance pleine', () => {
+  it('n’intercale rien sans chance de bonus, et presque partout avec une chance pleine', () => {
     expect(chart(0).some((n) => n.bonus)).toBe(false)
     const full = chart(1)
-    expect(full.filter((n) => n.bonus)).toHaveLength(bossChartLength() - 1)
+    // Faute de case libre à portée des deux notes qu'il sépare, un bonus saute son tour.
+    const placed = full.filter((n) => n.bonus).length
+    expect(placed).toBeLessThanOrEqual(bossChartLength() - 1)
+    expect(placed).toBeGreaterThan((bossChartLength() - 1) * 0.75)
     // Un bonus entre chaque paire : les notes du boss restent distinctes de la précédente.
     const regular = full.filter((n) => !n.bonus)
     regular.slice(1).forEach((note, i) => expect(note.pc).not.toBe(regular[i].pc))
