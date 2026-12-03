@@ -1,0 +1,120 @@
+import { HERO_RULES } from '@/game/config'
+
+/**
+ * Héros : les boss vaincus, un par palier, que le joueur choisit dans
+ * l'inventaire (façon Mega Man : battre un boss donne son pouvoir). `none` :
+ * aucun héros, le choix par défaut, le seul ouvert avant la première victoire
+ * contre un boss.
+ */
+export type HeroId =
+  | 'none'
+  | 'nail-butcher'
+  | 'aura-crusher'
+  | 'flesh-sacrificer'
+  | 'hope-smasher'
+  | 'eater-of-sanity'
+  | 'nightmares-bearer'
+  | 'malignant-monstrosity'
+  | 'mentor-of-satan'
+
+export interface HeroInfo {
+  id: HeroId
+  name: string
+  /** Palier dont il est le boss ; 0 pour `none`. */
+  tier: number
+  /** Pouvoir, en quelques mots. */
+  power: string
+  /** Effet, en une ou deux phrases. */
+  effect: string
+}
+
+const percent = (factor: number) => `+${Math.round((factor - 1) * 100)} %`
+const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
+
+const {
+  nailButcher,
+  fleshSacrificer,
+  hopeSmasher,
+  eaterOfSanity,
+  nightmaresBearer,
+  malignantMonstrosity,
+  mentorOfSatan,
+} = HERO_RULES
+
+export const NO_HERO: HeroInfo = {
+  id: 'none',
+  name: 'Aucun héros',
+  tier: 0,
+  power: 'Les règles de base',
+  effect: 'Tu joues seul, sans pouvoir. Bats un boss pour le rallier à ta cause.',
+}
+
+/** Héros, du palier 1 au palier 8, précédés de `NO_HERO`. */
+export const HEROES: readonly HeroInfo[] = [
+  NO_HERO,
+  {
+    id: 'nail-butcher',
+    name: 'Nail Butcher',
+    tier: 1,
+    power: 'Tous les modes',
+    effect: `Une triade réussie peut ouvrir n’importe quel mode, et plus seulement la pentatonique : gamme majeure ou mineure, lydien, mixolydien, dorien, phrygien. Notes de triade et de parcours : ${percent(nailButcher.scoreFactor)} de points.`,
+  },
+  {
+    id: 'aura-crusher',
+    name: 'Aura Crusher',
+    tier: 2,
+    power: 'Bonus de tonalité',
+    effect:
+      'Chaque note suit la tonalité majeure de la dernière note trouvée : trouve un Sol, la suivante sera dans Sol majeur. La tonalité s’affiche dans le bandeau.',
+  },
+  {
+    id: 'flesh-sacrificer',
+    name: 'Flesh Sacrificer',
+    tier: 3,
+    power: 'Notes groupées',
+    effect: `Les notes peuvent arriver en grappe (${Math.round(fleshSacrificer.chance * 100)} % des cas) : ${fleshSacrificer.size} notes proches, à jouer dans l’ordre, les suivantes visibles d’avance.`,
+  },
+  {
+    id: 'hope-smasher',
+    name: 'Hope Smasher',
+    tier: 4,
+    power: 'Dièses révélés',
+    effect: `Tant que ton temps de réaction moyen dépasse ${seconds(hopeSmasher.averageAboveMs)} s dans la partie, un dièse à trouver affiche son nom une fois sur trois.`,
+  },
+  {
+    id: 'eater-of-sanity',
+    name: 'Eater of Sanity',
+    tier: 5,
+    power: 'Tout ou rien',
+    effect: `${percent(eaterOfSanity.scoreFactor)} sur tout le score, mais une note trouvée en plus de ${seconds(eaterOfSanity.zeroAboveMs)} s ne vaut rien.`,
+  },
+  {
+    id: 'nightmares-bearer',
+    name: 'Nightmares Bearer',
+    tier: 6,
+    power: 'Cauchemars récurrents',
+    effect: `Tes ${nightmaresBearer.notes} notes les moins mémorisées sortent ${nightmaresBearer.weight === 2 ? 'deux' : nightmaresBearer.weight} fois plus souvent, et rapportent ${percent(nightmaresBearer.scoreFactor)}.`,
+  },
+  {
+    id: 'malignant-monstrosity',
+    name: 'Malignant Monstrosity',
+    tier: 7,
+    power: 'Compte à rebours',
+    effect: `Chaque note porte un anneau de ${seconds(malignantMonstrosity.ringMs)} s (vide, elle est manquée), mais rapporte ${percent(malignantMonstrosity.scoreFactor)}.`,
+  },
+  {
+    id: 'mentor-of-satan',
+    name: 'Mentor of Satan',
+    tier: 8,
+    power: 'L’épreuve ultime',
+    effect: `Seules tes ${mentorOfSatan.notes} notes les moins mémorisées sortent, chacune sous un anneau un peu plus court que ton temps de réaction moyen. Elles rapportent ×${mentorOfSatan.scoreFactor}.`,
+  },
+]
+
+const BY_ID = new Map(HEROES.map((hero) => [hero.id, hero]))
+
+export function heroInfo(id: HeroId): HeroInfo {
+  return BY_ID.get(id) ?? NO_HERO
+}
+
+export const isHeroId = (value: unknown): value is HeroId => BY_ID.has(value as HeroId)

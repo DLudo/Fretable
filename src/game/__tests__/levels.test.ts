@@ -35,7 +35,7 @@ describe('difficulté réglée sur un temps de réaction', () => {
   })
 })
 
-describe('monde Nails Butcher', () => {
+describe('monde Hope Smasher (palier 4)', () => {
   it('est un palier intermédiaire : 4,65 s de réaction moyenne', () => {
     expect(WORLD).toMatchObject({ tier: 4, tiers: 8, targetReactionMs: 4650 })
   })
@@ -88,7 +88,7 @@ describe('monde Nails Butcher', () => {
       24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 30, 30, 32, 33,
     ])
     expect(neck[14].level.modifiers?.ringMs).toBe(3200 * MODIFIER_RULES.tightRing)
-    expect(WORLD.boss).toMatchObject({ name: 'Nails Butcher', stage: 'Abomination' })
+    expect(WORLD.boss).toMatchObject({ name: 'Hope Smasher', stage: 'Abomination' })
   })
 
   it('clôt chaque acte de cinq parties par un gardien, le plus rapide de l’acte', () => {

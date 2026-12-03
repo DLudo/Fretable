@@ -9,6 +9,17 @@ export function noteWindowMs(level: Pick<LevelConfig, 'modifiers'>): number | nu
   return level.modifiers?.ringMs ?? null
 }
 
+/**
+ * Anneau de chaque note ordinaire (ms) : celui du niveau, ou celui du héros
+ * (`Perks.ringMs`), le plus court des deux ; `null` sans anneau.
+ */
+export function noteWindowFor(state: Pick<GameState, 'level' | 'perks'>): number | null {
+  const level = noteWindowMs(state.level)
+  const hero = state.perks.ringMs
+  if (hero === null) return level
+  return level === null ? hero : Math.min(level, hero)
+}
+
 /** Temps de jeu écoulé à `now` (ms), pauses déduites ; 0 avant le départ. */
 export function activeMs(
   state: Pick<GameState, 'startedAt' | 'pausedMs' | 'pausedAt'>,

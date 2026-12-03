@@ -22,6 +22,8 @@ import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
+import { HEROES } from '@/game/heroes'
+import { bossBeaten, readProgress, rememberBossWin } from '@/game/progress'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
   bossComboTier,
@@ -34,7 +36,7 @@ import {
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
-import type { World } from '@/game/levels/levels'
+import { WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -45,6 +47,7 @@ import { cn } from '@/lib/utils'
 import { BossHud } from './BossHud'
 import { BossLayer } from './BossLayer'
 import { BossOverlay } from './BossOverlay'
+import { HeroUnlockModal } from './HeroUnlockModal'
 
 /** L'écran de fin attend que le dernier jugement ait pu être lu (ms). */
 const END_SCREEN_DELAY_MS = 900
@@ -167,6 +170,23 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     },
   )
 
+  // Victoire : le boss vaincu rejoint les héros de l'inventaire (la meilleure note reste).
+  // Première victoire : une modale façon coffre de butin annonce le nouveau héros,
+  // une fois l'écran de fin affiché.
+  const bossStars = state.phase === 'won' ? rateBossFight(state).stars : null
+  const worldTier = (world ?? WORLD).tier
+  useEffect(() => {
+    if (bossStars !== null && bossStars > 0) rememberBossWin(worldTier, bossStars)
+  }, [bossStars, worldTier, state.endedAt])
+  // Le boss était-il encore invaincu au départ du combat ? (relu à chaque départ)
+  const [firstWin, setFirstWin] = useState(() => !bossBeaten(readProgress(), worldTier))
+  const [unlockSeenFor, setUnlockSeenFor] = useState<number | null>(null)
+  const unlockedHero =
+    firstWin && bossStars !== null && overlayVisible && unlockSeenFor !== state.endedAt
+      ? (HEROES.find((hero) => hero.tier === worldTier) ?? null)
+      : null
+  const closeUnlock = () => setUnlockSeenFor(state.endedAt)
+
   // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
   // (une seule fois par combat) ; une annonce le dit un instant.
   const spentFor = useRef<number | null>(null)
@@ -214,6 +234,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   // Lancer ou reprendre, d'un geste du joueur : sur écran tactile, plein écran
   // et paysage verrouillé quand l'appareil le permet.
   const startFight = () => {
+    setFirstWin(!bossBeaten(readProgress(), worldTier))
     void requestLandscape()
     const used = consumeArmed(['lamps', 'partition', 'strings', 'beer', 'echo'])
     // Partoche : les cases les plus fragiles du joueur, sur tout le manche du boss.
@@ -244,6 +265,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
 
   const confirm = () => {
     if (blocked) return
+    // La modale du héros débloqué se referme d'abord.
+    if (unlockedHero) return closeUnlock()
     if (suspended) resumeFight()
     else if (overlayVisible && !playing) startFight()
   }
@@ -497,6 +520,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeFight} />
+        <HeroUnlockModal hero={unlockedHero} onClose={closeUnlock} />
       </main>
     </div>
   )

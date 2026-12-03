@@ -78,8 +78,10 @@ export function retainedScore(results: readonly GuessResult[]): number {
   let own = 0
   let assistedPoints = 0
   let assistedHits = 0
-  for (const r of results) {
-    if (r.bonus === 'scale') continue
+  for (const raw of results) {
+    if (raw.bonus === 'scale') continue
+    // Le héros change les points ; la notation l'ignore (une note qu'il annule ne vaut rien).
+    const r = raw.heroFactor ? { ...raw, points: raw.points / raw.heroFactor } : raw
     // La partition double des notes que rien d'autre n'aurait multipliées : la notation l'ignore.
     if (r.partition) own += r.points / ITEM_RULES.partition.multiplier
     // Le combo enflammé d'un gardien triple : la notation n'en retient que le double du combo.
