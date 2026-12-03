@@ -242,6 +242,19 @@ export const BOSS_RULES = {
   travelMs: 6000,
   /** Écart entre deux notes (ms) : `travelMs / intervalMs` notes en vol à la fois. */
   intervalMs: 2000,
+  /**
+   * Notes groupées : chaque note tombe à `reachFrets` cases au plus de la
+   * précédente, d'un côté ou de l'autre (toutes cordes confondues), pour que
+   * l'œil n'ait pas à balayer tout le manche d'une note à l'autre. La main
+   * glisse ainsi de proche en proche sur le manche au fil du combat.
+   */
+  reachFrets: 3,
+  /**
+   * À partir de ce palier, deux notes successives ne partagent jamais la même
+   * case (toutes cordes confondues) : à cette cadence, l'ordre de deux notes
+   * dans un même couloir ne se lit plus à leur opacité.
+   */
+  distinctFretFromTier: 6,
   /** Départ de la première note après le lancement du combat (ms). */
   startDelayMs: 600,
   /** Fenêtres de jugement (ms) : frapper plus tôt que `earlyMs` ne fait rien. */
@@ -273,7 +286,21 @@ export const BOSS_RULES = {
    * fausse, sans rien coûter, si bien que balayer le clavier ne garantit plus le
    * triple : seules les deux premières touches comptent.
    */
-  bonus: { chance: 0.3, travelMs: 2500, multiplier: 3, earlyMs: 350, lateMs: 600 },
+  bonus: {
+    chance: 0.3,
+    travelMs: 2500,
+    multiplier: 3,
+    earlyMs: 350,
+    lateMs: 600,
+    /**
+     * À partir de ce palier, la cadence ne laisse plus la place d'intercaler
+     * quoi que ce soit : la note bonus ne s'ajoute plus entre deux notes, elle
+     * en remplace une (`chance` par note), sur le temps, au même trajet et aux
+     * mêmes fenêtres que les autres, sans seconde chance. Elle ne rapporte
+     * toujours que son triple de points, et ne coûte rien manquée ou fausse.
+     */
+    onBeatFromTier: 6,
+  },
   /**
    * Notes tenues, façon StepMania : une note naturelle du boss sur cinq
    * (`chance` ; jamais un dièse, dont la touche Maj tenue changerait les autres

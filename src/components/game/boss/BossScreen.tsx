@@ -498,7 +498,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
         )}
         <p className="sr-only" aria-live="polite">
           {announced
-            ? `${announced.bonus ? `Note bonus, ${bonusPlace}` : 'Ensuite'} : corde ${stringNumber(boss.tuning, announced.stringIndex)}, case ${announced.fret}`
+            ? `${announced.bonus ? (announced.onBeat ? 'Note bonus' : `Note bonus, ${bonusPlace}`) : 'Ensuite'} : corde ${stringNumber(boss.tuning, announced.stringIndex)}, case ${announced.fret}`
             : ''}
         </p>
         <p className="sr-only" aria-live="polite">
@@ -516,6 +516,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           coins={coins}
           touch={touch}
           scoreBoost={scoreBoost}
+          onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}
+          distinctFret={worldTier >= BOSS_RULES.distinctFretFromTier}
           onStart={startFight}
           onHome={onHome}
         />
