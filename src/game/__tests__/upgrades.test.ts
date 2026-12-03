@@ -67,6 +67,15 @@ describe('améliorations permanentes', () => {
     buyItem('tuner')
     expect(perksFor(readWallet().inventory).tuner).toBe(true)
   })
+
+  it('la Passion ajoute une vie, pour 200 000 pièces', () => {
+    expect(perksFor(readWallet().inventory).extraLives).toBe(0)
+    fund(199_999)
+    expect(buyItem('passion')).toBe('insufficient')
+    fund(1)
+    expect(buyItem('passion')).toBe('bought')
+    expect(perksFor(readWallet().inventory).extraLives).toBe(1)
+  })
 })
 
 describe('tuner', () => {

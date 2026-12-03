@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
-import { ASSIST_RULES, GAME_FEEL, HERO_RULES, ITEM_RULES, TRIAD_RULES } from '@/game/config'
+import {
+  ASSIST_RULES,
+  GAME_FEEL,
+  HERO_RULES,
+  ITEM_RULES,
+  MODIFIER_RULES,
+  TRIAD_RULES,
+} from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { scaleKindsFor } from '@/game/music/scales'
 import { pitchClassAt } from '@/game/music/tuning'
@@ -31,7 +38,7 @@ import {
   type GameEventSnapshot,
 } from './events'
 import { createInitialState, gameReducer } from './reducer'
-import { drawLevel } from './modifiers'
+import { drawLevel, livesLeft, maxLives } from './modifiers'
 import {
   deadlineAt,
   noteDeadlineAt,
@@ -186,6 +193,8 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
+  // Partie à vies dont une vie manque : une note ordinaire peut porter un cœur.
+  const missingLife = (livesLeft(state) ?? 0) < (maxLives(state) ?? 0)
   useEffect(() => {
     if (phase !== 'playing' || !locked || !lastResult || suspended) return
     if (revival) {
@@ -264,6 +273,10 @@ export function useGame(options: UseGameOptions = {}): GameController {
           opening = plan(voicing, currentPerks)
         } else {
           next = makeChallenge(lastResult.challenge, assist)
+          // Partie à vies : un petit cœur gravite autour de la note, qui rend une vie.
+          if (missingLife && !assist && random() < MODIFIER_RULES.heartChance) {
+            next = { ...next, heart: true }
+          }
           // Flesh Sacrificer : la note peut ouvrir une grappe, ses suivantes visibles d'avance.
           const rules = HERO_RULES.fleshSacrificer
           if (
@@ -307,6 +320,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     revival,
     triadChance,
     tuner,
+    missingLife,
     queue,
     results,
     currentPerks,

@@ -24,6 +24,8 @@ export interface Challenge {
   octave?: 'up' | 'down'
   /** Hope Smasher : le nom de la note (un dièse) s'affiche sur le manche. */
   hint?: true
+  /** Partie à vies : un petit cœur gravite autour de la note ; trouvée, elle rend une vie. */
+  heart?: true
 }
 
 /** Résultat d'une tentative — c'est ce que consomment les effets de révélation. */
@@ -79,6 +81,8 @@ export interface GuessResult {
    * change : les étoiles se jugent sans lui. 0 : la note ne vaut rien.
    */
   heroFactor?: number
+  /** Note au cœur trouvée : une vie a été rendue. */
+  heart?: true
 }
 
 /**
@@ -222,6 +226,8 @@ export interface Perks {
   echo: boolean
   /** Tuner : une note ordinaire ratée peut revenir à l'octave (`ITEM_RULES.tuner`). */
   tuner: boolean
+  /** Passion : vies de plus dans une partie à vies (`ITEM_RULES.passion`). */
+  extraLives: number
   /** Héros choisi dans l'inventaire (voir `HERO_RULES`) ; `none` sans héros. */
   hero: HeroId
   /**
@@ -242,6 +248,7 @@ export const NO_PERKS: Perks = {
   triadChance: 1,
   echo: false,
   tuner: false,
+  extraLives: 0,
   hero: 'none',
   heroFocus: [],
   ringMs: null,
@@ -309,7 +316,10 @@ export interface GameState {
   revival: Revival | null
   /** Le médiator neuf a déjà servi dans cette partie (une seule fois). */
   revived: boolean
-  /** Erreurs pardonnées par le médiator neuf : elles ne coûtent plus de vie. */
+  /**
+   * Erreurs pardonnées (médiator neuf, notes au cœur) : elles ne coûtent plus
+   * de vie. Jamais plus que `mistakes`, ce qui borne les vies à leur maximum.
+   */
   forgivenMistakes: number
   /**
    * Grappe de Flesh Sacrificer : notes qui suivront la note en cours, dans

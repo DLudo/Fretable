@@ -274,6 +274,7 @@ export function GameScreen({
           id: state.challenge.id,
           stringIndex: state.challenge.stringIndex,
           fret: state.challenge.fret,
+          heart: state.challenge.heart === true,
           // Triade et parcours de gamme : même langage visuel, vert acide.
           variant: state.challenge.assist
             ? ('assist' as const)

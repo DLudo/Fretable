@@ -52,7 +52,80 @@ interface MarkerDotProps {
   countdownEndsAt?: number
   /** Délai écoulé : l'anneau, vide, passe au gris (le « ×2 » est perdu). */
   countdownSpent?: boolean
+  /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
+  heart?: boolean
   reduceMotion: boolean
+}
+
+/** Cœur unitaire, centré sur l'origine, d'environ 1,2 de large. */
+const HEART_PATH =
+  'M0 0.45C-0.15 0.3-0.6 0.05-0.6-0.2C-0.6-0.45-0.4-0.55-0.25-0.55C-0.12-0.55-0.03-0.47 0-0.38C0.03-0.47 0.12-0.55 0.25-0.55C0.4-0.55 0.6-0.45 0.6-0.2C0.6 0.05 0.15 0.3 0 0.45Z'
+/** Un tour d'orbite (s). */
+const ORBIT_SECONDS = 2.4
+
+/**
+ * Petit cœur en orbite autour du point. La rotation est confiée au navigateur
+ * (`animateTransform`, sans calcul par image côté React) : le cœur tourne
+ * autour du point et, en sens inverse sur lui-même, reste droit. Animations réduites :
+ * il se pose, immobile, en haut à droite du point.
+ */
+function OrbitingHeart({
+  cx,
+  cy,
+  r,
+  reduceMotion,
+}: {
+  cx: number
+  cy: number
+  r: number
+  reduceMotion: boolean
+}) {
+  const orbit = r * 2.3
+  const size = r * 1.4
+  const angle = -Math.PI / 4
+  const heart = (
+    <path
+      d={HEART_PATH}
+      transform={`scale(${size})`}
+      className="fill-feedback-error stroke-background"
+      strokeWidth={0.12}
+    />
+  )
+  if (reduceMotion) {
+    return (
+      <g
+        data-slot="fretboard-marker-heart"
+        transform={`translate(${cx + Math.cos(angle) * orbit} ${cy + Math.sin(angle) * orbit})`}
+      >
+        {heart}
+      </g>
+    )
+  }
+  return (
+    <g data-slot="fretboard-marker-heart">
+      <animateTransform
+        attributeName="transform"
+        type="rotate"
+        from={`0 ${cx} ${cy}`}
+        to={`360 ${cx} ${cy}`}
+        dur={`${ORBIT_SECONDS}s`}
+        repeatCount="indefinite"
+      />
+      <g transform={`translate(${cx} ${cy - orbit})`}>
+        <g>
+          <animateTransform
+            attributeName="transform"
+            type="rotate"
+            from="0"
+            to="-360"
+            dur={`${ORBIT_SECONDS}s`}
+            repeatCount="indefinite"
+          />
+          {heart}
+        </g>
+      </g>
+    </g>
+  )
 }
 
 /** Étincelles vert acide autour d'une note de triade. */
@@ -93,6 +166,7 @@ export function MarkerDot({
   countdownMs,
   countdownEndsAt,
   countdownSpent = false,
+  heart = false,
   reduceMotion,
 }: MarkerDotProps) {
   // Part du délai qui reste au montage, figée : l'anneau s'en vide jusqu'à l'échéance.
@@ -199,6 +273,7 @@ export function MarkerDot({
         className="fill-marker stroke-marker-outline"
         strokeWidth={r * 0.08}
       />
+      {heart && <OrbitingHeart cx={cx} cy={cy} r={r} reduceMotion={reduceMotion} />}
     </motion.g>
   )
 }

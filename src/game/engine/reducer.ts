@@ -205,6 +205,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ? Math.max(boosted, ITEM_RULES.partition.multiplier)
         : boosted
       const base = correct ? basePoints(reactionMs) : 0
+      // Note au cœur trouvée : une vie revient, si l'une manque (jamais au-delà du maximum).
+      const healed =
+        correct &&
+        state.challenge.heart === true &&
+        livesLeft(state) !== null &&
+        state.forgivenMistakes < state.mistakes
       // Héros : son facteur s'applique par-dessus tout le reste.
       const factor = correct
         ? heroFactor(state.perks, state.challenge, reactionMs, { assisted })
@@ -228,6 +234,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ? { partition: true as const }
           : {}),
         ...(fire && correct ? { fire: true as const } : {}),
+        ...(healed ? { heart: true as const } : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount
@@ -290,6 +297,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           locked: true,
           correctCount,
           mistakes: state.mistakes + (correct ? 0 : 1),
+          forgivenMistakes: state.forgivenMistakes + (healed ? 1 : 0),
           streak,
           bestStreak: Math.max(state.bestStreak, streak),
           comboStreak: echo.comboStreak,

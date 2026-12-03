@@ -7,6 +7,7 @@ import {
   Flame,
   Gauge,
   Guitar,
+  Heart,
   HeartPulse,
   Lock,
   Magnet,
@@ -85,6 +86,7 @@ const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; to
   amp100: { icon: Speaker, tone: 'bg-combo-fire text-combo-fire-foreground' },
   humbucker: { icon: Magnet, tone: 'bg-secondary text-secondary-foreground' },
   tuner: { icon: Gauge, tone: 'bg-feedback-success text-feedback-success-foreground' },
+  passion: { icon: Heart, tone: 'bg-feedback-error text-feedback-error-foreground' },
 }
 
 /**
