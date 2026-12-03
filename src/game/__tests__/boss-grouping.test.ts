@@ -43,6 +43,22 @@ describe('notes groupées sur tous les boss', () => {
   })
 })
 
+describe('cases distinctes (derniers paliers)', () => {
+  for (const world of WORLDS) {
+    const distinct = world.tier >= BOSS_RULES.distinctFretFromTier
+    it(`palier ${world.tier} : ${distinct ? 'jamais' : 'parfois'} deux notes de suite sur la même case`, () => {
+      const level = getLevel(bossLevelIndex(world))
+      let same = 0
+      for (let seed = 1; seed <= 20; seed++) {
+        const notes = createBossChart(level, STANDARD_TUNING, seeded(seed), 0, bossRulesFor(world))
+        same += notes.slice(1).filter((note, i) => note.fret === notes[i].fret).length
+      }
+      if (distinct) expect(same).toBe(0)
+      else expect(same).toBeGreaterThan(0)
+    })
+  }
+})
+
 describe('notes bonus sur le temps (derniers paliers)', () => {
   const late = WORLDS.filter((w) => w.tier >= BOSS_RULES.bonus.onBeatFromTier)
   const early = WORLDS.filter((w) => w.tier < BOSS_RULES.bonus.onBeatFromTier)

@@ -14,6 +14,8 @@ export type ChartRules = Pick<typeof BOSS_RULES, 'bossLife' | 'life' | 'startDel
     intervalMs: number
     /** Écart maximal (en cases) entre deux notes successives (voir `BOSS_RULES.reachFrets`). */
     reachFrets: number
+    /** Deux notes successives jamais sur la même case (voir `BOSS_RULES.distinctFretFromTier`). */
+    distinctFret?: boolean
     /**
      * Notes bonus : chance par intervalle, trajet, fenêtre (voir `BOSS_RULES.bonus`).
      * `onBeat` : elles remplacent une note du boss, sur le temps, au lieu de
@@ -83,14 +85,7 @@ export function createBossChart(
   let previous: Placed | null = null
   for (let slot = 0, bossNotes = 0; bossNotes < count; slot++) {
     const bonus = onBeat && slot > 0 && random() < rules.bonus.chance
-    previous = nearPosition(
-      previous,
-      level,
-      tuning,
-      random,
-      rules.reachFrets,
-      bonus ? [] : positions,
-    )
+    previous = nearPosition(previous, level, tuning, random, rules, bonus ? [] : positions)
     const launchAt = startAt + rules.startDelayMs + slot * rules.intervalMs
     regular.push({
       id: 0,
@@ -213,7 +208,7 @@ function nearPosition(
   level: LevelConfig,
   tuning: Tuning,
   random: Random,
-  reach: number,
+  rules: Pick<ChartRules, 'reachFrets' | 'distinctFret'>,
   preferred: readonly FretPosition[],
 ): Placed {
   const pool =
@@ -221,8 +216,10 @@ function nearPosition(
       ? preferred.map((p) => ({ ...p, pc: pitchClassAt(tuning, p.stringIndex, p.fret) }))
       : levelPositions(level, tuning)
   const other = pool.filter((c) => !previous || c.pc !== previous.pc)
-  const candidates = other.length > 0 ? other : pool
-  return pick(previous ? closest(candidates, [previous], reach) : candidates, random)
+  // Derniers paliers : jamais la case de la précédente, si une autre convient.
+  const apart = other.filter((c) => !previous || !rules.distinctFret || c.fret !== previous.fret)
+  const candidates = apart.length > 0 ? apart : other.length > 0 ? other : pool
+  return pick(previous ? closest(candidates, [previous], rules.reachFrets) : candidates, random)
 }
 
 /**
@@ -276,6 +273,8 @@ function freePosition(
   const blockedFrets = new Set(
     holds.filter((hold) => overlaps(onScreen(hold, rules), span)).map((hold) => hold.fret),
   )
+  // Derniers paliers : ni la case de la note d'avant, ni celle d'après.
+  if (rules.distinctFret) neighbours.forEach((n) => blockedFrets.add(n.fret))
   const blockedPcs = new Set([
     ...neighbours.map((n) => n.pc),
     ...holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc),

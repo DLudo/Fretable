@@ -517,6 +517,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           touch={touch}
           scoreBoost={scoreBoost}
           onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}
+          distinctFret={worldTier >= BOSS_RULES.distinctFretFromTier}
           onStart={startFight}
           onHome={onHome}
         />

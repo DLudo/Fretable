@@ -52,12 +52,14 @@ export interface BossGameOptions {
 export function bossRulesFor(world: World): ChartRules {
   const k = world.boss.tempo
   const onBeat = world.tier >= BOSS_RULES.bonus.onBeatFromTier
-  if (k === 1 && !onBeat) return BOSS_RULES
+  const distinctFret = world.tier >= BOSS_RULES.distinctFretFromTier
+  if (k === 1 && !onBeat && !distinctFret) return BOSS_RULES
   const scale = (ms: number) => Math.round(ms * k)
   return {
     ...BOSS_RULES,
     travelMs: scale(BOSS_RULES.travelMs),
     intervalMs: scale(BOSS_RULES.intervalMs),
+    distinctFret,
     bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs), onBeat },
     hold: { ...BOSS_RULES.hold, durationMs: scale(BOSS_RULES.hold.durationMs) },
   }

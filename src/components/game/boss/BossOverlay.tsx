@@ -39,6 +39,8 @@ export interface BossOverlayProps {
   scoreBoost?: number
   /** Notes bonus sur le temps (derniers paliers) : les règles le disent. */
   onBeatBonus?: boolean
+  /** Deux notes successives jamais sur la même case (derniers paliers) : les règles le disent. */
+  distinctFret?: boolean
   className?: string
 }
 
@@ -55,6 +57,7 @@ export function BossOverlay({
   onHome,
   scoreBoost = 1,
   onBeatBonus = false,
+  distinctFret = false,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -82,7 +85,12 @@ export function BossOverlay({
             animate={{ opacity: 1, scale: 1, y: 0, transition: ENTER }}
           >
             {phase === 'ready' ? (
-              <ReadyPanel touch={touch} onBeatBonus={onBeatBonus} onStart={onStart} />
+              <ReadyPanel
+                touch={touch}
+                onBeatBonus={onBeatBonus}
+                distinctFret={distinctFret}
+                onStart={onStart}
+              />
             ) : (
               <EndPanel
                 state={state}
@@ -102,10 +110,12 @@ export function BossOverlay({
 function ReadyPanel({
   touch,
   onBeatBonus,
+  distinctFret,
   onStart,
 }: {
   touch: boolean
   onBeatBonus: boolean
+  distinctFret: boolean
   onStart: () => void
 }) {
   return (
@@ -138,7 +148,8 @@ function ReadyPanel({
           {onBeatBonus
             ? "Parfois, une note bonus, jaune, prend la place d'une note du boss, sur le temps : frappée, elle vaut le triple de points, sans blesser le boss ni rendre de vie ; manquée ou fausse, elle ne coûte rien."
             : "Des notes bonus, jaunes et plus rapides, s'intercalent parfois : frappées, elles valent le triple de points, sans blesser le boss ni rendre de vie ; une fausse touche s'y rattrape une fois, et manquées ou fausses, elles ne coûtent rien."}{' '}
-          Chaque note tombe à {BOSS_RULES.reachFrets} cases au plus de la précédente.
+          Chaque note tombe à {BOSS_RULES.reachFrets} cases au plus de la précédente
+          {distinctFret ? ', et jamais sur la même case' : ''}.
         </p>
         {touch ? (
           <p>Touche le piano quand chaque fantôme atteint sa cible.</p>

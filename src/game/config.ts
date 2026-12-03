@@ -249,6 +249,12 @@ export const BOSS_RULES = {
    * glisse ainsi de proche en proche sur le manche au fil du combat.
    */
   reachFrets: 3,
+  /**
+   * À partir de ce palier, deux notes successives ne partagent jamais la même
+   * case (toutes cordes confondues) : à cette cadence, l'ordre de deux notes
+   * dans un même couloir ne se lit plus à leur opacité.
+   */
+  distinctFretFromTier: 6,
   /** Départ de la première note après le lancement du combat (ms). */
   startDelayMs: 600,
   /** Fenêtres de jugement (ms) : frapper plus tôt que `earlyMs` ne fait rien. */
