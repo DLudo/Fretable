@@ -35,7 +35,7 @@ import { useAutoSuspend, usePortraitBlocked } from './orientation'
 import { LevelOverlay, PauseOverlay } from './overlays'
 import { Piano, type PianoFeedback } from './piano'
 import { StartCountdown } from './StartCountdown'
-import { ReviveBanner } from './ReviveBanner'
+import { ReviveIntro } from './ReviveIntro'
 import { ScaleBanner } from './ScaleBanner'
 import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
@@ -456,7 +456,6 @@ export function GameScreen({
           data-slot="stage-banners"
           className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5 short:gap-1"
         >
-          <ReviveBanner revival={playing ? state.revival : null} />
           <AssistBanner assist={playing ? state.assist : null} />
           <TunerBanner challenge={playing ? state.challenge : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
@@ -464,6 +463,8 @@ export function GameScreen({
         </div>
         {/* Annonce d'une triade : la partie est en pause le temps qu'elle passe. */}
         <TriadIntro intro={playing ? state.triadIntro : null} suspended={suspended} />
+        {/* Médiator neuf : la résurrection s'annonce, partie en pause. */}
+        <ReviveIntro revival={playing ? state.revival : null} />
         <LevelOverlay
           state={state}
           visible={overlayVisible}
