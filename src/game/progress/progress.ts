@@ -141,6 +141,22 @@ export function currentWorld(progress: Progress): World {
   return slot ? worldOfLevel(slot.levelIndex) : WORLDS[WORLDS.length - 1]
 }
 
+/**
+ * Identifiant de progression du boss d'un palier : sa victoire se range avec
+ * celles des parties (clé `gameKey(bossProgressId(tier), 0)`), et débloque son héros.
+ */
+export const bossProgressId = (tier: number) => `boss-t${tier}`
+
+/** Retient une victoire contre le boss d'un palier. */
+export function recordBossWin(progress: Progress, tier: number, stars: number): Progress {
+  return recordWin(progress, bossProgressId(tier), 0, stars)
+}
+
+/** Le boss de ce palier a déjà été vaincu. */
+export function bossBeaten(progress: Progress, tier: number): boolean {
+  return (progress.games[gameKey(bossProgressId(tier), 0)] ?? 0) > 0
+}
+
 /** Le boss s'affronte une fois tous les niveaux du monde maîtrisés. */
 export function bossUnlocked(progress: Progress, world: World = WORLD): boolean {
   return worldProgress(progress, world).every((level) => level.status === 'complete')

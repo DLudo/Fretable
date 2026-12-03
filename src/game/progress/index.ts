@@ -1,5 +1,8 @@
 export {
+  bossBeaten,
+  bossProgressId,
   bossUnlocked,
+  recordBossWin,
   currentWorld,
   EMPTY_PROGRESS,
   gameKey,
@@ -12,4 +15,4 @@ export {
   type ProgressStatus,
   type Slot,
 } from './progress'
-export { readProgress, rememberWin, resetProgress, useProgress } from './store'
+export { readProgress, rememberBossWin, rememberWin, resetProgress, useProgress } from './store'

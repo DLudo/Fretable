@@ -1,5 +1,5 @@
 import { GAME_FEEL, GUARDIAN_RULES, SCALE_RULES } from '@/game/config'
-import { noteWindowMs } from './modifiers'
+import { noteWindowFor } from './modifiers'
 import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
@@ -62,14 +62,21 @@ export function playedMs(
 export function noteDeadlineAt(
   state: Pick<
     GameState,
-    'phase' | 'locked' | 'challenge' | 'challengeShownAt' | 'level' | 'pausedAt' | 'suspendedAt'
+    | 'phase'
+    | 'locked'
+    | 'challenge'
+    | 'challengeShownAt'
+    | 'level'
+    | 'perks'
+    | 'pausedAt'
+    | 'suspendedAt'
   >,
 ): number | null {
   const { phase, locked, challenge, challengeShownAt, pausedAt, suspendedAt } = state
   if (phase !== 'playing' || locked || !challenge || challengeShownAt === null) return null
   if (challenge.triad || challenge.scale || challenge.assist) return null
   if (pausedAt !== null || suspendedAt !== null) return null
-  const window = noteWindowMs(state.level)
+  const window = noteWindowFor(state)
   return window === null ? null : challengeShownAt + window
 }
 

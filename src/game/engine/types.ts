@@ -1,3 +1,4 @@
+import type { HeroId } from '@/game/heroes/catalog'
 import type { LevelConfig } from '@/game/levels/levels'
 import type { TriadQuality, TriadVoicing } from '@/game/music/chords'
 import type { ScaleShape } from '@/game/music/scales'
@@ -21,6 +22,8 @@ export interface Challenge {
   scale?: boolean
   /** Tuner : note ratée revenue à l'octave supérieure (`up`) ou inférieure (`down`). */
   octave?: 'up' | 'down'
+  /** Hope Smasher : le nom de la note (un dièse) s'affiche sur le manche. */
+  hint?: true
 }
 
 /** Résultat d'une tentative — c'est ce que consomment les effets de révélation. */
@@ -71,6 +74,11 @@ export interface GuessResult {
    * triplée au lieu de doublée. Les étoiles n'en retiennent que le double.
    */
   fire?: true
+  /**
+   * Facteur du héros appliqué aux points (voir `HERO_RULES`), quand il en
+   * change : les étoiles se jugent sans lui. 0 : la note ne vaut rien.
+   */
+  heroFactor?: number
 }
 
 /**
@@ -214,6 +222,15 @@ export interface Perks {
   echo: boolean
   /** Tuner : une note ordinaire ratée peut revenir à l'octave (`ITEM_RULES.tuner`). */
   tuner: boolean
+  /** Héros choisi dans l'inventaire (voir `HERO_RULES`) ; `none` sans héros. */
+  hero: HeroId
+  /**
+   * Cases visées par le héros : plus fréquentes (Nightmares Bearer), ou seules
+   * tirées (Mentor of Satan) ; vide sinon.
+   */
+  heroFocus: readonly FretPosition[]
+  /** Anneau du héros sur chaque note ordinaire (ms), `null` sans ; le plus court l'emporte sur celui du niveau. */
+  ringMs: number | null
 }
 
 export const NO_PERKS: Perks = {
@@ -225,6 +242,9 @@ export const NO_PERKS: Perks = {
   triadChance: 1,
   echo: false,
   tuner: false,
+  hero: 'none',
+  heroFocus: [],
+  ringMs: null,
 }
 
 /**
@@ -291,6 +311,11 @@ export interface GameState {
   revived: boolean
   /** Erreurs pardonnées par le médiator neuf : elles ne coûtent plus de vie. */
   forgivenMistakes: number
+  /**
+   * Grappe de Flesh Sacrificer : notes qui suivront la note en cours, dans
+   * l'ordre, visibles d'avance ; vide sinon.
+   */
+  queue: readonly FretPosition[]
   /** Issue de la dernière triade, ou `null`. */
   lastTriad: TriadOutcome | null
   /** Parcours de gamme en cours, ou `null`. */
@@ -335,7 +360,14 @@ export type GameAction =
    * `triad` : la note suivante ouvre cette triade (`challenge` est sa
    * fondamentale) ; ignorée si une triade ne peut pas commencer (`canStartTriad`).
    */
-  | { type: 'next'; challenge: Challenge; now: number; triad?: TriadPlan }
+  | {
+      type: 'next'
+      challenge: Challenge
+      now: number
+      triad?: TriadPlan
+      /** Grappe : notes qui suivront celle-ci (voir `GameState.queue`) ; absente, la file ne change pas. */
+      queue?: readonly FretPosition[]
+    }
   /**
    * Annonce la triade qui va s'ouvrir : pause du temps (la jauge du combo se
    * fige avec lui), aucune réponse possible ; le `next` qui ouvre la triade

@@ -132,7 +132,7 @@ describe('progression d’un palier à l’autre', () => {
   })
 
   it('laisse un joueur déjà avancé au palier 4 là où il en était', () => {
-    // Progression d'avant les paliers 1 à 3 : les six cordes de Nails Butcher.
+    // Progression d'avant les paliers 1 à 3 : les six cordes du palier 4.
     const legacy = ['string-0', 'string-1', 'string-2', 'string-3', 'string-4', 'string-5'].reduce(
       (progress, id) => recordWin(progress, id, 0, 2),
       EMPTY_PROGRESS,

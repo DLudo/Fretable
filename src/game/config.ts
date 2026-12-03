@@ -242,6 +242,19 @@ export const BOSS_RULES = {
   travelMs: 6000,
   /** Écart entre deux notes (ms) : `travelMs / intervalMs` notes en vol à la fois. */
   intervalMs: 2000,
+  /**
+   * Notes groupées : chaque note tombe à `reachFrets` cases au plus de la
+   * précédente, d'un côté ou de l'autre (toutes cordes confondues), pour que
+   * l'œil n'ait pas à balayer tout le manche d'une note à l'autre. La main
+   * glisse ainsi de proche en proche sur le manche au fil du combat.
+   */
+  reachFrets: 3,
+  /**
+   * À partir de ce palier, deux notes successives ne partagent jamais la même
+   * case (toutes cordes confondues) : à cette cadence, l'ordre de deux notes
+   * dans un même couloir ne se lit plus à leur opacité.
+   */
+  distinctFretFromTier: 6,
   /** Départ de la première note après le lancement du combat (ms). */
   startDelayMs: 600,
   /** Fenêtres de jugement (ms) : frapper plus tôt que `earlyMs` ne fait rien. */
@@ -273,7 +286,21 @@ export const BOSS_RULES = {
    * fausse, sans rien coûter, si bien que balayer le clavier ne garantit plus le
    * triple : seules les deux premières touches comptent.
    */
-  bonus: { chance: 0.3, travelMs: 2500, multiplier: 3, earlyMs: 350, lateMs: 600 },
+  bonus: {
+    chance: 0.3,
+    travelMs: 2500,
+    multiplier: 3,
+    earlyMs: 350,
+    lateMs: 600,
+    /**
+     * À partir de ce palier, la cadence ne laisse plus la place d'intercaler
+     * quoi que ce soit : la note bonus ne s'ajoute plus entre deux notes, elle
+     * en remplace une (`chance` par note), sur le temps, au même trajet et aux
+     * mêmes fenêtres que les autres, sans seconde chance. Elle ne rapporte
+     * toujours que son triple de points, et ne coûte rien manquée ou fausse.
+     */
+    onBeatFromTier: 6,
+  },
   /**
    * Notes tenues, façon StepMania : une note naturelle du boss sur cinq
    * (`chance` ; jamais un dièse, dont la touche Maj tenue changerait les autres
@@ -439,4 +466,50 @@ export const COIN_RULES = {
   pointsPerCoin: 10,
   /** Prime de victoire selon les étoiles : rang 0 (aucune étoile) à 3. */
   starBonus: [0, 100, 300, 700],
+} as const
+
+/**
+ * Héros : les boss vaincus, choisis dans l'inventaire (un seul à la fois),
+ * façon Mega Man. Chacun change les règles de la partie classique ; le boss,
+ * lui, se combat sans héros. Les facteurs de points (`scoreFactor`)
+ * s'appliquent par-dessus tout le reste (combo, anneau de triade, partition),
+ * et les étoiles se jugent sans eux, comme sans les lampes.
+ */
+export const HERO_RULES = {
+  /** Palier 1 : la triade réussie ouvre n'importe quel mode, et ses notes rapportent plus. */
+  nailButcher: { scoreFactor: 1.3 },
+  /**
+   * Palier 2 : chaque note ordinaire est tirée dans la tonalité majeure de la
+   * dernière note trouvée.
+   */
+  auraCrusher: {},
+  /**
+   * Palier 3 : une note ordinaire peut arriver en grappe : `size` notes à la
+   * fois, à `maxFretSpan` cases au plus l'une de l'autre, jouées dans l'ordre,
+   * les suivantes visibles d'avance (`chance` à chaque note).
+   */
+  fleshSacrificer: { chance: 0.25, size: 3, maxFretSpan: 3 },
+  /**
+   * Palier 4 : tant que le temps de réaction moyen de la partie dépasse
+   * `averageAboveMs` (sur `minAnswers` bonnes réponses au moins), chaque dièse
+   * à trouver a `chance` d'afficher son nom.
+   */
+  hopeSmasher: { averageAboveMs: 4000, minAnswers: 2, chance: 0.33 },
+  /** Palier 5 : tout rapporte plus, sauf les notes trouvées en plus de `zeroAboveMs`, qui ne valent rien. */
+  eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 3000 },
+  /**
+   * Palier 6 : les `notes` cases les plus fragiles (écran Statistiques, cases
+   * jamais jouées comprises) sortent `weight` fois plus souvent que les autres,
+   * et rapportent plus.
+   */
+  nightmaresBearer: { notes: 12, weight: 2, scoreFactor: 1.3 },
+  /** Palier 7 : chaque note ordinaire porte un anneau de `ringMs`, et rapporte plus. */
+  malignantMonstrosity: { ringMs: 3000, scoreFactor: 1.5 },
+  /**
+   * Palier 8 : seules les `notes` cases les plus fragiles sortent, chacune sous
+   * un anneau de `ringShare` fois le temps de réaction moyen du joueur (écran
+   * Statistiques ; à défaut, l'allure visée du niveau), jamais moins de
+   * `minRingMs` ; elles rapportent double.
+   */
+  mentorOfSatan: { notes: 12, ringShare: 0.9, minRingMs: 600, scoreFactor: 2 },
 } as const

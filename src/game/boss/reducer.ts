@@ -77,10 +77,10 @@ export function gradeHit(deltaMs: number, rules: BossRules = BOSS_RULES): BossJu
  * large pour une note bonus, plus rapide que les autres (`BOSS_RULES.bonus`).
  */
 export function windowOf(
-  note: Pick<BossNote, 'bonus'>,
+  note: Pick<BossNote, 'bonus' | 'onBeat'>,
   rules: WindowRules = BOSS_RULES,
 ): { earlyMs: number; lateMs: number } {
-  return note.bonus
+  return note.bonus && !note.onBeat
     ? { earlyMs: rules.bonus.earlyMs, lateMs: rules.bonus.lateMs }
     : { earlyMs: rules.windows.earlyMs, lateMs: rules.windows.lateMs }
 }
@@ -187,8 +187,9 @@ export function bossReducer(
       if (deltaMs < -windowOf(note, rules).earlyMs)
         return tooSoon(swept, action.at, action.pc, rules)
       // Note bonus : une première mauvaise touche ne la consomme pas, on peut
-      // retenter une fois ; la deuxième la juge (sans rien coûter).
-      if (note.bonus && action.pc !== note.pc && !retried(swept)) {
+      // retenter une fois ; la deuxième la juge (sans rien coûter). Sur le
+      // temps, elle se joue comme les autres : sans seconde chance.
+      if (note.bonus && !note.onBeat && action.pc !== note.pc && !retried(swept)) {
         return ignore(swept, action.at, swept.cursor, 'wrong')
       }
       const judgement = action.pc === note.pc ? gradeHit(deltaMs, rules) : 'wrong'

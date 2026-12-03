@@ -8,10 +8,12 @@ import {
   HeartPulse,
   Speaker,
   Gauge,
+  Skull,
 } from 'lucide-react'
 
 import { useWallet } from '@/game/coins'
 import { COMBO_RULES, ITEM_RULES } from '@/game/config'
+import { heroInfo, useHeroes } from '@/game/heroes'
 import { hasUpgrade, isArmed, revealMsFor } from '@/game/items'
 import { cn } from '@/lib/utils'
 
@@ -45,13 +47,23 @@ export function ActiveItems({
         ? { watts: 50, bonusMs: ITEM_RULES.amp50.comboBonusMs }
         : null
   const tuner = !boss && hasUpgrade(inventory, 'tuner')
-  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp && !tuner) return null
+  // Le héros choisi joue les parties classiques ; le boss se combat sans lui.
+  const { selected } = useHeroes()
+  const hero = boss || selected === 'none' ? null : heroInfo(selected)
+  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp && !tuner && !hero)
+    return null
   return (
     <ul
       data-slot="active-items"
       aria-label="Objets actifs pour cette partie"
       className={cn('flex flex-wrap gap-1.5 text-xs', className)}
     >
+      {hero && (
+        <li className="inline-flex items-center gap-1 rounded-full bg-boss-life px-2 py-0.5 font-medium text-background">
+          <Skull aria-hidden className="size-3.5" />
+          {hero.name} : {hero.power.toLowerCase()}
+        </li>
+      )}
       {lamps && (
         <li className="inline-flex items-center gap-1 rounded-full bg-combo-fire px-2 py-0.5 font-medium text-combo-fire-foreground">
           <Flame aria-hidden className="size-3.5" />

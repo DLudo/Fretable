@@ -16,6 +16,12 @@ export interface BossNote {
    */
   bonus?: true
   /**
+   * Note bonus sur le temps (à partir de `BOSS_RULES.bonus.onBeatFromTier`) :
+   * elle prend la place d'une note du boss, à sa cadence, et se juge comme
+   * elle (mêmes fenêtres, sans seconde chance) ; seuls ses points changent.
+   */
+  onBeat?: true
+  /**
    * Note tenue (`BOSS_RULES.hold`) : frappée à temps, sa touche se maintient
    * tant de ms après `hitAt`, pendant que les notes suivantes se jouent.
    */

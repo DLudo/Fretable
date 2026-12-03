@@ -3,6 +3,7 @@ import { useId, type ReactNode } from 'react'
 import { CoinBalance } from '@/components/game/coins'
 import { SubScreen } from '@/components/screen'
 import { CONSUMABLES, UPGRADES, type ItemInfo } from '@/game/items'
+import { HeroPicker } from './HeroPicker'
 import { ItemCard } from './ItemCard'
 
 export interface InventoryScreenProps {
@@ -24,6 +25,8 @@ export function InventoryScreen({ onBack }: InventoryScreenProps): ReactNode {
       onBack={onBack}
       trailing={<CoinBalance className="ml-auto pr-2" />}
     >
+      {/* Le héros d'abord : il change les règles de toutes les parties. */}
+      <HeroPicker className="mb-8" />
       {/* Les deux rayons côte à côte dès que la largeur le permet (téléphone à
           l'horizontale compris) : la hauteur, rare, reste aux cartes. */}
       <div className="mx-auto grid max-w-3xl gap-8 md:grid-cols-2 md:gap-6">

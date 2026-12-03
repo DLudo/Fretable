@@ -1,16 +1,27 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
-import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, GAME_FEEL, HERO_RULES, ITEM_RULES, TRIAD_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
+import { scaleKindsFor } from '@/game/music/scales'
+import { pitchClassAt } from '@/game/music/tuning'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import {
   createAssistChallenge,
   createChallenge,
   createChallengeAmong,
   createOctaveChallenge,
+  pick,
   tunerCanRetry,
   type Random,
 } from './challenge'
+import {
+  createCluster,
+  createHeroChallenge,
+  heroDraws,
+  heroHints,
+  heroKeyRoot,
+  heroPool,
+} from './hero'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -87,34 +98,51 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // Avec une partition (ou sur un niveau qui vise les cases fragiles), les
   // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
   // section de cases en cours.
-  const { partition, focus } = state.perks
-  const { level, startedAt, pausedMs, pausedAt } = state
+  // Un héros peut, lui aussi, changer le tirage (tonalité, cases fragiles).
+  const { level, startedAt, pausedMs, pausedAt, perks: currentPerks } = state
+  // Aura Crusher : la tonalité suit la dernière note trouvée.
+  const keyRoot = heroKeyRoot(state)
   const makeChallenge = useCallback(
     (
       previous: Challenge | null,
       assist: AssistState | null = null,
-      positions: readonly FretPosition[] = partition.length > 0 ? partition : focus,
-    ) =>
-      assist
-        ? createAssistChallenge(
-            ++nextId.current,
-            level,
-            tuning,
-            random,
-            assist.pc,
-            previous,
-            ASSIST_RULES.samePosition,
-          )
-        : positions.length > 0
-          ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
-          : createChallenge(
-              ++nextId.current,
-              drawLevel({ level, startedAt, pausedMs, pausedAt }, now()),
-              tuning,
-              random,
-              previous,
-            ),
-    [level, startedAt, pausedMs, pausedAt, tuning, random, partition, focus],
+      perks: Perks = currentPerks,
+    ) => {
+      if (assist) {
+        return createAssistChallenge(
+          ++nextId.current,
+          level,
+          tuning,
+          random,
+          assist.pc,
+          previous,
+          ASSIST_RULES.samePosition,
+        )
+      }
+      const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt }, now())
+      if (heroDraws(perks)) {
+        const pool = heroPool(drawn, tuning, perks, keyRoot)
+        return createHeroChallenge(++nextId.current, pool, tuning, random, previous)
+      }
+      const positions: readonly FretPosition[] =
+        perks.partition.length > 0 ? perks.partition : perks.focus
+      return positions.length > 0
+        ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
+        : createChallenge(++nextId.current, drawn, tuning, random, previous)
+    },
+    [level, startedAt, pausedMs, pausedAt, tuning, random, currentPerks, keyRoot],
+  )
+
+  // Nail Butcher : la triade ouvrira un mode tiré au sort ; sinon, la règle du niveau.
+  const plan = useCallback(
+    (voicing: NonNullable<ReturnType<typeof createTriadVoicing>>, perks: Perks) =>
+      planTriad(
+        voicing,
+        level,
+        tuning,
+        perks.hero === 'nail-butcher' ? pick(scaleKindsFor(voicing.quality), random) : undefined,
+      ),
+    [level, tuning, random],
   )
 
   const start = useCallback(
@@ -124,11 +152,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
         dispatch({
           type: 'start',
           now: now(),
-          challenge: makeChallenge(
-            null,
-            null,
-            perks.partition.length > 0 ? perks.partition : perks.focus,
-          ),
+          challenge: makeChallenge(null, null, perks),
           perks,
         })
     },
@@ -158,7 +182,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, revival } = state
+  const { scaleRun, triadCooldown, triadIntro, revival, queue, results } = state
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
@@ -192,6 +216,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
+      let nextQueue: readonly FretPosition[] | undefined
       // Tuner : une note ordinaire ratée peut revenir aussitôt, à l'octave.
       const octave =
         tuner && tunerCanRetry(lastResult, assist) && random() < ITEM_RULES.tuner.chance
@@ -204,6 +229,15 @@ export function useGame(options: UseGameOptions = {}): GameController {
         next = triadChallenge(++nextId.current, triad, triad.step)
       } else if (octave) {
         next = octave
+      } else if (queue.length > 0 && !assist) {
+        // Grappe en cours (Flesh Sacrificer) : la note suivante attendait déjà, visible.
+        const [head, ...rest] = queue
+        next = {
+          id: ++nextId.current,
+          ...head,
+          pc: pitchClassAt(tuning, head.stringIndex, head.fret),
+        }
+        nextQueue = rest
       } else {
         const eligible = canStartTriad({
           phase,
@@ -214,6 +248,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
           correctCount,
           level,
           scaleRun,
+          queue,
         })
         const voicing =
           eligible && random() < TRIAD_RULES.chance * triadChance
@@ -221,21 +256,42 @@ export function useGame(options: UseGameOptions = {}): GameController {
             : null
         if (voicing && TRIAD_RULES.introMs > 0) {
           // La triade s'annonce d'abord ; l'annonce terminée, elle s'ouvrira.
-          dispatch({ type: 'announceTriad', now: now(), triad: planTriad(voicing, level, tuning) })
+          dispatch({ type: 'announceTriad', now: now(), triad: plan(voicing, currentPerks) })
           return
         }
         if (voicing) {
           next = triadChallenge(++nextId.current, voicing, 0)
-          opening = planTriad(voicing, level, tuning)
+          opening = plan(voicing, currentPerks)
         } else {
           next = makeChallenge(lastResult.challenge, assist)
+          // Flesh Sacrificer : la note peut ouvrir une grappe, ses suivantes visibles d'avance.
+          const rules = HERO_RULES.fleshSacrificer
+          if (
+            currentPerks.hero === 'flesh-sacrificer' &&
+            !assist &&
+            level.targetCount - correctCount >= rules.size &&
+            random() < rules.chance
+          ) {
+            const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt }, now())
+            const positions = heroPool(drawn, tuning, currentPerks, null).positions
+            const cluster = createCluster(next, positions, tuning, random)
+            if (cluster.length > 0) nextQueue = cluster
+          }
         }
+      }
+      // Hope Smasher : un dièse peut afficher son nom.
+      if (
+        currentPerks.hero === 'hope-smasher' &&
+        heroHints(currentPerks, results, next, random())
+      ) {
+        next = { ...next, hint: true }
       }
       dispatch({
         type: 'next',
         challenge: next,
         now: now(),
         ...(opening ? { triad: opening } : {}),
+        ...(nextQueue ? { queue: nextQueue } : {}),
       })
     }, hold)
     return () => window.clearTimeout(timer)
@@ -251,6 +307,13 @@ export function useGame(options: UseGameOptions = {}): GameController {
     revival,
     triadChance,
     tuner,
+    queue,
+    results,
+    currentPerks,
+    plan,
+    startedAt,
+    pausedMs,
+    pausedAt,
     triadsStarted,
     triadCooldown,
     correctCount,

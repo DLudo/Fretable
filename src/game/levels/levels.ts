@@ -125,8 +125,8 @@ export interface World {
 
 /**
  * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s).
- * Chacun commence à l'allure où finit le précédent. Seul le palier 4 a son
- * habillage définitif : les noms des autres sont provisoires.
+ * Chacun commence à l'allure où finit le précédent, et porte le nom de son
+ * boss, qui devient un héros une fois vaincu (voir `@/game/heroes`).
  */
 export const TIERS = 8
 
@@ -142,14 +142,49 @@ interface WorldSpec {
 }
 
 const WORLD_SPECS: readonly WorldSpec[] = [
-  { id: 'rot-larva', name: 'Rot Larva', tier: 1, fromMs: 7000, toMs: 6100, prefix: 't1-' },
-  { id: 'grave-crawler', name: 'Grave Crawler', tier: 2, fromMs: 6100, toMs: 5300, prefix: 't2-' },
-  { id: 'bog-ghoul', name: 'Bog Ghoul', tier: 3, fromMs: 5300, toMs: 4650, prefix: 't3-' },
-  { id: 'nails-butcher', name: 'Nails Butcher', tier: 4, fromMs: 4650, toMs: 3200, prefix: '' },
-  { id: 'rust-leech', name: 'Rust Leech', tier: 5, fromMs: 3200, toMs: 2200, prefix: 't5-' },
-  { id: 'bone-grinder', name: 'Bone Grinder', tier: 6, fromMs: 2200, toMs: 1500, prefix: 't6-' },
-  { id: 'hex-shredder', name: 'Hex Shredder', tier: 7, fromMs: 1500, toMs: 1000, prefix: 't7-' },
-  { id: 'fret-reaper', name: 'Fret Reaper', tier: 8, fromMs: 1000, toMs: 700, prefix: 't8-' },
+  { id: 'nail-butcher', name: 'Nail Butcher', tier: 1, fromMs: 7000, toMs: 6100, prefix: 't1-' },
+  { id: 'aura-crusher', name: 'Aura Crusher', tier: 2, fromMs: 6100, toMs: 5300, prefix: 't2-' },
+  {
+    id: 'flesh-sacrificer',
+    name: 'Flesh Sacrificer',
+    tier: 3,
+    fromMs: 5300,
+    toMs: 4650,
+    prefix: 't3-',
+  },
+  { id: 'hope-smasher', name: 'Hope Smasher', tier: 4, fromMs: 4650, toMs: 3200, prefix: '' },
+  {
+    id: 'eater-of-sanity',
+    name: 'Eater of Sanity',
+    tier: 5,
+    fromMs: 3200,
+    toMs: 2200,
+    prefix: 't5-',
+  },
+  {
+    id: 'nightmares-bearer',
+    name: 'Nightmares Bearer',
+    tier: 6,
+    fromMs: 2200,
+    toMs: 1500,
+    prefix: 't6-',
+  },
+  {
+    id: 'malignant-monstrosity',
+    name: 'Malignant Monstrosity',
+    tier: 7,
+    fromMs: 1500,
+    toMs: 1000,
+    prefix: 't7-',
+  },
+  {
+    id: 'mentor-of-satan',
+    name: 'Mentor of Satan',
+    tier: 8,
+    fromMs: 1000,
+    toMs: 700,
+    prefix: 't8-',
+  },
 ]
 
 /** Palier de référence, le 4 : celui dont Neck of madness fixe le profil d'accélération. */
@@ -380,7 +415,7 @@ const NECK_DURATION_MS = 120_000
 /** Mondes de la progression, du palier 1 au palier 8, dans l'ordre où ils se débloquent. */
 export const WORLDS: readonly World[] = WORLD_SPECS.map(buildWorld)
 
-/** Monde de référence, le palier 4 : Nails Butcher. */
+/** Monde de référence, le palier 4 : Hope Smasher. */
 export const WORLD: World = WORLDS.find((world) => world.tier === 4)!
 
 /** Niveaux d'un monde, dans l'ordre où ils se débloquent. */

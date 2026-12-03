@@ -3,11 +3,27 @@ import { noteName, toPitchClass, type Notation, type PitchClass } from './notes'
 import { midiAt, pitchClassAt, type Tuning } from './tuning'
 
 /**
- * Gammes du bonus de mode : la pentatonique, et la gamme complète (majeure, ou
- * mineure naturelle) sur les niveaux qui la demandent. Les modes (dorien…)
- * viendront s'ajouter ici.
+ * Gammes du bonus de mode : la pentatonique, la gamme complète (majeure, ou
+ * mineure naturelle) sur les niveaux qui la demandent, et, avec le héros du
+ * palier 1, les autres modes qui prolongent une triade majeure (lydien,
+ * mixolydien) ou mineure (dorien, phrygien). Le locrien, bâti sur une triade
+ * diminuée, n'a pas de triade majeure ou mineure à prolonger.
  */
-export type ScaleKind = 'pentatonic' | 'diatonic'
+export type ScaleKind = 'pentatonic' | 'diatonic' | 'lydian' | 'mixolydian' | 'dorian' | 'phrygian'
+
+/** Modes de sept notes propres à une couleur de triade (la gamme complète mise à part). */
+const MODES: Record<TriadQuality, readonly ScaleKind[]> = {
+  major: ['lydian', 'mixolydian'],
+  minor: ['dorian', 'phrygian'],
+}
+
+/**
+ * Gammes qu'une triade de cette couleur peut ouvrir : la pentatonique, la gamme
+ * complète (ionien ou éolien) et ses deux autres modes.
+ */
+export function scaleKindsFor(quality: TriadQuality): readonly ScaleKind[] {
+  return ['pentatonic', 'diatonic', ...MODES[quality]]
+}
 
 /** Intervalles de la pentatonique, selon la couleur de la triade qu'elle prolonge. */
 export const PENTATONIC_INTERVALS: Record<TriadQuality, readonly number[]> = {
@@ -21,24 +37,40 @@ export const DIATONIC_INTERVALS: Record<TriadQuality, readonly number[]> = {
   minor: [0, 2, 3, 5, 7, 8, 10],
 }
 
+/** Un mode ne dépend pas de la couleur demandée : il a la sienne. */
+const both = (intervals: readonly number[]) => ({ major: intervals, minor: intervals })
+const named = (name: string) => ({ major: name, minor: name })
+
 const INTERVALS: Record<ScaleKind, Record<TriadQuality, readonly number[]>> = {
   pentatonic: PENTATONIC_INTERVALS,
   diatonic: DIATONIC_INTERVALS,
+  lydian: both([0, 2, 4, 6, 7, 9, 11]),
+  mixolydian: both([0, 2, 4, 5, 7, 9, 10]),
+  dorian: both([0, 2, 3, 5, 7, 9, 10]),
+  phrygian: both([0, 1, 3, 5, 7, 8, 10]),
 }
 
-/** Notes par corde dans une forme : deux pour la pentatonique, trois pour la gamme complète. */
-const NOTES_PER_STRING: Record<ScaleKind, number> = { pentatonic: 2, diatonic: 3 }
+/** Notes par corde dans une forme : deux pour la pentatonique, trois pour les gammes de sept notes. */
+const notesPerString = (kind: ScaleKind) => (kind === 'pentatonic' ? 2 : 3)
 
-/** Nom du genre de gamme (« pentatonique majeure », « gamme majeure »…). */
+/** Nom du genre de gamme (« pentatonique majeure », « gamme majeure », « mode dorien »…). */
 const SCALE_NAME: Record<ScaleKind, Record<TriadQuality, string>> = {
   pentatonic: { major: 'pentatonique majeure', minor: 'pentatonique mineure' },
   diatonic: { major: 'gamme majeure', minor: 'gamme mineure naturelle' },
+  lydian: named('mode lydien'),
+  mixolydian: named('mode mixolydien'),
+  dorian: named('mode dorien'),
+  phrygian: named('mode phrygien'),
 }
 
-/** Nom après la fondamentale (« Do pentatonique majeure », « Do majeur »…). */
+/** Nom après la fondamentale (« Do pentatonique majeure », « Do majeur », « Ré dorien »…). */
 const ROOTED_NAME: Record<ScaleKind, Record<TriadQuality, string>> = {
   pentatonic: SCALE_NAME.pentatonic,
   diatonic: { major: 'majeur', minor: 'mineur naturel' },
+  lydian: named('lydien'),
+  mixolydian: named('mixolydien'),
+  dorian: named('dorien'),
+  phrygian: named('phrygien'),
 }
 
 /** Une forme de gamme sur le manche, parcourue du grave à l'aigu. */
@@ -93,7 +125,7 @@ export function scaleBoxes(
   kind: ScaleKind = 'pentatonic',
 ): FretPosition[][] {
   const scale = new Set(scalePitchClasses(root, quality, kind))
-  const perString = NOTES_PER_STRING[kind]
+  const perString = notesPerString(kind)
   const nextAbove = (midi: number) => {
     let m = midi + 1
     while (!scale.has(toPitchClass(m))) m++

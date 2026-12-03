@@ -29,10 +29,12 @@ export function canStartTriad(
     GameState,
     'phase' | 'triad' | 'assist' | 'triadsStarted' | 'triadCooldown' | 'correctCount' | 'level'
   > &
-    Partial<Pick<GameState, 'scaleRun'>>,
+    Partial<Pick<GameState, 'scaleRun' | 'queue'>>,
 ): boolean {
   return (
     state.phase === 'playing' &&
+    // Une grappe (Flesh Sacrificer) se joue jusqu'au bout avant toute triade.
+    !state.queue?.length &&
     state.triad === null &&
     !state.scaleRun &&
     state.assist === null &&
@@ -79,14 +81,20 @@ export function triadChallenge(
 
 /**
  * Prépare une triade : son voicing et la forme de gamme qu'elle ouvrira si elle
- * est réussie (seulement si toutes les cordes sont jouables).
+ * est réussie (seulement si toutes les cordes sont jouables). `kind` impose la
+ * gamme (Nail Butcher la tire au sort, voir `scaleKindsFor`) ; sans lui, la
+ * pentatonique, ou la gamme complète sur les niveaux qui la demandent.
  */
-export function planTriad(voicing: TriadVoicing, level: LevelConfig, tuning: Tuning): TriadPlan {
+export function planTriad(
+  voicing: TriadVoicing,
+  level: LevelConfig,
+  tuning: Tuning,
+  forced?: ScaleKind,
+): TriadPlan {
   const allStrings = level.strings.length === tuning.strings.length
-  // La pentatonique, ou la gamme complète sur les niveaux qui la demandent ;
-  // retirer la pentatonique de `kinds` coupe le parcours.
+  // Retirer la pentatonique de `kinds` coupe le parcours.
   const enabled = (SCALE_RULES.kinds as readonly ScaleKind[]).includes('pentatonic')
-  const kind: ScaleKind = level.modifiers?.fullScale ? 'diatonic' : 'pentatonic'
+  const kind: ScaleKind = forced ?? (level.modifiers?.fullScale ? 'diatonic' : 'pentatonic')
   return {
     ...voicing,
     scale: allStrings && enabled ? shapeAroundTriad(tuning, voicing, level.frets, kind) : null,

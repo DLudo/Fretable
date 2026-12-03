@@ -16,6 +16,8 @@ export interface NoteNamesLayerProps {
   projection: BoardProjection
   /** Case de la note à deviner (« corde:case ») : son nom ressort, à la couleur du repère. */
   highlight?: string | null
+  /** Une seule case (« corde:case ») à nommer, plutôt que tout le manche. */
+  only?: string | null
 }
 
 /** Cases dont le nom s'inscrit : toutes celles du manche dessiné. */
@@ -31,6 +33,7 @@ export function NoteNamesLayer({
   layout,
   projection,
   highlight = null,
+  only = null,
 }: NoteNamesLayerProps): ReactNode {
   const reduceMotion = useReducedMotion()
   const labels = useMemo(
@@ -52,7 +55,7 @@ export function NoteNamesLayer({
     <AnimatePresence>
       {visible && (
         <motion.div
-          key="note-names"
+          key={only === null ? 'note-names' : `note-name-${only}`}
           data-slot="note-names"
           aria-hidden
           className="pointer-events-none absolute inset-0"
@@ -64,21 +67,23 @@ export function NoteNamesLayer({
             ease: ease.outQuart,
           }}
         >
-          {labels.map(({ key, point, name }) => (
-            <span
-              key={key}
-              data-target={key === target || undefined}
-              className={cn(
-                'absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-1 leading-tight font-semibold whitespace-nowrap transition-transform',
-                key === target
-                  ? 'z-10 scale-150 bg-marker text-background shadow-[0_0_12px_var(--marker)]'
-                  : 'bg-background/75 text-foreground',
-              )}
-              style={{ left: point.x, top: point.y, fontSize }}
-            >
-              {name}
-            </span>
-          ))}
+          {(only === null ? labels : labels.filter(({ key }) => key === only)).map(
+            ({ key, point, name }) => (
+              <span
+                key={key}
+                data-target={key === target || undefined}
+                className={cn(
+                  'absolute -translate-x-1/2 -translate-y-1/2 rounded-full px-1 leading-tight font-semibold whitespace-nowrap transition-transform',
+                  key === target
+                    ? 'z-10 scale-150 bg-marker text-background shadow-[0_0_12px_var(--marker)]'
+                    : 'bg-background/75 text-foreground',
+                )}
+                style={{ left: point.x, top: point.y, fontSize }}
+              >
+                {name}
+              </span>
+            ),
+          )}
         </motion.div>
       )}
     </AnimatePresence>

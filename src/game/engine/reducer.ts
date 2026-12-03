@@ -1,6 +1,14 @@
-import { ASSIST_RULES, GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import {
+  ASSIST_RULES,
+  GUARDIAN_RULES,
+  HERO_RULES,
+  ITEM_RULES,
+  SCALE_RULES,
+  TRIAD_RULES,
+} from '@/game/config'
 import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
+import { heroFactor } from './hero'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
 import { activeMs, livesLeft } from './modifiers'
 import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt, totalDurationMs } from './selectors'
@@ -43,6 +51,7 @@ export function createInitialState(levelIndex = 0): GameState {
     revival: null,
     revived: false,
     forgivenMistakes: 0,
+    queue: [],
     lastTriad: null,
     scaleRun: null,
     lastScaleRun: null,
@@ -196,6 +205,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         ? Math.max(boosted, ITEM_RULES.partition.multiplier)
         : boosted
       const base = correct ? basePoints(reactionMs) : 0
+      // Héros : son facteur s'applique par-dessus tout le reste.
+      const factor = correct
+        ? heroFactor(state.perks, state.challenge, reactionMs, { assisted })
+        : 1
       const result: GuessResult = {
         id: state.challenge.id,
         challenge: state.challenge,
@@ -206,9 +219,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         reactionMs,
         basePoints: base,
         multiplier,
-        points: base * multiplier,
+        points: Math.round(base * multiplier * factor),
         comboTriggered: step.triggered,
         assisted,
+        ...(factor !== 1 ? { heroFactor: factor } : {}),
         ...(triadNote ? { bonus: 'triad' as const } : {}),
         ...(partitionNote && boosted < ITEM_RULES.partition.multiplier
           ? { partition: true as const }
@@ -265,6 +279,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         combo = null
         fastStreak = 0
       }
+      // Le coup de pouce l'emporte sur une grappe en cours : elle s'efface.
+      const queue = assist !== null ? [] : state.queue
 
       return loseOnLives(
         {
@@ -285,6 +301,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           assist: won ? null : assist,
           assistUsed,
           bonusTimeMs,
+          queue: won ? [] : queue,
           triad: won ? null : triad,
           lastTriad,
           // Une triade qui s'achève impose quelques notes ordinaires avant la suivante.
@@ -336,6 +353,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         challenge: action.challenge,
         challengeShownAt: action.now,
         locked: false,
+        queue: action.queue ?? state.queue,
         ...(announced
           ? {
               triadIntro: null,
@@ -533,6 +551,7 @@ function fail(state: GameState, now: number, ended: GameState): GameState {
     fastStreak: 0,
     revived: true,
     forgivenMistakes: state.mistakes,
+    queue: [],
     revival: { id: now, at: now, bonusMs, lives },
   }
 }
@@ -628,7 +647,13 @@ function guessScaleNote(
   const correct = pc !== null && pc === challenge.pc
   // Anneau vide : pas de réponse, comme un temps écoulé (la bonne note est révélée).
   const reactionMs = pc === null ? null : Math.max(0, now - (state.challengeShownAt ?? now))
-  const points = correct && reactionMs !== null ? basePoints(reactionMs) : 0
+  // Héros (Nail Butcher, Eater of Sanity) : les points du parcours suivent son facteur.
+  const factor =
+    correct && reactionMs !== null
+      ? heroFactor(state.perks, challenge, reactionMs, { assisted: false })
+      : 1
+  const base = correct && reactionMs !== null ? basePoints(reactionMs) : 0
+  const points = Math.round(base * factor)
   const result: GuessResult = {
     id: challenge.id,
     challenge,
@@ -637,12 +662,13 @@ function guessScaleNote(
     streak: state.streak,
     at: now,
     reactionMs,
-    basePoints: points,
+    basePoints: base,
     multiplier: 1,
     points,
     comboTriggered: false,
     assisted: false,
     bonus: 'scale',
+    ...(factor !== 1 ? { heroFactor: factor } : {}),
   }
   const outcomes = [...run.outcomes, correct ? ('hit' as const) : ('miss' as const)]
   const common = { locked: true, lastResult: result, results: [...state.results, result] }
@@ -657,12 +683,13 @@ function guessScaleNote(
   }
   const hits = outcomes.filter((o) => o === 'hit').length
   const perfect = hits === run.notes.length
-  const total = run.points + points + (perfect ? SCALE_RULES.perfectBonus : 0)
+  const bonus = perfect ? Math.round(SCALE_RULES.perfectBonus * scaleBonusFactor(state)) : 0
+  const total = run.points + points + bonus
   const pausedFor = Math.max(0, now - (state.pausedAt ?? now))
   return {
     ...state,
     ...common,
-    score: state.score + points + (perfect ? SCALE_RULES.perfectBonus : 0),
+    score: state.score + points + bonus,
     scaleRun: null,
     lastScaleRun: {
       id: challenge.id,
@@ -679,4 +706,11 @@ function guessScaleNote(
     pausedAt: null,
     combo: resumeCombo(state.combo, pausedFor),
   }
+}
+
+/** Supplément d'un parcours sans faute : Nail Butcher et Eater of Sanity le font monter. */
+function scaleBonusFactor(state: GameState): number {
+  if (state.perks.hero === 'nail-butcher') return HERO_RULES.nailButcher.scoreFactor
+  if (state.perks.hero === 'eater-of-sanity') return HERO_RULES.eaterOfSanity.scoreFactor
+  return 1
 }
