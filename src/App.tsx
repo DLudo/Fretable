@@ -7,6 +7,7 @@ import { ModeSwitch } from '@/components/game/ModeSwitch'
 import { RotateGuard } from '@/components/game/orientation'
 import { HomeScreen } from '@/components/home'
 import { InventoryScreen } from '@/components/inventory'
+import { SettingsScreen } from '@/components/settings'
 import { StatsScreen } from '@/components/stats'
 import { WorldScreen } from '@/components/world'
 import { WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
@@ -28,10 +29,10 @@ const isLab =
 const startsInBoss =
   new URLSearchParams(window.location.search).has('boss') || window.location.hash === '#boss'
 
-/** Écrans de l'application : accueil, monde (choix du niveau), jeu (classique ou boss), inventaire, statistiques. */
-type Screen = 'home' | 'world' | 'play' | 'inventory' | 'stats'
+/** Écrans de l'application : accueil, monde (choix du niveau), jeu (classique ou boss), inventaire, statistiques, réglages. */
+type Screen = 'home' | 'world' | 'play' | 'inventory' | 'stats' | 'settings'
 
-const SCREENS: readonly Screen[] = ['home', 'world', 'play', 'inventory', 'stats']
+const SCREENS: readonly Screen[] = ['home', 'world', 'play', 'inventory', 'stats', 'settings']
 const isScreen = (value: unknown): value is Screen => SCREENS.includes(value as Screen)
 
 /** Entrée de l'historique : l'écran, et sa profondeur depuis l'accueil (0). */
@@ -148,6 +149,7 @@ export default function App() {
           }}
           onInventory={() => go('inventory')}
           onStats={() => go('stats')}
+          onSettings={() => go('settings')}
         />
       ) : screen === 'world' ? (
         <WorldScreen
@@ -161,6 +163,8 @@ export default function App() {
             go('play')
           }}
         />
+      ) : screen === 'settings' ? (
+        <SettingsScreen onBack={goHome} />
       ) : screen === 'inventory' ? (
         <InventoryScreen onBack={goHome} />
       ) : screen === 'stats' ? (
