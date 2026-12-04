@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { playCritical, useComboSounds } from '@/audio'
+import { playCritical, playVictory, useComboSounds } from '@/audio'
 import { Fretboard } from '@/components/game/fretboard'
 import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
 import { ReviveIntro } from '@/components/game/ReviveIntro'
@@ -292,6 +292,11 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   useEffect(() => {
     if (lastHit?.judgement === 'perfect') playCritical()
   }, [lastHit])
+  // Le boss tombe : la cadence de victoire.
+  const won = state.phase === 'won'
+  useEffect(() => {
+    if (won) playVictory()
+  }, [won])
   // Dernier jugement, série et notes changent ensemble : une révélation par jugement.
   // Une note bonus qui passe sans révélation laisse la précédente en place (un
   // résultat nul effacerait toutes les révélations en cours).

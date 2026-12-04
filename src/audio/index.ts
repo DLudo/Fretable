@@ -1,5 +1,5 @@
 export { installAudioUnlock, playMuted, playNote, unlockAudio } from './engine'
 export { useComboSounds, useGameSounds } from './useGameSounds'
-export { playComboFire, playComboStart, playCritical } from './sfx'
+export { playComboFire, playComboStart, playCritical, playVictory } from './sfx'
 export { updateSoundSettings, useSoundSettings } from './store'
 export type { SoundSettings } from './settings'

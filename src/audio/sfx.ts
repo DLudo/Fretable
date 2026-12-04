@@ -2,7 +2,7 @@ import { noiseBuffer, readyEngine, saturationCurve, type Engine } from './engine
 
 /*
  * Effets sonores des temps forts : allumage du combo, combo enflammé, coup
- * critique. Tout est synthétisé (Web Audio), sans fichier, et s'accorde sur la
+ * critique, victoire. Tout est synthétisé (Web Audio), sans fichier, et s'accorde sur la
  * fondamentale de l'accord que tient la nappe (Mi à défaut), pour sonner avec
  * la musique plutôt que par-dessus.
  */
@@ -12,6 +12,7 @@ export const SFX = {
   combo: { riserS: 0.26, riser: 0.2, stab: 0.15, thump: 0.35 },
   fire: { boom: 0.45, chug: 0.16, crash: 0.16 },
   critical: { ting: 0.11, blip: 0.06 },
+  victory: { chug: 0.16, chord: 0.15, boom: 0.4, crash: 0.16, bell: 0.07 },
 } as const
 
 const hz = (midi: number) => 440 * 2 ** ((midi - 69) / 12)
@@ -179,4 +180,47 @@ export function comboSound(
   if (to === from || to === null) return null
   if (to === 'fire') return 'fire'
   return from === null ? 'start' : null
+}
+
+/** Cloche claire : quelques partiels sinusoïdaux qui s'éteignent. */
+function bell(target: Engine, at: number, midi: number, level: number, decayS: number) {
+  const { context } = target
+  ;[1, 2.01, 3.02].forEach((ratio, i) => {
+    const osc = context.createOscillator()
+    osc.type = 'sine'
+    osc.frequency.value = hz(midi) * ratio
+    const out = envelope(target, at, level / (i * 1.5 + 1), decayS / (i + 1), 0.003)
+    osc.connect(out).connect(target.input)
+    osc.start(at)
+    osc.stop(at + decayS + 0.05)
+  })
+}
+
+/**
+ * Victoire : une cadence metal, accordée sur l'accord en cours. Trois coups
+ * étouffés sur la tonique, puis ♭VI, ♭VII et la tonique qui sonne longtemps,
+ * sur grosse caisse et cymbale, coiffée d'un arpège de cloches majeur.
+ */
+export function playVictory(target: Engine | null = readyEngine()) {
+  if (!target) return
+  const { chug, chord, boom, crash, bell: bellLevel } = SFX.victory
+  const at = target.context.currentTime + 0.05
+  const root = above(rootOf(target), 40)
+  for (const step of [0, 0.13, 0.26]) {
+    powerChord(target, at + step, root, chug, 0.08, 7)
+    thump(target, at + step, boom * 0.5, 150, 50, 0.15)
+  }
+  powerChord(target, at + 0.42, root + 8, chord, 0.26, 6)
+  thump(target, at + 0.42, boom * 0.7, 140, 45, 0.25)
+  powerChord(target, at + 0.68, root + 10, chord, 0.26, 6)
+  thump(target, at + 0.68, boom * 0.7, 140, 45, 0.25)
+  const final = at + 0.94
+  powerChord(target, final, root, chord * 1.15, 2.2, 6)
+  powerChord(target, final, root + 12, chord * 0.6, 2.2, 4)
+  thump(target, final, boom, 120, 32, 1)
+  noise(target, final, crash, 2, { type: 'highpass', from: 4000 })
+  const top = above(rootOf(target), 76)
+  ;[0, 4, 7, 12].forEach((interval, i) =>
+    bell(target, final + 0.1 + i * 0.09, top + interval, bellLevel, 1.6),
+  )
 }

@@ -4,7 +4,7 @@ import type { GameEventBus, GameEventMap } from '@/game/engine/events'
 import { midiAt, type Tuning } from '@/game/music/tuning'
 import { isCritical } from '@/game/engine/scoring'
 import { playMuted, playNote, setPad } from './engine'
-import { comboSound, playComboFire, playComboStart, playCritical } from './sfx'
+import { comboSound, playComboFire, playComboStart, playCritical, playVictory } from './sfx'
 
 /**
  * Sons d'une partie classique : une bonne réponse fait sonner la case à sa
@@ -13,7 +13,7 @@ import { comboSound, playComboFire, playComboStart, playCritical } from './sfx'
  * partie se joue (`active`), une nappe discrète tient l'accord du fil
  * harmonique ; elle s'éteint en pause et en fin de partie. Les temps forts
  * ont leur effet : coup critique, combo qui s'allume, combo qui s'enflamme
- * (`comboTier`, voir `comboTier` des sélecteurs).
+ * (`comboTier`, voir `comboTier` des sélecteurs), et la victoire sa cadence.
  */
 export function useGameSounds(
   events: GameEventBus,
@@ -52,6 +52,8 @@ export function useGameSounds(
   }, [active])
 
   useComboSounds(comboTier)
+
+  useEffect(() => events.on('phase', (phase) => phase === 'won' && playVictory()), [events])
 
   useEffect(() => () => setPad(null), [])
 }
