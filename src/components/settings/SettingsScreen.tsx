@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowBigUp, Keyboard, Piano, RotateCcw, X } from 'lucide-react'
+import { ArrowBigUp, Keyboard, Piano, RotateCcw, Volume2, X } from 'lucide-react'
 
+import { playNote, unlockAudio, updateSoundSettings, useSoundSettings } from '@/audio'
 import { SubScreen } from '@/components/screen'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,13 +52,14 @@ const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsL
 const name = (pc: PitchClass) => noteName(pc, NOTATION)
 
 /**
- * Réglages du jeu : touches du clavier d'ordinateur attribuées aux notes, et
- * clavier MIDI. Tout est retenu dans le navigateur.
+ * Réglages du jeu : son, touches du clavier d'ordinateur attribuées aux notes,
+ * et clavier MIDI. Tout est retenu dans le navigateur.
  */
 export function SettingsScreen({ onBack }: SettingsScreenProps): ReactNode {
   return (
     <SubScreen slot="settings-screen" title="Réglages" onBack={onBack}>
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
+        <SoundSettingsCard />
         <KeyboardSettings />
         <MidiSettingsCard />
       </div>
@@ -409,6 +411,67 @@ function MidiSettingsCard(): ReactNode {
             </div>
           </>
         )}
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ------------------------------------------------------------------------ */
+/* Son                                                                      */
+/* ------------------------------------------------------------------------ */
+
+/** Phrase d'essai : quelques cases du manche, sur des cordes différentes. */
+const SOUND_SAMPLE = [
+  { midi: 45, stringIndex: 1, at: 0 },
+  { midi: 52, stringIndex: 2, at: 220 },
+  { midi: 57, stringIndex: 3, at: 440 },
+  { midi: 62, stringIndex: 4, at: 660 },
+  { midi: 66, stringIndex: 5, at: 880 },
+] as const
+
+function SoundSettingsCard(): ReactNode {
+  const settings = useSoundSettings()
+  const tryIt = () => {
+    unlockAudio()
+    SOUND_SAMPLE.forEach(({ midi, stringIndex, at }) =>
+      window.setTimeout(() => playNote(midi, stringIndex), at + 60),
+    )
+  }
+  return (
+    <Card data-slot="sound-settings">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Volume2 aria-hidden className="size-4" />
+          Son
+        </CardTitle>
+        <CardDescription>
+          Chaque bonne réponse fait sonner la case trouvée ; une note fausse étouffe la corde.
+        </CardDescription>
+        <CardAction>
+          <Switch
+            aria-label="Activer le son"
+            checked={settings.enabled}
+            onCheckedChange={(enabled) => updateSoundSettings({ enabled })}
+          />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex items-center gap-3">
+        <label className="flex flex-1 items-center gap-3 text-sm">
+          <span className="font-medium">Volume</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={1}
+            disabled={!settings.enabled}
+            value={Math.round(settings.volume * 100)}
+            onChange={(event) => updateSoundSettings({ volume: Number(event.target.value) / 100 })}
+            className="flex-1 accent-foreground disabled:opacity-50"
+          />
+        </label>
+        <Button variant="outline" size="sm" disabled={!settings.enabled} onClick={tryIt}>
+          Essayer
+        </Button>
       </CardContent>
     </Card>
   )

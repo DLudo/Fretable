@@ -13,6 +13,7 @@ import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
+import { useGameSounds } from '@/audio'
 import { consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
 import {
   answerOf,
@@ -358,6 +359,9 @@ export function GameScreen({
       }),
     [game.events, gameKey],
   )
+
+  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur.
+  useGameSounds(game.events, game.tuning)
 
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()
