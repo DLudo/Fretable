@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Backpack, ChartColumn, Play } from 'lucide-react'
+import { Backpack, ChartColumn, Play, Settings } from 'lucide-react'
 
 import { CoinBalance } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory'
@@ -11,6 +11,7 @@ export interface HomeScreenProps {
   onPlay: () => void
   onInventory: () => void
   onStats: () => void
+  onSettings: () => void
 }
 
 /** Six cordes et une note : le manche du jeu, en motif d'accueil. */
@@ -61,7 +62,12 @@ const TEST_COINS = 1_000_000
 const grantTestCoins = () =>
   updateWallet((state) => ({ ...state, balance: state.balance + TEST_COINS }))
 
-export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): ReactNode {
+export function HomeScreen({
+  onPlay,
+  onInventory,
+  onStats,
+  onSettings,
+}: HomeScreenProps): ReactNode {
   // Cinq clics rapprochés sur le titre ou sur le solde : un million de pièces,
   // pour tester la boutique.
   const onTitleTap = useTapBurst(5, grantTestCoins)
@@ -100,6 +106,10 @@ export function HomeScreen({ onPlay, onInventory, onStats }: HomeScreenProps): R
         <Button size="lg" variant="outline" className="short:flex-1" onClick={onStats}>
           <ChartColumn aria-hidden />
           Statistiques
+        </Button>
+        <Button size="lg" variant="outline" className="short:flex-1" onClick={onSettings}>
+          <Settings aria-hidden />
+          Réglages
         </Button>
       </nav>
       <div className="flex flex-col items-center gap-2">

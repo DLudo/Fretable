@@ -2,6 +2,7 @@ import { useCallback, type PointerEvent, type ReactNode } from 'react'
 
 import { NOTATION } from '@/game/config'
 import { keyHint } from '@/game/input/keymap'
+import { useKeyBindings } from '@/game/input/store'
 import { noteName, sharpOf, type Notation, type PitchClass } from '@/game/music/notes'
 import { cn } from '@/lib/utils'
 import { ariaShortcut, PIANO_KEYS, spokenNoteName, type PianoKeySlot } from './layout'
@@ -83,8 +84,9 @@ export function Piano({
     if (active instanceof HTMLElement && event.currentTarget.contains(active)) active.blur()
   }
 
+  const bindings = useKeyBindings()
   const renderKey = ({ pc, color, box }: PianoKeySlot) => {
-    const hint = showKeyHints ? keyHint(pc) : null
+    const hint = showKeyHints ? keyHint(pc, bindings) : null
     return (
       <PianoKey
         key={pc}
@@ -93,10 +95,10 @@ export function Piano({
         name={noteName(pc, notation)}
         label={spokenNoteName(pc, notation)}
         hint={hint}
-        shortcut={ariaShortcut(keyHint(pc))}
+        shortcut={ariaShortcut(keyHint(pc, bindings))}
         pressed={pressed.has(pc)}
         sharpMode={sharpMode}
-        hintMuted={sharpMode && color === 'white' && sharpOf(pc) === null}
+        hintMuted={sharpMode && bindings.shiftSharps && color === 'white' && sharpOf(pc) === null}
         disabled={disabled}
         feedbackId={feedback?.id ?? null}
         feedbackKind={feedbackFor(pc, feedback)}

@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 
 import type { PitchClass } from '@/game/music/notes'
 import { resolveKey, type KeyResolution } from './keymap'
+import { midiNoteToPc, onMidiNote, requestMidi } from './midi'
+import { readKeyBindings, readMidiSettings, useMidiSettings } from './store'
 
 export interface KeyboardControlsOptions {
-  /** Note jouée au clavier. */
+  /** Note jouée au clavier (ordinateur ou MIDI). */
   onNote?: (pc: PitchClass) => void
   /** Touche relâchée (notes tenues du boss) ; aussi quand la fenêtre perd le focus. */
   onRelease?: (pc: PitchClass) => void
@@ -29,7 +31,9 @@ function isInteractive(target: EventTarget | null): boolean {
 }
 
 /**
- * Contrôles clavier : q s d j k l m → Do Ré Mi Fa Sol La Si, Maj pour le dièse.
+ * Contrôles clavier : touches réglables (par défaut q s d j k l m → Do Ré Mi
+ * Fa Sol La Si, Maj pour le dièse), et clavier MIDI s'il est activé dans les
+ * réglages, toute octave confondue.
  */
 export function useKeyboardControls(options: KeyboardControlsOptions): KeyboardControlsState {
   const handlers = useRef(options)
@@ -55,7 +59,7 @@ export function useKeyboardControls(options: KeyboardControlsOptions): KeyboardC
         if (!event.repeat) handlers.current.onConfirm?.()
         return
       }
-      const resolution: KeyResolution | null = resolveKey(event.key, event.shiftKey)
+      const resolution: KeyResolution | null = resolveKey(event, event.shiftKey, readKeyBindings())
       if (!resolution) return
       event.preventDefault()
       if (event.repeat) return
@@ -68,16 +72,32 @@ export function useKeyboardControls(options: KeyboardControlsOptions): KeyboardC
       handlers.current.onNote?.(resolution.pc)
     }
 
-    const onKeyUp = (event: KeyboardEvent) => {
-      setSharpMode(event.shiftKey)
-      const code = event.code || event.key.toLowerCase()
-      const pc = held.current.get(code)
+    const releaseHeld = (id: string) => {
+      const pc = held.current.get(id)
       if (pc === undefined) return
-      held.current.delete(code)
+      held.current.delete(id)
       syncPressed()
       // Une autre touche physique peut encore tenir la même note.
       if (![...held.current.values()].includes(pc)) handlers.current.onRelease?.(pc)
     }
+
+    const onKeyUp = (event: KeyboardEvent) => {
+      setSharpMode(event.shiftKey)
+      releaseHeld(event.code || event.key.toLowerCase())
+    }
+
+    // Clavier MIDI : chaque touche tenue est suivie à part (« midi:<périphérique>:<note> »).
+    const offMidi = onMidiNote((event) => {
+      const { enabled, deviceId } = readMidiSettings()
+      if (!enabled || (deviceId !== 'all' && deviceId !== event.deviceId)) return
+      const id = `midi:${event.deviceId}:${event.note}`
+      if (event.type === 'off') return releaseHeld(id)
+      if (held.current.has(id)) return
+      const pc = midiNoteToPc(event.note)
+      held.current.set(id, pc)
+      syncPressed()
+      handlers.current.onNote?.(pc)
+    })
 
     const reset = () => {
       setSharpMode(false)
@@ -91,11 +111,18 @@ export function useKeyboardControls(options: KeyboardControlsOptions): KeyboardC
     window.addEventListener('keyup', onKeyUp)
     window.addEventListener('blur', reset)
     return () => {
+      offMidi()
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
       window.removeEventListener('blur', reset)
     }
   }, [])
+
+  // Clavier MIDI activé : l'accès est (re)demandé à l'ouverture d'une partie.
+  const midiEnabled = useMidiSettings().enabled
+  useEffect(() => {
+    if (midiEnabled) void requestMidi()
+  }, [midiEnabled])
 
   return { sharpMode, pressed }
 }
