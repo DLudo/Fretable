@@ -363,6 +363,11 @@ export const MODIFIER_RULES = {
   ringMs: TRIAD_RULES.fastReactionMs,
   /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie. */
   lives: 3,
+  /**
+   * Cœur en orbite : part des notes ordinaires d'une partie à vies qui portent
+   * un petit cœur, tant qu'une vie manque. Trouvée, la note rend une vie.
+   */
+  heartChance: 0.3,
   /** Répit : les pièces du score sont multipliées. */
   coinMultiplier: 2,
   /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
@@ -420,6 +425,8 @@ export const ITEM_RULES = {
    * inférieure, ailleurs sur le manche. En partie classique.
    */
   tuner: { price: 300_000, chance: 0.3 },
+  /** Passion, permanente : `lives` vie de plus dans les parties à vies (gardiens). */
+  passion: { price: 200_000, lives: 1 },
   /**
    * Médiator neuf, à usage unique : une seconde chance. Activé, il attend la
    * première partie classique perdue (temps écoulé, ou dernière vie d'un

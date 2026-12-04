@@ -91,7 +91,7 @@ export function levelRules(level: LevelConfig): LevelRule[] {
       id: 'lives',
       icon: Heart,
       title: `${count(m.lives, 'vie')}`,
-      text: `La ${m.lives === 3 ? 'troisième' : `${m.lives}e`} erreur, note manquée comprise, met fin à la partie.`,
+      text: `La ${m.lives === 3 ? 'troisième' : `${m.lives}e`} erreur, note manquée comprise, met fin à la partie. Une note entourée d’un petit cœur rend une vie perdue.`,
     })
   }
   if (m.coinMultiplier !== undefined) {

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { levelRules } from '@/components/game/level-rules'
 import { coinReward } from '@/game/coins'
 import { MODIFIER_RULES } from '@/game/config'
-import { drawRange, livesLeft, sectionIndex } from '@/game/engine/modifiers'
+import { drawRange, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
 import { gameReducer } from '@/game/engine/reducer'
 import { noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
@@ -170,5 +170,43 @@ describe('règles annoncées', () => {
     expect(rules(13)).toEqual(['ring', 'sections'])
     expect(rules(14)).toEqual(['focus', 'ring'])
     expect(rules(15)).toEqual(['guardian', 'ring', 'lives'])
+  })
+})
+
+describe('cœurs', () => {
+  const right = (s: GameState, now: number) =>
+    gameReducer(s, { type: 'guess', pc: s.challenge!.pc, now })
+  const withHeart = (s: GameState, id: number, now: number) =>
+    gameReducer(s, { type: 'next', challenge: { ...note(id), heart: true }, now })
+
+  it('rendent une vie quand la note au cœur est trouvée', () => {
+    let s = wrong(started({ lives: 3 }), 2000)
+    expect(livesLeft(s)).toBe(2)
+    s = right(withHeart(s, 2, 3000), 3500)
+    expect(livesLeft(s)).toBe(3)
+    expect(s.lastResult).toMatchObject({ correct: true, heart: true })
+    // Les étoiles jugent toujours l'erreur.
+    expect(s.mistakes).toBe(1)
+  })
+
+  it('ne dépassent jamais le maximum', () => {
+    const fresh = started({ lives: 3 })
+    const s = right({ ...fresh, challenge: { ...fresh.challenge!, heart: true } }, 1800)
+    expect(livesLeft(s)).toBe(3)
+    expect(s.lastResult?.heart).toBeUndefined()
+  })
+
+  it('ne rendent rien sur une erreur', () => {
+    let s = wrong(started({ lives: 3 }), 2000)
+    s = wrong(withHeart(s, 2, 3000), 3500)
+    expect(livesLeft(s)).toBe(1)
+  })
+
+  it('comptent la Passion dans le maximum', () => {
+    const s = started({ lives: 3 })
+    const passion = { ...s, perks: { ...s.perks, extraLives: 1 } }
+    expect(maxLives(passion)).toBe(4)
+    expect(livesLeft(passion)).toBe(4)
+    expect(maxLives(started({}))).toBeNull()
   })
 })

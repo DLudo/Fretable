@@ -15,7 +15,7 @@ import { COMBO_RULES, GUARDIAN_RULES, HERO_RULES, ITEM_RULES, NOTATION } from '@
 import { heroKeyRoot } from '@/game/engine/hero'
 import { heroInfo } from '@/game/heroes/catalog'
 import { noteName } from '@/game/music/notes'
-import { activeMs, livesLeft, sectionIndex } from '@/game/engine/modifiers'
+import { activeMs, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
 import { comboTier } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
@@ -47,11 +47,17 @@ export interface LevelHudProps {
   className?: string
 }
 
-/** Vies d'un niveau qui en compte : un cœur par erreur permise, éteint à chaque erreur. */
+/**
+ * Vies d'un niveau qui en compte : un cœur par erreur permise (Passion
+ * comprise), éteint à chaque erreur. Un cœur rendu par une note au cœur se
+ * rallume d'un bref rebond.
+ */
 function LivesChip({ state, className }: { state: GameState; className?: string }) {
+  const reduceMotion = useReducedMotion()
   const left = livesLeft(state)
-  const total = state.level.modifiers?.lives
-  if (left === null || total === undefined) return null
+  const total = maxLives(state)
+  if (left === null || total === null) return null
+  const regained = state.lastResult?.heart ? state.lastResult.id : null
   return (
     <span
       data-slot="level-lives"
@@ -59,18 +65,28 @@ function LivesChip({ state, className }: { state: GameState; className?: string 
       aria-label={`Vies : ${left} sur ${total}`}
       className={cn('inline-flex items-center gap-0.5', className)}
     >
-      {Array.from({ length: total }, (_, i) => (
-        <Heart
-          key={i}
-          aria-hidden
-          className={cn(
-            'size-3.5 transition-colors duration-300',
-            i < left
-              ? 'fill-feedback-error text-feedback-error'
-              : 'fill-transparent text-muted-foreground/40',
-          )}
-        />
-      ))}
+      {Array.from({ length: total }, (_, i) => {
+        const pop = regained !== null && i === left - 1 && !reduceMotion
+        return (
+          <motion.span
+            key={pop ? `${i}-${regained}` : i}
+            className="inline-flex"
+            initial={pop ? { scale: 1.8 } : false}
+            animate={{ scale: 1 }}
+            transition={spring.bouncy}
+          >
+            <Heart
+              aria-hidden
+              className={cn(
+                'size-3.5 transition-colors duration-300',
+                i < left
+                  ? 'fill-feedback-error text-feedback-error'
+                  : 'fill-transparent text-muted-foreground/40',
+              )}
+            />
+          </motion.span>
+        )
+      })}
     </span>
   )
 }

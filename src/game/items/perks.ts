@@ -6,7 +6,7 @@ import { hasUpgrade } from './inventory'
 /**
  * Bonus que les améliorations permanentes du joueur apportent à une partie
  * classique : l'ampli le plus puissant installé (le 100 W remplace le 50 W),
- * et le tuner.
+ * le tuner, et la Passion (une vie de plus).
  */
 export function perksFor(inventory: Inventory): Perks {
   const comboBonusMs = hasUpgrade(inventory, 'amp100')
@@ -14,7 +14,12 @@ export function perksFor(inventory: Inventory): Perks {
     : hasUpgrade(inventory, 'amp50')
       ? ITEM_RULES.amp50.comboBonusMs
       : 0
-  return { ...NO_PERKS, comboBonusMs, tuner: hasUpgrade(inventory, 'tuner') }
+  return {
+    ...NO_PERKS,
+    comboBonusMs,
+    tuner: hasUpgrade(inventory, 'tuner'),
+    extraLives: hasUpgrade(inventory, 'passion') ? ITEM_RULES.passion.lives : 0,
+  }
 }
 
 /**

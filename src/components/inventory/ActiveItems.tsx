@@ -5,6 +5,7 @@ import {
   FileMusic,
   Flame,
   Guitar,
+  Heart,
   HeartPulse,
   Speaker,
   Gauge,
@@ -47,10 +48,23 @@ export function ActiveItems({
         ? { watts: 50, bonusMs: ITEM_RULES.amp50.comboBonusMs }
         : null
   const tuner = !boss && hasUpgrade(inventory, 'tuner')
+  // Le boss se combat sur une barre de vie : la Passion n'y ajoute rien.
+  const passion = !boss && hasUpgrade(inventory, 'passion')
   // Le héros choisi joue les parties classiques ; le boss se combat sans lui.
   const { selected } = useHeroes()
   const hero = boss || selected === 'none' ? null : heroInfo(selected)
-  if (!lamps && !partition && !pick && !strings && !beer && !echo && !amp && !tuner && !hero)
+  if (
+    !lamps &&
+    !partition &&
+    !pick &&
+    !strings &&
+    !beer &&
+    !echo &&
+    !amp &&
+    !tuner &&
+    !passion &&
+    !hero
+  )
     return null
   return (
     <ul
@@ -111,6 +125,12 @@ export function ActiveItems({
         <li className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-foreground">
           <Gauge aria-hidden className="size-3.5" />
           Tuner : une note ratée peut revenir à l’octave
+        </li>
+      )}
+      {passion && (
+        <li className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium text-foreground">
+          <Heart aria-hidden className="size-3.5 fill-feedback-error text-feedback-error" />
+          Passion : une vie de plus aux gardiens
         </li>
       )}
     </ul>

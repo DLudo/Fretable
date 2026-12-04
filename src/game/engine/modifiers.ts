@@ -1,5 +1,5 @@
 import type { FretRange, LevelConfig } from '@/game/levels/levels'
-import type { GameState } from './types'
+import type { GameState, Perks } from './types'
 
 /**
  * Délai de réponse imposé aux notes ordinaires (ms) : l'anneau ; `null` sans
@@ -64,13 +64,26 @@ export function drawLevel(
 }
 
 /**
- * Erreurs qui restent avant la fin de la partie (niveau à vies) ; `null` sans
- * vies. Celles que le médiator neuf a pardonnées ne comptent plus.
+ * Vies d'une partie au départ (niveau à vies), Passion comprise ; `null` sans
+ * vies.
  */
-export function livesLeft(
-  state: Pick<GameState, 'level' | 'mistakes'> & Partial<Pick<GameState, 'forgivenMistakes'>>,
+export function maxLives(
+  state: Pick<GameState, 'level'> & { perks?: Pick<Perks, 'extraLives'> },
 ): number | null {
   const lives = state.level.modifiers?.lives
+  return lives === undefined ? null : lives + (state.perks?.extraLives ?? 0)
+}
+
+/**
+ * Erreurs qui restent avant la fin de la partie (niveau à vies) ; `null` sans
+ * vies. Celles que le médiator neuf ou une note au cœur ont pardonnées ne
+ * comptent plus.
+ */
+export function livesLeft(
+  state: Pick<GameState, 'level' | 'mistakes'> &
+    Partial<Pick<GameState, 'forgivenMistakes'>> & { perks?: Pick<Perks, 'extraLives'> },
+): number | null {
+  const lives = maxLives(state)
   const counted = state.mistakes - (state.forgivenMistakes ?? 0)
-  return lives === undefined ? null : Math.max(0, lives - counted)
+  return lives === null ? null : Math.max(0, lives - counted)
 }

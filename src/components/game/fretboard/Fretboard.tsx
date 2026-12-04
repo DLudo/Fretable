@@ -28,6 +28,8 @@ export interface FretboardMarker {
   countdownEndsAt?: number
   /** Délai écoulé : l'anneau, vide, passe au gris. */
   countdownSpent?: boolean
+  /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
+  heart?: boolean
 }
 
 /** Note à venir, montrée en filigrane (gris) : suite d'une triade, forme de gamme. */
@@ -180,6 +182,7 @@ export function Fretboard({
                 countdownMs={marker.countdownMs}
                 countdownEndsAt={marker.countdownEndsAt}
                 countdownSpent={marker.countdownSpent}
+                heart={marker.heart}
                 reduceMotion={reduceMotion}
               />
             )}
@@ -200,7 +203,8 @@ export function Fretboard({
         {marker
           ? `Note à trouver : corde ${stringNumber(layout.tuning, marker.stringIndex)}, case ${marker.fret}` +
             // Note à délai (triade, parcours de gamme) : l'anneau ne se voit pas, il se dit.
-            (marker.countdownMs ? `, en ${Math.round(marker.countdownMs / 1000)} secondes` : '')
+            (marker.countdownMs ? `, en ${Math.round(marker.countdownMs / 1000)} secondes` : '') +
+            (marker.heart ? ', elle rend une vie' : '')
           : ''}
       </p>
     </div>
