@@ -63,7 +63,7 @@ interface PadVoice {
   gain: GainNode
 }
 
-interface Engine {
+export interface Engine {
   context: AudioContext
   input: GainNode
   padBus: GainNode
@@ -72,6 +72,9 @@ interface Engine {
   samples: Map<number, AudioBuffer>
   strings: Map<number, { source: AudioBufferSourceNode; gain: GainNode }>
   pad: { key: string; voices: PadVoice[] } | null
+  /** Fondamentale de l'accord tenu par la nappe : les effets s'y accordent. */
+  root: number | null
+  noise: AudioBuffer | null
 }
 
 let engine: Engine | null = null
@@ -106,6 +109,8 @@ function createEngine(): Engine | null {
     samples: new Map(),
     strings: new Map(),
     pad: null,
+    root: null,
+    noise: null,
   }
   applyVolume(created)
   subscribeSoundSettings(() => applyVolume(created))
@@ -202,13 +207,13 @@ export function buildAmp(context: BaseAudioContext, out: AudioNode): GainNode {
 }
 
 /** Saturation douce, symétrique (tangente hyperbolique normalisée). */
-function saturationCurve(): Float32Array<ArrayBuffer> {
+export function saturationCurve(amount = 1.5): Float32Array<ArrayBuffer> {
   const size = 2048
   const curve = new Float32Array(size)
-  const norm = Math.tanh(1.5)
+  const norm = Math.tanh(amount)
   for (let i = 0; i < size; i++) {
     const x = (i / (size - 1)) * 2 - 1
-    curve[i] = Math.tanh(1.5 * x) / norm
+    curve[i] = Math.tanh(amount * x) / norm
   }
   return curve
 }
@@ -259,6 +264,22 @@ function noteBuffer(target: Engine, key: string, render: () => Float32Array): Au
   const buffer = target.context.createBuffer(1, data.length, target.context.sampleRate)
   buffer.getChannelData(0).set(data)
   target.notes.set(key, buffer)
+  return buffer
+}
+
+/** Le moteur, s'il est débloqué et que le son est actif. */
+export function readyEngine(): Engine | null {
+  return ready()
+}
+
+/** Bruit blanc d'une seconde, partagé par les effets. */
+export function noiseBuffer(target: Engine): AudioBuffer {
+  if (target.noise) return target.noise
+  const { context } = target
+  const buffer = context.createBuffer(1, context.sampleRate, context.sampleRate)
+  const data = buffer.getChannelData(0)
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  target.noise = buffer
   return buffer
 }
 
@@ -340,6 +361,7 @@ export function setPad(chord: { root: number; tones: readonly number[] } | null)
   const target = engine
   if (!target || target.context.state !== 'running') return
   const key = chord ? `${chord.root}:${chord.tones.join(',')}` : ''
+  if (chord) target.root = chord.root
   if ((target.pad?.key ?? '') === key) return
   const { context } = target
   const at = context.currentTime

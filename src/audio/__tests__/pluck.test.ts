@@ -89,3 +89,15 @@ describe('réglages du son', () => {
     expect(parseSoundSettings('n’importe quoi')).toEqual({ enabled: true, volume: 0.8 })
   })
 })
+
+describe('effets du combo', () => {
+  it("s'allume, s'enflamme, et se tait quand il s'éteint", async () => {
+    const { comboSound } = await import('../sfx')
+    expect(comboSound(null, 'combo')).toBe('start')
+    expect(comboSound('combo', 'fire')).toBe('fire')
+    expect(comboSound(null, 'fire')).toBe('fire')
+    expect(comboSound('combo', 'combo')).toBeNull()
+    expect(comboSound('fire', 'combo')).toBeNull()
+    expect(comboSound('combo', null)).toBeNull()
+  })
+})

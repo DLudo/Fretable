@@ -360,10 +360,6 @@ export function GameScreen({
     [game.events, gameKey],
   )
 
-  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur ;
-  // une nappe tient l'accord du fil harmonique tant que la partie se joue.
-  useGameSounds(game.events, game.tuning, playing && !suspended)
-
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()
   useEffect(
@@ -381,6 +377,10 @@ export function GameScreen({
   // temps de s'éteindre.
   const comboActive = playing && state.combo !== null
   const tier = playing ? comboTier(state) : null
+  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur ;
+  // une nappe tient l'accord du fil harmonique tant que la partie se joue, et
+  // combo comme coup critique ont leur effet.
+  useGameSounds(game.events, game.tuning, playing && !suspended, tier)
   const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
   const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
