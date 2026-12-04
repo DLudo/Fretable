@@ -1,7 +1,7 @@
 import { COMBO_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import type { LevelConfig } from '@/game/levels/levels'
-import { triadVoicings, type TriadVoicing } from '@/game/music/chords'
-import { toPitchClass } from '@/game/music/notes'
+import { triadVoicings, type TriadQuality, type TriadVoicing } from '@/game/music/chords'
+import { toPitchClass, type PitchClass } from '@/game/music/notes'
 import type { Tuning } from '@/game/music/tuning'
 import type { Random } from './challenge'
 import { shapeAroundTriad, type ScaleKind } from '@/game/music/scales'
@@ -55,9 +55,19 @@ export function createTriadVoicing(
   tuning: Tuning,
   random: Random,
   previous?: Challenge | null,
+  /** Accord du fil harmonique : la triade s'y cale quand le manche le permet. */
+  preferred?: { root: PitchClass; quality: TriadQuality } | null,
 ): TriadVoicing | null {
-  const quality = TRIAD_RULES.qualities[Math.floor(random() * TRIAD_RULES.qualities.length)]
   const range = { frets: level.frets, strings: level.strings, maxFretSpan: TRIAD_RULES.maxFretSpan }
+  if (
+    preferred &&
+    TRIAD_RULES.qualities.includes(preferred.quality) &&
+    preferred.root !== previous?.pc
+  ) {
+    const voicings = triadVoicings(tuning, preferred.root, preferred.quality, range)
+    if (voicings.length > 0) return voicings[Math.floor(random() * voicings.length)]
+  }
+  const quality = TRIAD_RULES.qualities[Math.floor(random() * TRIAD_RULES.qualities.length)]
   const start = Math.floor(random() * 12)
   // Fondamentales essayées dans un ordre tiré au sort ; la première qui a un voicing l'emporte.
   for (let k = 0; k < 12; k++) {

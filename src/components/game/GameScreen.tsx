@@ -360,8 +360,9 @@ export function GameScreen({
     [game.events, gameKey],
   )
 
-  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur.
-  useGameSounds(game.events, game.tuning)
+  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur ;
+  // une nappe tient l'accord du fil harmonique tant que la partie se joue.
+  useGameSounds(game.events, game.tuning, playing && !suspended)
 
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()

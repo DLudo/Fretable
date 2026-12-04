@@ -86,6 +86,8 @@ describe('ordre des événements', () => {
         return `scaleRun:${event.payload ? event.payload.step : 'off'}`
       case 'scaleResult':
         return `scaleResult:${event.payload.perfect ? 'perfect' : event.payload.hits}`
+      case 'chord':
+        return `chord:${event.payload.root}`
     }
   }
 

@@ -4,8 +4,11 @@ import { readSoundSettings, subscribeSoundSettings } from './store'
 /*
  * Moteur audio du jeu (Web Audio). Le contexte ne naît qu'au premier geste du
  * joueur (clic, touche) : les navigateurs refusent de jouer un son avant. Les
- * notes passent toutes par la même chaîne, celle d'une guitare branchée dans un
- * ampli : saturation douce, baffle, léger dédoublement stéréo, réverbération.
+ * notes sont celles d'une guitare électrique étouffée (échantillons FluidR3 GM,
+ * `public/sounds/guitar-muted/`), chargées au déblocage ; tant qu'elles ne sont
+ * pas là, une corde synthétisée les remplace. Toutes passent par la même
+ * chaîne : saturation facultative, léger dédoublement stéréo, réverbération,
+ * limiteur. Une nappe discrète peut tenir l'accord en cours.
  *
  * Une corde ne joue qu'une note à la fois : une nouvelle note sur la même corde
  * étouffe la précédente, les autres cordes continuent de résonner.
@@ -13,6 +16,8 @@ import { readSoundSettings, subscribeSoundSettings } from './store'
 
 /** Réglages de la chaîne d'ampli (voir `buildAmp`). */
 export const AMP = {
+  /** Saturation (coupe-bas, drive, médiums, baffle) : coupée pour la guitare étouffée, déjà prête à l'emploi. */
+  saturate: false,
   /** Coupe les graves boueux avant la saturation (Hz). */
   tightHz: 90,
   /** Gain d'entrée de la saturation : 1 net, 6 et plus saturé. */
@@ -24,22 +29,49 @@ export const AMP = {
   /** Dédoublement stéréo : écart (ms) et ouverture (−1 à 1). */
   doubler: { delayMs: 14, spread: 0.35 },
   /** Réverbération : durée (s) et part envoyée. */
-  reverb: { seconds: 2.2, wet: 0.2 },
+  reverb: { seconds: 2, wet: 0.14 },
   /** Niveau de sortie de l'ampli, avant le volume du joueur. */
-  output: 0.55,
+  output: 1.6,
 } as const
+
+/** Nappe : accord tenu, sombre et discret, sous les notes. */
+export const PAD = {
+  /** Niveau de chaque voix (une par note de l'accord, deux oscillateurs chacune). */
+  level: 0.022,
+  /** Coupe-haut (Hz) : la nappe reste dans l'ombre. */
+  cutoffHz: 750,
+  /** Désaccord des deux oscillateurs d'une voix (cents). */
+  detuneCents: 7,
+  /** Montée et extinction (s). */
+  attackS: 1.4,
+  releaseS: 1.6,
+  /** Tessiture : la fondamentale grave, les autres notes au-dessus (MIDI). */
+  bassFrom: 40,
+  voicesFrom: 52,
+} as const
+
+/** Échantillons de la guitare étouffée : un fichier par note (MIDI), du Mi grave au Mi aigu en case 12. */
+const SAMPLES = { from: 40, to: 76, url: (midi: number) => `/sounds/guitar-muted/${midi}.mp3` }
 
 /** Durée rendue d'une note (s) ; au-delà, elle s'éteint d'elle-même. */
 const NOTE_SECONDS = 2.6
 /** Fondu d'une corde étouffée par la note suivante (s). */
 const CHOKE_S = 0.04
 
+interface PadVoice {
+  oscillators: OscillatorNode[]
+  gain: GainNode
+}
+
 interface Engine {
   context: AudioContext
   input: GainNode
+  padBus: GainNode
   master: GainNode
   notes: Map<string, AudioBuffer>
+  samples: Map<number, AudioBuffer>
   strings: Map<number, { source: AudioBufferSourceNode; gain: GainNode }>
+  pad: { key: string; voices: PadVoice[] } | null
 }
 
 let engine: Engine | null = null
@@ -64,10 +96,50 @@ function createEngine(): Engine | null {
   const master = context.createGain()
   master.connect(context.destination)
   const input = buildAmp(context, master)
-  const created: Engine = { context, input, master, notes: new Map(), strings: new Map() }
+  const padBus = buildPadBus(context, input)
+  const created: Engine = {
+    context,
+    input,
+    padBus,
+    master,
+    notes: new Map(),
+    samples: new Map(),
+    strings: new Map(),
+    pad: null,
+  }
   applyVolume(created)
   subscribeSoundSettings(() => applyVolume(created))
+  void loadSamples(created)
   return created
+}
+
+/** Charge les échantillons de la guitare étouffée ; ceux qui manquent restent synthétisés. */
+async function loadSamples(target: Engine) {
+  if (typeof fetch === 'undefined') return
+  const notes = Array.from({ length: SAMPLES.to - SAMPLES.from + 1 }, (_, i) => SAMPLES.from + i)
+  await Promise.all(
+    notes.map(async (midi) => {
+      try {
+        const response = await fetch(SAMPLES.url(midi))
+        if (!response.ok) return
+        const buffer = await target.context.decodeAudioData(await response.arrayBuffer())
+        target.samples.set(midi, buffer)
+      } catch {
+        /* échantillon indisponible : la corde synthétisée le remplace */
+      }
+    }),
+  )
+}
+
+/** Bus de la nappe : coupe-haut, puis la même réverbération que les notes. */
+function buildPadBus(context: BaseAudioContext, destination: AudioNode): GainNode {
+  const bus = context.createGain()
+  const filter = context.createBiquadFilter()
+  filter.type = 'lowpass'
+  filter.frequency.value = PAD.cutoffHz
+  filter.Q.value = 0.5
+  bus.connect(filter).connect(destination)
+  return bus
 }
 
 function applyVolume(target: Engine) {
@@ -107,7 +179,9 @@ export function buildAmp(context: BaseAudioContext, out: AudioNode): GainNode {
   cab.Q.value = 0.7
   const output = context.createGain()
   output.gain.value = AMP.output
-  input.connect(tight).connect(drive).connect(shaper).connect(mid).connect(cab).connect(output)
+  if (AMP.saturate)
+    input.connect(tight).connect(drive).connect(shaper).connect(mid).connect(cab).connect(output)
+  else input.connect(output)
 
   // Dédoublement : la même prise, légèrement décalée, de l'autre côté.
   const left = context.createStereoPanner()
@@ -222,6 +296,11 @@ function startOnString(target: Engine, stringIndex: number, buffer: AudioBuffer,
 export function playNote(midi: number, stringIndex: number) {
   const target = ready()
   if (!target) return
+  const sample = target.samples.get(midi)
+  if (sample) {
+    startOnString(target, stringIndex, sample, 1)
+    return
+  }
   const buffer = noteBuffer(target, `note:${midi}`, () =>
     renderPluck({
       midi,
@@ -250,4 +329,58 @@ export function playMuted(midi: number, stringIndex: number) {
     }),
   )
   startOnString(target, stringIndex, buffer, 0.7)
+}
+
+/**
+ * Nappe : tient l'accord donné (classes de hauteur, fondamentale d'abord), en
+ * fondu enchaîné avec le précédent ; `null` l'éteint. Sans effet si l'accord
+ * ne change pas.
+ */
+export function setPad(chord: { root: number; tones: readonly number[] } | null) {
+  const target = engine
+  if (!target || target.context.state !== 'running') return
+  const key = chord ? `${chord.root}:${chord.tones.join(',')}` : ''
+  if ((target.pad?.key ?? '') === key) return
+  const { context } = target
+  const at = context.currentTime
+  if (target.pad) {
+    for (const voice of target.pad.voices) {
+      voice.gain.gain.cancelScheduledValues(at)
+      voice.gain.gain.setValueAtTime(voice.gain.gain.value, at)
+      voice.gain.gain.linearRampToValueAtTime(0, at + PAD.releaseS)
+      voice.oscillators.forEach((osc) => osc.stop(at + PAD.releaseS + 0.05))
+    }
+    target.pad = null
+  }
+  if (!chord || !readSoundSettings().enabled) return
+  const voices = padVoicing(chord).map((midi) => {
+    const gain = context.createGain()
+    gain.gain.setValueAtTime(0, at)
+    gain.gain.linearRampToValueAtTime(PAD.level, at + PAD.attackS)
+    gain.connect(target.padBus)
+    const hz = 440 * 2 ** ((midi - 69) / 12)
+    const oscillators = [-1, 1].map((side) => {
+      const osc = context.createOscillator()
+      osc.type = 'sawtooth'
+      osc.frequency.value = hz
+      osc.detune.value = side * PAD.detuneCents
+      osc.connect(gain)
+      osc.start(at)
+      return osc
+    })
+    oscillators[0].onended = () => gain.disconnect()
+    return { oscillators, gain }
+  })
+  target.pad = { key, voices }
+}
+
+/** Hauteurs de la nappe : la fondamentale au grave, les autres notes resserrées au-dessus. */
+export function padVoicing(chord: { root: number; tones: readonly number[] }): number[] {
+  const above = (pc: number, from: number) => from + ((((pc - from) % 12) + 12) % 12)
+  const bass = above(chord.root, PAD.bassFrom)
+  const upper = chord.tones
+    .filter((pc) => pc !== chord.root)
+    .map((pc) => above(pc, PAD.voicesFrom))
+    .sort((a, b) => a - b)
+  return [bass, ...upper]
 }
