@@ -1,0 +1,15 @@
+<title>Fretable</title>
+<style>
+  /* Le jeu assume un unique univers sombre (shadcn dark) : fond et schéma fixés ici. */
+  :root { color-scheme: dark; background: var(--background); }
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font: 16px/1.5 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  }
+  [data-slot='game-screen'] { height: 100%; }
+</style>
+<script>document.documentElement.classList.add('dark'); document.documentElement.lang = 'fr'</script>
+<link rel="stylesheet" href="%CSS%">
+<div id="root"></div>
+<script type="module" src="%JS%"></script>
