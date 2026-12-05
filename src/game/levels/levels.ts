@@ -230,8 +230,8 @@ const { weakShare, blindSpots, lives } = MODIFIER_RULES
  * puis revient combiné. L'acte I travaille la carte du manche, l'acte II la
  * vitesse et les positions, l'acte III la vitesse pure, avant-goût du boss.
  * Les autres paliers reprennent ce profil, ramené à leur propre plage
- * d'allures (voir `paceIn`). `ring` marque les gardiens à anneau (II et III),
- * seules parties qui en portent un : chaque note y tient dans le plafond de
+ * d'allures (voir `paceIn`). `ring` marque les trois gardiens, seules parties
+ * qui portent un anneau : chaque note y tient dans le plafond de
  * réaction de la partie (voir `ringFor`), sans compte à rebours.
  */
 const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
@@ -242,7 +242,7 @@ const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
   { name: 'Points faibles', reactionMs: 4650, modifiers: { focus: { share: weakShare } } },
   { name: 'Cadence', reactionMs: 4300 },
   { name: 'Angles morts', reactionMs: 4300, modifiers: { focus: { count: blindSpots } } },
-  { name: 'Gardien I', reactionMs: 4000, guardian: true, modifiers: { lives } },
+  { name: 'Gardien I', reactionMs: 4000, guardian: true, ring: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 4300, modifiers: { coinMultiplier: MODIFIER_RULES.coinMultiplier } },
   { name: 'Vitesse', reactionMs: 4000 },
   { name: 'Révision', reactionMs: 3800, modifiers: { sections: POSITIONS } },

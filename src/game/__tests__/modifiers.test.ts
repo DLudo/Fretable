@@ -207,7 +207,7 @@ describe('règles annoncées', () => {
   it('suivent le tableau de Neck of madness', () => {
     expect([1, 3].map(rules)).toEqual([[], []])
     expect(rules(2)).toEqual(['focus'])
-    expect(rules(5)).toEqual(['guardian', 'lives'])
+    expect(rules(5)).toEqual(['guardian', 'ring', 'lives'])
     expect(rules(6)).toEqual(['coins'])
     expect(rules(8)).toEqual(['sections'])
     expect(rules(9)).toEqual(['scale'])
