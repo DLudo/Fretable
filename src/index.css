@@ -103,41 +103,41 @@
 }
 
 /*
- * Liseré de fin de chrono (`TimeRunningOutGlow`) : une vignette rouge peinte une
+ * Liseré de danger (`DangerGlow` : fin de chrono, dernier cœur, vie basse) : une vignette rouge peinte une
  * fois (ombres intérieures statiques), dont seule l'opacité varie — animation
  * prise en charge par le compositeur, sans repeinture image après image.
  */
-.time-glow {
+.danger-glow {
   opacity: 0;
   visibility: hidden;
   transition:
     opacity 600ms ease-out,
     visibility 0s linear 600ms;
 }
-.time-glow[data-active] {
+.danger-glow[data-active] {
   opacity: 1;
   visibility: visible;
   transition:
     opacity 600ms ease-out,
     visibility 0s;
 }
-.time-glow-ring {
-  --time-glow: var(--hud-time-critical);
+.danger-glow-ring {
+  --danger-glow: var(--hud-time-critical);
   box-shadow:
-    inset 0 0 0 1.5px color-mix(in oklab, var(--time-glow) 55%, transparent),
-    inset 0 0 18px 2px color-mix(in oklab, var(--time-glow) 45%, transparent),
-    inset 0 0 90px 10px color-mix(in oklab, var(--time-glow) 22%, transparent);
+    inset 0 0 0 1.5px color-mix(in oklab, var(--danger-glow) 55%, transparent),
+    inset 0 0 18px 2px color-mix(in oklab, var(--danger-glow) 45%, transparent),
+    inset 0 0 90px 10px color-mix(in oklab, var(--danger-glow) 22%, transparent);
   opacity: 0.55;
   will-change: opacity;
 }
-.time-glow[data-active] .time-glow-ring {
-  animation: time-glow-pulse 1.8s ease-in-out infinite;
+.danger-glow[data-active] .danger-glow-ring {
+  animation: danger-glow-pulse 1.8s ease-in-out infinite;
 }
-.time-glow[data-critical] .time-glow-ring {
-  animation-name: time-glow-pulse-critical;
+.danger-glow[data-critical] .danger-glow-ring {
+  animation-name: danger-glow-pulse-critical;
   animation-duration: 0.9s;
 }
-@keyframes time-glow-pulse {
+@keyframes danger-glow-pulse {
   0%,
   100% {
     opacity: 0.35;
@@ -146,7 +146,7 @@
     opacity: 0.8;
   }
 }
-@keyframes time-glow-pulse-critical {
+@keyframes danger-glow-pulse-critical {
   0%,
   100% {
     opacity: 0.5;
@@ -156,16 +156,16 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .time-glow,
-  .time-glow[data-active] {
+  .danger-glow,
+  .danger-glow[data-active] {
     transition: none;
   }
-  .time-glow[data-active] .time-glow-ring,
-  .time-glow[data-critical] .time-glow-ring {
+  .danger-glow[data-active] .danger-glow-ring,
+  .danger-glow[data-critical] .danger-glow-ring {
     animation: none;
     opacity: 0.6;
   }
-  .time-glow[data-critical] .time-glow-ring {
+  .danger-glow[data-critical] .danger-glow-ring {
     opacity: 0.85;
   }
 }

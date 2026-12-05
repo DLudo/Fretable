@@ -21,6 +21,12 @@ export const GAME_FEEL = {
    * pourtour de l'écran ; il s'accélère sous `criticalTimeMs`.
    */
   runningOutRatio: 0.25,
+  /**
+   * Boss final : part de vie du joueur (0–1) sous laquelle le même liseré
+   * pulse, et celle sous laquelle il s'accélère.
+   */
+  bossLowLifeRatio: 0.25,
+  bossCriticalLifeRatio: 0.1,
   /** Série au-delà de laquelle l'intensité des effets est maximale. */
   maxStreakIntensity: 6,
   /**

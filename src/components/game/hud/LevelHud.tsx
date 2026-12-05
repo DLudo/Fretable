@@ -24,6 +24,7 @@ import { AssistChip } from './AssistChip'
 import { ComboMeter } from './ComboMeter'
 import { LevelProgress } from './LevelProgress'
 import { LevelTimer } from './LevelTimer'
+import { DangerGlow } from './DangerGlow'
 import { ScaleChip } from './ScaleChip'
 import { ItemChip } from './ItemChip'
 import { ScoreCounter } from './ScoreCounter'
@@ -172,6 +173,13 @@ export function LevelHud({
         ]
       : null
   const reduceMotion = useReducedMotion()
+  // Gardien (sans chrono) : le liseré rouge prend le relais au dernier cœur.
+  const lastHeart =
+    untimed &&
+    phase === 'playing' &&
+    state.pausedAt === null &&
+    state.suspendedAt === null &&
+    livesLeft(state) === 1
 
   return (
     <div
@@ -319,6 +327,8 @@ export function LevelHud({
           />
         </div>
       </div>
+
+      <DangerGlow active={lastHeart} />
     </div>
   )
 }

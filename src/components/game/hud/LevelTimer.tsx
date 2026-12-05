@@ -8,7 +8,7 @@ import { useCountdown, type CountdownState } from '@/game/engine/useCountdown'
 import { cn } from '@/lib/utils'
 import { ease } from '@/theme/motion'
 import { formatClock, formatClockSpoken } from './format'
-import { TimeRunningOutGlow } from './TimeRunningOutGlow'
+import { DangerGlow } from './DangerGlow'
 
 export interface LevelTimerProps {
   state: CountdownState
@@ -151,7 +151,7 @@ export function LevelTimer({ state, className, barClassName }: LevelTimerProps):
         />
       </span>
 
-      <TimeRunningOutGlow active={runningOut} critical={critical} />
+      <DangerGlow active={runningOut} critical={critical} />
     </>
   )
 }

@@ -3,7 +3,8 @@ import { AudioWaveform, Beer, FileMusic, Flame, Heart, HeartPulse, Skull } from 
 
 import { ItemChip } from '@/components/game/hud/ItemChip'
 import { ScoreCounter } from '@/components/game/hud/ScoreCounter'
-import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import { DangerGlow } from '@/components/game/hud/DangerGlow'
+import { BOSS_RULES, GAME_FEEL, ITEM_RULES } from '@/game/config'
 import { bossComboTier, bossMultiplier, type BossState } from '@/game/boss'
 import { cn } from '@/lib/utils'
 import { LifeBar } from './LifeBar'
@@ -39,6 +40,11 @@ export function BossHud({
   const total = BOSS_RULES.bossLife
   // Palier du combo pour la prochaine note : la pastille du score en affiche le multiplicateur.
   const tier = state.phase === 'playing' ? bossComboTier(state.combo) : null
+  // Vie du joueur au quart ou moins : liseré rouge sur le pourtour, plus vif sous un dixième.
+  const lifeRatio = state.life / BOSS_RULES.life.max
+  const inFight = state.phase === 'playing' && state.suspendedAt === null && state.life > 0
+  const lowLife = inFight && lifeRatio <= GAME_FEEL.bossLowLifeRatio
+  const criticalLife = lowLife && lifeRatio <= GAME_FEEL.bossCriticalLifeRatio
   return (
     <div
       data-slot="boss-hud"
@@ -141,6 +147,8 @@ export function BossHud({
           </div>
         </div>
       </div>
+
+      <DangerGlow active={lowLife} critical={criticalLife} />
     </div>
   )
 }
