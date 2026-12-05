@@ -164,18 +164,17 @@ describe('paliers 1 à 8', () => {
     }
   })
 
-  it('calent l’anneau sur le plafond de réaction de chaque partie à anneau, sans chrono', () => {
+  it('calent l’anneau sur le plafond de réaction des gardiens II et III, seuls à en porter, sans chrono', () => {
     for (const world of WORLDS) {
       const neck = neckOf(world)
       const ringed = neck.flatMap((level, i) => (level.modifiers?.ringMs ? [i + 1] : []))
-      expect(ringed).toEqual([7, 10, 12, 13, 14, 15])
+      // Seuls les gardiens II et III portent un anneau.
+      expect(ringed).toEqual([10, 15])
       for (const level of neck) {
         const ring = level.modifiers?.ringMs
         if (ring === undefined) continue
         expect(Math.abs(ring - maxAverageReactionMs(level))).toBeLessThanOrEqual(5)
-        expect(level.modifiers?.lives).toBe(
-          level.guardian ? MODIFIER_RULES.lives : MODIFIER_RULES.ringLives,
-        )
+        expect(level).toMatchObject({ guardian: true, modifiers: { lives: MODIFIER_RULES.lives } })
       }
     }
     // Gardien III, du palier 1 au palier 8.

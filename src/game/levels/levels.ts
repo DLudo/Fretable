@@ -220,7 +220,7 @@ interface NeckGame {
   modifiers?: LevelModifiers
 }
 
-const { weakShare, blindSpots, lives, ringLives } = MODIFIER_RULES
+const { weakShare, blindSpots, lives } = MODIFIER_RULES
 
 /**
  * Neck of madness, partie par partie, aux allures du palier 4. L'allure monte
@@ -228,12 +228,11 @@ const { weakShare, blindSpots, lives, ringLives } = MODIFIER_RULES
  * cinq parties : chacun se clôt sur un gardien, le plus rapide de l'acte, et
  * repart sur un répit. Un ressort apparaît d'abord seul, à une allure connue,
  * puis revient combiné. L'acte I travaille la carte du manche, l'acte II la
- * vitesse et les positions, l'acte III les délais serrés, avant-goût du boss.
+ * vitesse et les positions, l'acte III la vitesse pure, avant-goût du boss.
  * Les autres paliers reprennent ce profil, ramené à leur propre plage
- * d'allures (voir `paceIn`). `ring` marque les parties à anneau : chaque note
- * y tient dans le plafond de réaction de la partie (voir `ringFor`), sans
- * compte à rebours ; faute de chrono, celles qui n'ont pas de vies en reçoivent
- * `ringLives`.
+ * d'allures (voir `paceIn`). `ring` marque les gardiens à anneau (II et III),
+ * seules parties qui en portent un : chaque note y tient dans le plafond de
+ * réaction de la partie (voir `ringFor`), sans compte à rebours.
  */
 const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
   ring?: true
@@ -245,19 +244,14 @@ const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
   { name: 'Angles morts', reactionMs: 4300, modifiers: { focus: { count: blindSpots } } },
   { name: 'Gardien I', reactionMs: 4000, guardian: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 4300, modifiers: { coinMultiplier: MODIFIER_RULES.coinMultiplier } },
-  { name: 'Anneau', reactionMs: 4000, ring: true },
+  { name: 'Vitesse', reactionMs: 4000 },
   { name: 'Révision', reactionMs: 3800, modifiers: { sections: POSITIONS } },
   { name: 'Gamme majeure', reactionMs: 3800, modifiers: { fullScale: true } },
   { name: 'Gardien II', reactionMs: 3600, guardian: true, ring: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 3800, modifiers: { comboBonusMs: MODIFIER_RULES.comboBonusMs } },
-  { name: 'Anneau serré', reactionMs: 3600, ring: true },
-  {
-    name: 'Révision en anneau',
-    reactionMs: 3600,
-    ring: true,
-    modifiers: { sections: POSITIONS },
-  },
-  { name: 'Chaos', reactionMs: 3400, ring: true, modifiers: { focus: { count: blindSpots } } },
+  { name: 'Sprint', reactionMs: 3600 },
+  { name: 'Révision rapide', reactionMs: 3600, modifiers: { sections: POSITIONS } },
+  { name: 'Chaos', reactionMs: 3400, modifiers: { focus: { count: blindSpots } } },
   { name: 'Gardien III', reactionMs: 3200, guardian: true, ring: true, modifiers: { lives } },
 ]
 
@@ -383,12 +377,8 @@ function buildWorld(spec: WorldSpec): World {
               reactionMs,
             )
             if (!ring) return { games: 1, level }
-            // Partie à anneau : chaque note tient dans le plafond, et des vies remplacent le chrono.
-            const ringed: LevelModifiers = {
-              lives: ringLives,
-              ...modifiers,
-              ringMs: ringFor(level),
-            }
+            // Gardien à anneau : chaque note tient dans le plafond, et ses vies remplacent le chrono.
+            const ringed: LevelModifiers = { ...modifiers, ringMs: ringFor(level) }
             return { games: 1, level: { ...level, modifiers: ringed } }
           },
         ),

@@ -362,11 +362,6 @@ export const MODIFIER_RULES = {
   /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie (gardiens). */
   lives: 3,
   /**
-   * Vies des parties à anneau qui n'en avaient pas : sans compte à rebours,
-   * elles seules peuvent mettre fin à la partie. Plus que celles d'un gardien.
-   */
-  ringLives: 5,
-  /**
    * Cœur en orbite : part des notes ordinaires d'une partie à vies qui portent
    * un petit cœur, tant qu'une vie manque. Trouvée, la note rend une vie.
    */

@@ -132,7 +132,9 @@ describe('révision', () => {
   })
 
   it('en anneau, sans chrono, change de position par tiers des notes à trouver', () => {
-    const ringed = getLevel(levelIndexOf('neck-13'))
+    const base = getLevel(levelIndexOf('neck-13'))
+    const ringed = { ...base, modifiers: { ...base.modifiers, ringMs: 3000 } }
+    expect(isUntimed(base)).toBe(false)
     expect(isUntimed(ringed)).toBe(true)
     const third = ringed.targetCount / 3
     const after = (correctCount: number) => ({ elapsedMs: 999_999, correctCount })
@@ -143,16 +145,16 @@ describe('révision', () => {
   })
 })
 
-describe('anneau serré', () => {
-  const level = getLevel(levelIndexOf('neck-12'))
+describe('gardien à anneau', () => {
+  const level = getLevel(levelIndexOf('neck-15'))
 
-  it('donne à chaque note le plafond de réaction de la partie, et des vies à la place du chrono', () => {
+  it('donne à chaque note le plafond de réaction de la partie, et ses vies à la place du chrono', () => {
     const ring = level.modifiers!.ringMs!
     expect(ring).toBe(Math.round(maxAverageReactionMs(level) / 10) * 10)
     const s: GameState = { ...started({}), level }
     expect(noteDeadlineAt(s)).toBe(1000 + ring)
     expect(deadlineAt(s)).toBeNull()
-    expect(level.modifiers?.lives).toBe(MODIFIER_RULES.ringLives)
+    expect(level.modifiers?.lives).toBe(MODIFIER_RULES.lives)
   })
 
   it('laisse les triades surgir comme ailleurs', () => {
@@ -211,10 +213,9 @@ describe('règles annoncées', () => {
     expect(rules(9)).toEqual(['scale'])
     expect(rules(10)).toEqual(['guardian', 'ring', 'lives'])
     expect(rules(11)).toEqual(['combo'])
-    expect(rules(7)).toEqual(['ring', 'lives'])
-    expect(rules(12)).toEqual(['ring', 'lives'])
-    expect(rules(13)).toEqual(['ring', 'sections', 'lives'])
-    expect(rules(14)).toEqual(['focus', 'ring', 'lives'])
+    expect([7, 12].map(rules)).toEqual([[], []])
+    expect(rules(13)).toEqual(['sections'])
+    expect(rules(14)).toEqual(['focus'])
     expect(rules(15)).toEqual(['guardian', 'ring', 'lives'])
   })
 })

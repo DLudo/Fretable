@@ -27,7 +27,7 @@ export interface LevelRule {
 const count = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
 /** Rang d'une erreur, en toutes lettres. */
-const ORDINAL_WORDS: Record<number, string> = { 3: 'troisième', 5: 'cinquième' }
+const ORDINAL_WORDS: Record<number, string> = { 3: 'troisième', 4: 'quatrième', 5: 'cinquième' }
 
 const SECONDS = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** Durée en secondes, sans décimale superflue (« 5 s », « 4,9 s »). */
