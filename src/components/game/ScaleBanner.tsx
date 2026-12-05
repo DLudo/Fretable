@@ -21,8 +21,9 @@ export interface ScaleBannerProps {
 }
 
 /**
- * Fin du parcours de gamme : la gamme jouée, les notes justes et les points
- * gagnés ; un parcours sans faute est célébré. Ne capte pas les clics.
+ * Fin du parcours de gamme : la gamme jouée, les notes justes avant
+ * l'interruption (première faute) et les points gagnés ; un parcours sans
+ * faute est célébré. Ne capte pas les clics.
  */
 export function ScaleBanner({ outcome, scoreBoost = 1, className }: ScaleBannerProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -60,7 +61,7 @@ export function ScaleBanner({ outcome, scoreBoost = 1, className }: ScaleBannerP
         >
           <Icon aria-hidden className="size-4" />
           <span className="font-semibold">
-            {shown.perfect ? 'Gamme parfaite' : `Gamme : ${shown.hits}/${shown.total}`}
+            {shown.perfect ? 'Gamme parfaite' : `Gamme interrompue : ${shown.hits}/${shown.total}`}
           </span>
           <span className="max-sm:hidden">
             {scaleName(shown.root, shown.quality, shown.kind, NOTATION)}

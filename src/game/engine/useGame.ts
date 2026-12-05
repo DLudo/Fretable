@@ -6,29 +6,31 @@ import {
   HERO_RULES,
   ITEM_RULES,
   MODIFIER_RULES,
+  SCALE_RULES,
   TRIAD_RULES,
 } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
+import {
+  createHarmony,
+  nextHarmonicPosition,
+  triadOfChord,
+  type HarmonyState,
+  type PositionPool,
+} from '@/game/music/harmony'
 import { scaleKindsFor } from '@/game/music/scales'
 import { pitchClassAt } from '@/game/music/tuning'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
+import { toPitchClass } from '@/game/music/notes'
+import type { LevelConfig } from '@/game/levels/levels'
+import { TRIAD_INTERVALS } from '@/game/music/chords'
 import {
   createAssistChallenge,
-  createChallenge,
-  createChallengeAmong,
   createOctaveChallenge,
   pick,
   tunerCanRetry,
   type Random,
 } from './challenge'
-import {
-  createCluster,
-  createHeroChallenge,
-  heroDraws,
-  heroHints,
-  heroKeyRoot,
-  heroPool,
-} from './hero'
+import { createCluster, heroDraws, heroHints, heroKeyRoot, heroPool } from './hero'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -94,6 +96,15 @@ export interface GameController {
 
 const now = () => performance.now()
 
+/** Toutes les cases d'un niveau (ou de la section en cours d'une révision). */
+const levelPositions = (level: Pick<LevelConfig, 'strings' | 'frets'>): FretPosition[] =>
+  level.strings.flatMap((stringIndex) =>
+    Array.from({ length: level.frets.max - level.frets.min + 1 }, (_, i) => ({
+      stringIndex,
+      fret: level.frets.min + i,
+    })),
+  )
+
 export function useGame(options: UseGameOptions = {}): GameController {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
@@ -102,6 +113,8 @@ export function useGame(options: UseGameOptions = {}): GameController {
 
   // Identifiants uniques sur toute la session : deux révélations ne partagent jamais une clé.
   const nextId = useRef(0)
+  // Fil harmonique de la partie en cours (voir `@/game/music/harmony`).
+  const harmony = useRef<HarmonyState | null>(null)
   // Avec une partition (ou sur un niveau qui vise les cases fragiles), les
   // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
   // section de cases en cours.
@@ -137,17 +150,34 @@ export function useGame(options: UseGameOptions = {}): GameController {
         { level, startedAt, pausedMs, pausedAt, correctCount: drawnCount },
         now(),
       )
+      // Les cases permises : celles du héros (pondérées), de la partition, ou du niveau.
+      let pool: PositionPool
       if (heroDraws(perks)) {
-        const pool = heroPool(drawn, tuning, perks, keyRoot)
-        return createHeroChallenge(++nextId.current, pool, tuning, random, previous)
+        pool = heroPool(drawn, tuning, perks, keyRoot)
+      } else {
+        const positions: readonly FretPosition[] =
+          perks.partition.length > 0 ? perks.partition : perks.focus
+        pool = { positions: positions.length > 0 ? positions : levelPositions(drawn) }
       }
-      const positions: readonly FretPosition[] =
-        perks.partition.length > 0 ? perks.partition : perks.focus
-      return positions.length > 0
-        ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
-        : createChallenge(++nextId.current, drawn, tuning, random, previous)
+      // Fil harmonique : une grille d'accords qui module, neuve à chaque partie.
+      if (previous === null || harmony.current === null) harmony.current = createHarmony(random)
+      const picked = nextHarmonicPosition(harmony.current, pool, tuning, random, previous)
+      harmony.current = picked.state
+      events.emit('chord', { root: picked.chord.root, tones: picked.chord.tones })
+      return { id: ++nextId.current, ...picked.position, pc: picked.pc }
     },
-    [level, startedAt, pausedMs, pausedAt, drawnCount, tuning, random, currentPerks, keyRoot],
+    [
+      level,
+      startedAt,
+      pausedMs,
+      pausedAt,
+      drawnCount,
+      tuning,
+      random,
+      currentPerks,
+      keyRoot,
+      events,
+    ],
   )
 
   // Nail Butcher : la triade ouvrira un mode tiré au sort ; sinon, la règle du niveau.
@@ -199,7 +229,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, revival, queue, results } = state
+  const { scaleRun, scaleReward, triadCooldown, triadIntro, revival, queue, results } = state
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
@@ -231,7 +261,12 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
+    // Parcours sans faute : la note suivante attend la fin de l'annonce du supplément.
+    const hold = scaleReward
+      ? Math.max(0, scaleReward.at + SCALE_RULES.rewardMs - now())
+      : lastResult.correct
+        ? GAME_FEEL.holdAfterCorrectMs
+        : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
@@ -271,8 +306,19 @@ export function useGame(options: UseGameOptions = {}): GameController {
         })
         const voicing =
           eligible && random() < TRIAD_RULES.chance * triadChance
-            ? createTriadVoicing(level, tuning, random, lastResult.challenge)
+            ? createTriadVoicing(
+                level,
+                tuning,
+                random,
+                lastResult.challenge,
+                harmony.current ? triadOfChord(harmony.current.chord) : null,
+              )
             : null
+        // La nappe passe sur l'accord de la triade, que le parcours de gamme prolonge.
+        if (voicing) {
+          const tones = TRIAD_INTERVALS[voicing.quality].map((i) => toPitchClass(voicing.root + i))
+          events.emit('chord', { root: voicing.root, tones })
+        }
         if (voicing && TRIAD_RULES.introMs > 0) {
           // La triade s'annonce d'abord ; l'annonce terminée, elle s'ouvrira.
           dispatch({ type: 'announceTriad', now: now(), triad: plan(voicing, currentPerks) })
@@ -319,6 +365,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     }, hold)
     return () => window.clearTimeout(timer)
   }, [
+    events,
     phase,
     locked,
     lastResult,
@@ -326,6 +373,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     assist,
     triad,
     scaleRun,
+    scaleReward,
     triadIntro,
     revival,
     triadChance,

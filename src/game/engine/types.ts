@@ -147,7 +147,10 @@ export interface TriadOutcome {
   scale?: ScaleShape['kind']
 }
 
-/** Parcours de gamme en cours : la forme est jouée note après note, jusqu'au bout. */
+/**
+ * Parcours de gamme en cours : la forme est jouée note après note, et s'arrête
+ * à la première fausse note (ou laissée filer).
+ */
 export interface ScaleRunState extends ScaleShape {
   /** Index, dans `notes`, des notes de la triade d'origine (mises en valeur). */
   accents: readonly number[]
@@ -172,6 +175,19 @@ export interface ScaleRunOutcome {
   /** Points du parcours, supplément compris. */
   points: number
   perfect: boolean
+  /** Supplément du parcours sans faute (0 sinon). */
+  bonus: number
+}
+
+/**
+ * Parcours sans faute qui vient de s'achever : son supplément s'affiche en
+ * grand par-dessus le manche, partie en pause le temps de l'annonce
+ * (`SCALE_RULES.rewardMs`), depuis `at`. La note suivante (`next`) la clôt.
+ */
+export interface ScaleReward {
+  id: number
+  at: number
+  bonus: number
 }
 
 /**
@@ -332,6 +348,8 @@ export interface GameState {
   scaleRun: ScaleRunState | null
   /** Issue du dernier parcours de gamme, ou `null`. */
   lastScaleRun: ScaleRunOutcome | null
+  /** Supplément d'un parcours sans faute en cours d'annonce, ou `null`. */
+  scaleReward: ScaleReward | null
   /** Début de la pause en cours (`performance.now()`), ou `null` : le temps court. */
   pausedAt: number | null
   /** Temps de pause cumulé depuis le lancement (ms), hors pause en cours. */

@@ -135,7 +135,7 @@ export const TRIAD_RULES = {
 /**
  * Bonus de mode, seconde étape : une triade réussie dessine sur le manche la
  * forme de gamme qui la prolonge ; le joueur la parcourt du grave à l'aigu,
- * jusqu'au bout. Le temps de la partie est suspendu pendant le parcours, qui ne
+ * jusqu'au bout, ou jusqu'à sa première faute, qui l'interrompt. Le temps de la partie est suspendu pendant le parcours, qui ne
  * compte pas pour la progression.
  */
 export const SCALE_RULES = {
@@ -149,11 +149,16 @@ export const SCALE_RULES = {
   /**
    * Délai de chaque note du parcours (ms), égrené par un anneau comme celui des
    * triades : le temps de la partie est suspendu, mais pas celui des notes.
-   * Anneau vide, la note est manquée et le parcours passe à la suivante.
+   * Anneau vide, la note est manquée et le parcours s'arrête là.
    */
   noteMs: 5000,
   /** Supplément pour un parcours sans faute. */
   perfectBonus: 1000,
+  /**
+   * Annonce du supplément (ms) : son montant s'abat en grand sur le manche, le
+   * temps de la partie toujours figé ; brève, pour ne pas casser l'élan.
+   */
+  rewardMs: 1100,
 } as const
 
 /**
