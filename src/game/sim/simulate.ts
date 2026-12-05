@@ -1,4 +1,4 @@
-import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, TRIAD_RULES } from '@/game/config'
+import { ASSIST_RULES, GAME_FEEL, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import {
   createAssistChallenge,
   createChallenge,
@@ -200,9 +200,11 @@ export function simulateClassicGame(
             }),
         ])
       } else {
-        const nextAt =
-          revealedAt +
-          (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
+        // Parcours sans faute : la note suivante attend la fin de l'annonce du supplément.
+        const nextAt = state.scaleReward
+          ? state.scaleReward.at + SCALE_RULES.rewardMs
+          : revealedAt +
+            (state.lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs)
         events.push([nextAt, advance])
       }
     }

@@ -55,6 +55,7 @@ export function createInitialState(levelIndex = 0): GameState {
     lastTriad: null,
     scaleRun: null,
     lastScaleRun: null,
+    scaleReward: null,
     pausedAt: null,
     pausedMs: 0,
     perks: NO_PERKS,
@@ -90,7 +91,9 @@ function isExpired(state: GameState, now: number): boolean {
  * `canStartTriad`) arrive avec une note (`next`) : ses trois notes comptent
  * normalement et nourrissent le combo, sans le coup de pouce ; le combo la
  * traverse sans s'éteindre. Réussie, elle ouvre le parcours de gamme
- * (`scaleRun`) : le temps se suspend (`pausedAt`) jusqu'à sa dernière note.
+ * (`scaleRun`) : le temps se suspend (`pausedAt`) jusqu'à sa dernière note, ou
+ * sa première faute ; sans faute, il reste figé le temps d'annoncer le
+ * supplément (`scaleReward`), jusqu'à la note suivante.
  * Pendant toute pause (annonce de triade, parcours), la jauge du combo est
  * figée, puis reprend où elle s'était arrêtée (`resumeCombo`). Les
  * multiplicateurs ne se cumulent jamais.
@@ -352,9 +355,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'next': {
       if (state.phase !== 'playing' || !state.locked) return state
-      // Fin d'une annonce (triade, médiator neuf) : le temps reprend, la pause
-      // est décomptée, et la jauge du combo repart où elle s'était figée.
-      const announced = state.triadIntro !== null || state.revival !== null
+      // Fin d'une annonce (triade, médiator neuf, supplément de gamme) : le temps
+      // reprend, la pause est décomptée, et la jauge du combo repart où elle s'était figée.
+      const announced =
+        state.triadIntro !== null || state.revival !== null || state.scaleReward !== null
       const pausedFor = announced ? action.now - (state.pausedAt ?? action.now) : 0
       const shown: GameState = {
         ...state,
@@ -366,6 +370,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           ? {
               triadIntro: null,
               revival: null,
+              scaleReward: null,
               pausedAt: null,
               pausedMs: state.pausedMs + pausedFor,
               combo: resumeCombo(state.combo, pausedFor),
@@ -405,7 +410,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     }
 
     case 'scaleNoteTimeUp': {
-      // Anneau vide : la note du parcours est manquée, le parcours passe à la suivante.
+      // Anneau vide : la note du parcours est manquée, le parcours s'arrête là.
       const scaleDeadline = scaleNoteDeadlineAt(state)
       if (scaleDeadline === null || action.now < scaleDeadline || !state.scaleRun) return state
       return guessScaleNote(state, state.scaleRun, null, scaleDeadline)
@@ -437,6 +442,10 @@ function resume(state: GameState, now: number): GameState {
     challengeShownAt: shift(state.challengeShownAt),
     triadIntro: state.triadIntro && { ...state.triadIntro, at: state.triadIntro.at + suspendedFor },
     revival: state.revival && { ...state.revival, at: state.revival.at + suspendedFor },
+    scaleReward: state.scaleReward && {
+      ...state.scaleReward,
+      at: state.scaleReward.at + suspendedFor,
+    },
     pausedMs: running ? state.pausedMs + suspendedFor : state.pausedMs,
     combo: running ? resumeCombo(state.combo, suspendedFor) : state.combo,
   }
@@ -639,11 +648,12 @@ function advanceTriad(
 
 /**
  * Réponse à une note du parcours de gamme : juste, elle se paie au barème de son
- * temps de réaction, comme toute réponse, mais sans multiplicateur ; rien sinon
- * (ni sur une fausse note, ni quand son anneau se vide, `pc` nul), et le
- * parcours continue jusqu'au bout. Ni progression, ni série, ni
- * erreur comptée pour la partie, ni combo : sa jauge reste figée. À la dernière note, le supplément d'un
- * parcours sans faute s'ajoute et le temps reprend.
+ * temps de réaction, comme toute réponse, mais sans multiplicateur. Fausse, ou
+ * laissée filer (anneau vide, `pc` nul), elle ne rapporte rien et interrompt le
+ * parcours : la bonne note est révélée, puis le temps reprend. Ni progression,
+ * ni série, ni erreur comptée pour la partie, ni combo : sa jauge reste figée.
+ * Au bout d'un parcours sans faute, le supplément s'ajoute et s'annonce
+ * (`scaleReward`) : le temps reste figé jusqu'à la note suivante.
  */
 function guessScaleNote(
   state: GameState,
@@ -681,7 +691,7 @@ function guessScaleNote(
   const outcomes = [...run.outcomes, correct ? ('hit' as const) : ('miss' as const)]
   const common = { locked: true, lastResult: result, results: [...state.results, result] }
 
-  if (run.step + 1 < run.notes.length) {
+  if (correct && run.step + 1 < run.notes.length) {
     return {
       ...state,
       ...common,
@@ -689,26 +699,33 @@ function guessScaleNote(
       scaleRun: { ...run, step: run.step + 1, outcomes, points: run.points + points },
     }
   }
+  // Dernière note jouée juste, ou première faute : le parcours s'achève.
   const hits = outcomes.filter((o) => o === 'hit').length
-  const perfect = hits === run.notes.length
+  const perfect = correct
   const bonus = perfect ? Math.round(SCALE_RULES.perfectBonus * scaleBonusFactor(state)) : 0
-  const total = run.points + points + bonus
-  const pausedFor = Math.max(0, now - (state.pausedAt ?? now))
-  return {
+  const outcome = {
+    id: challenge.id,
+    root: run.root,
+    quality: run.quality,
+    kind: run.kind,
+    hits,
+    total: run.notes.length,
+    points: run.points + points + bonus,
+    perfect,
+    bonus,
+  }
+  const ended = {
     ...state,
     ...common,
     score: state.score + points + bonus,
     scaleRun: null,
-    lastScaleRun: {
-      id: challenge.id,
-      root: run.root,
-      quality: run.quality,
-      kind: run.kind,
-      hits,
-      total: run.notes.length,
-      points: total,
-      perfect,
-    },
+    lastScaleRun: outcome,
+  }
+  // Sans faute : le supplément s'annonce, partie toujours en pause.
+  if (perfect) return { ...ended, scaleReward: { id: challenge.id, at: now, bonus } }
+  const pausedFor = Math.max(0, now - (state.pausedAt ?? now))
+  return {
+    ...ended,
     // Fin de la pause : le temps, et la jauge du combo, reprennent où ils s'étaient arrêtés.
     pausedMs: state.pausedMs + pausedFor,
     pausedAt: null,

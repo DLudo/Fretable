@@ -37,6 +37,7 @@ import { Piano, type PianoFeedback } from './piano'
 import { StartCountdown } from './StartCountdown'
 import { ReviveIntro } from './ReviveIntro'
 import { ScaleBanner } from './ScaleBanner'
+import { ScaleReward } from './ScaleReward'
 import { ScorePopLayer } from './score-pops'
 import { TriadBanner } from './TriadBanner'
 import { TunerBanner } from './TunerBanner'
@@ -464,6 +465,12 @@ export function GameScreen({
         </div>
         {/* Annonce d'une triade : la partie est en pause le temps qu'elle passe. */}
         <TriadIntro intro={playing ? state.triadIntro : null} suspended={suspended} />
+        {/* Parcours de gamme sans faute : le supplément s'abat sur le manche, partie en pause. */}
+        <ScaleReward
+          reward={playing ? state.scaleReward : null}
+          suspended={suspended}
+          scoreBoost={scoreBoost}
+        />
         {/* Médiator neuf : la résurrection s'annonce, partie en pause. */}
         <ReviveIntro revival={playing ? state.revival : null} />
         <LevelOverlay

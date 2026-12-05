@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { SCALE_RULES, SCORING, TRIAD_RULES } from '@/game/config'
+import { HERO_RULES, SCALE_RULES, SCORING, TRIAD_RULES } from '@/game/config'
 import { rateGame, retainedScore } from '@/game/engine/rating'
 import { gameReducer } from '@/game/engine/reducer'
 import { basePoints } from '@/game/engine/scoring'
@@ -134,19 +134,15 @@ describe('parcours de gamme en partie', () => {
     expect(missed.pausedAt).toBeNull()
   })
 
-  it('va au bout de la forme, sans compter pour la progression', () => {
+  it('va au bout de la forme sans faute, sans compter pour la progression', () => {
     let s = running
     const before = { correctCount: s.correctCount, mistakes: s.mistakes, streak: s.streak }
-    for (let i = 0; i < shape.notes.length; i++) s = play(s, 300, i !== 4)
+    for (let i = 0; i < shape.notes.length; i++) s = play(s, 300)
     expect(s.scaleRun).toBeNull()
     expect(s).toMatchObject(before)
-    expect(s.lastScaleRun).toMatchObject({
-      hits: shape.notes.length - 1,
-      total: shape.notes.length,
-      perfect: false,
-      points: (shape.notes.length - 1) * basePoints(300),
-    })
-    // Le temps reprend, repoussé de la durée de la pause.
+    expect(s.lastScaleRun).toMatchObject({ hits: shape.notes.length, perfect: true })
+    // Le temps reprend, repoussé de la durée de la pause, annonce du supplément comprise.
+    expect(s.scaleReward).toBeNull()
     expect(s.pausedAt).toBeNull()
     expect(s.pausedMs).toBeGreaterThan(0)
     expect(deadlineAt(s)).toBe(s.startedAt! + level.durationMs + s.pausedMs)
@@ -158,6 +154,30 @@ describe('parcours de gamme en partie', () => {
       ...running.combo!,
       endsAt: running.combo!.endsAt + s.pausedMs - running.pausedMs,
     })
+  })
+
+  it('s’interrompt à la première fausse note', () => {
+    let s = running
+    const before = { correctCount: s.correctCount, mistakes: s.mistakes, streak: s.streak }
+    for (let i = 0; i < 4; i++) s = play(s, 300)
+    const t = s.challengeShownAt! + 300
+    const wrong = ((s.challenge!.pc + 1) % 12) as PitchClass
+    s = gameReducer(s, { type: 'guess', pc: wrong, now: t })
+    expect(s.lastResult).toMatchObject({ correct: false, points: 0, bonus: 'scale' })
+    expect(s.scaleRun).toBeNull()
+    expect(s.scaleReward).toBeNull()
+    expect(s).toMatchObject(before)
+    expect(s.lastScaleRun).toMatchObject({
+      hits: 4,
+      total: shape.notes.length,
+      perfect: false,
+      bonus: 0,
+      points: 4 * basePoints(300),
+    })
+    // Le temps reprend dès la faute ; la révélation de la bonne note court sur le temps de jeu.
+    expect(s.pausedAt).toBeNull()
+    expect(deadlineAt(s)).toBe(s.startedAt! + level.durationMs + s.pausedMs)
+    expect(s.pausedMs - running.pausedMs).toBe(t - running.pausedAt!)
   })
 
   describe('anneau de chaque note', () => {
@@ -173,7 +193,7 @@ describe('parcours de gamme en partie', () => {
       ).toBeNull()
     })
 
-    it('manque la note quand l’anneau se vide, et passe à la suivante', () => {
+    it('manque la note quand l’anneau se vide, et interrompt le parcours', () => {
       expect(gameReducer(running, { type: 'scaleNoteTimeUp', now: deadline - 1 })).toBe(running)
       const s = gameReducer(running, { type: 'scaleNoteTimeUp', now: deadline })
       expect(s.lastResult).toMatchObject({
@@ -184,8 +204,9 @@ describe('parcours de gamme en partie', () => {
         at: deadline,
         bonus: 'scale',
       })
-      expect(s).toMatchObject({ locked: true, score: running.score })
-      expect(s.scaleRun).toMatchObject({ step: 1, outcomes: ['miss'] })
+      expect(s).toMatchObject({ locked: true, score: running.score, pausedAt: null })
+      expect(s.scaleRun).toBeNull()
+      expect(s.lastScaleRun).toMatchObject({ hits: 0, perfect: false, bonus: 0 })
     })
 
     it('refuse une réponse arrivée après l’échéance, même juste', () => {
@@ -196,17 +217,6 @@ describe('parcours de gamme en partie', () => {
       })
       expect(late.lastResult).toMatchObject({ guess: null, correct: false, at: deadline })
     })
-
-    it('perd le supplément sans faute sur une note laissée filer', () => {
-      let s = gameReducer(running, { type: 'scaleNoteTimeUp', now: deadline })
-      s = gameReducer(s, {
-        type: 'next',
-        challenge: scaleChallenge(++id, s.scaleRun!, s.scaleRun!.step),
-        now: deadline + 400,
-      })
-      for (let i = 1; i < shape.notes.length; i++) s = play(s, 300)
-      expect(s.lastScaleRun).toMatchObject({ perfect: false, hits: shape.notes.length - 1 })
-    })
   })
 
   it('récompense un parcours sans faute', () => {
@@ -214,8 +224,59 @@ describe('parcours de gamme en partie', () => {
     const scoreBefore = s.score
     for (let i = 0; i < shape.notes.length; i++) s = play(s, 300)
     const expected = shape.notes.length * basePoints(300) + SCALE_RULES.perfectBonus
-    expect(s.lastScaleRun).toMatchObject({ perfect: true, points: expected })
+    expect(s.lastScaleRun).toMatchObject({
+      perfect: true,
+      points: expected,
+      bonus: SCALE_RULES.perfectBonus,
+    })
     expect(s.score - scoreBefore).toBe(expected)
+  })
+
+  describe('annonce du supplément sans faute', () => {
+    /** Toutes les notes justes, sauf la dernière, pas encore jouée. */
+    let before = running
+    for (let i = 0; i < shape.notes.length - 1; i++) before = play(before, 300)
+    const endAt = before.challengeShownAt! + 300
+    const ended = gameReducer(before, { type: 'guess', pc: before.challenge!.pc, now: endAt })
+
+    it('s’affiche, le temps toujours figé', () => {
+      expect(ended.scaleRun).toBeNull()
+      expect(ended.scaleReward).toEqual({
+        id: before.challenge!.id,
+        at: endAt,
+        bonus: SCALE_RULES.perfectBonus,
+      })
+      expect(ended.pausedAt).toBe(running.pausedAt)
+      expect(deadlineAt(ended)).toBeNull()
+      expect(remainingMs(ended, endAt)).toBe(remainingMs(ended, endAt + 60_000))
+    })
+
+    it('se clôt avec la note suivante, qui relance le temps', () => {
+      const resumeAt = endAt + SCALE_RULES.rewardMs
+      const next = gameReducer(ended, {
+        type: 'next',
+        challenge: { id: 999, stringIndex: 0, fret: 1, pc: 5 },
+        now: resumeAt,
+      })
+      expect(next.scaleReward).toBeNull()
+      expect(next.pausedAt).toBeNull()
+      expect(next.pausedMs).toBe(running.pausedMs + resumeAt - running.pausedAt!)
+    })
+
+    it('attend la reprise d’une partie suspendue', () => {
+      const suspended = gameReducer(ended, { type: 'suspend', now: endAt + 200 })
+      const resumed = gameReducer(suspended, { type: 'resume', now: endAt + 5200 })
+      expect(resumed.scaleReward!.at).toBe(endAt + 5000)
+      expect(resumed.pausedAt).toBe(running.pausedAt)
+    })
+
+    it('suit le facteur des héros', () => {
+      const hero = { ...before, perks: { ...before.perks, hero: 'nail-butcher' as const } }
+      const s = gameReducer(hero, { type: 'guess', pc: hero.challenge!.pc, now: endAt })
+      expect(s.scaleReward!.bonus).toBe(
+        Math.round(SCALE_RULES.perfectBonus * HERO_RULES.nailButcher.scoreFactor),
+      )
+    })
   })
 
   it('paie chaque note au barème de son temps de réaction, sans multiplicateur', () => {
