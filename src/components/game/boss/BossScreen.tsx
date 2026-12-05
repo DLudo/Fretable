@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import { playCritical, playVictory, useComboSounds } from '@/audio'
 import { Fretboard } from '@/components/game/fretboard'
 import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
 import { ReviveIntro } from '@/components/game/ReviveIntro'
@@ -287,6 +288,15 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   useEffect(() => {
     if (lastHit) impactOf(lastHit)
   }, [lastHit])
+  // Son : un « Parfait » est un coup critique ; le combo a ses effets, comme en partie classique.
+  useEffect(() => {
+    if (lastHit?.judgement === 'perfect') playCritical()
+  }, [lastHit])
+  // Le boss tombe : la cadence de victoire.
+  const won = state.phase === 'won'
+  useEffect(() => {
+    if (won) playVictory()
+  }, [won])
   // Dernier jugement, série et notes changent ensemble : une révélation par jugement.
   // Une note bonus qui passe sans révélation laisse la précédente en place (un
   // résultat nul effacerait toutes les révélations en cours).
@@ -329,6 +339,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   // Combo : l'aura bleue du mode classique, puis enflammée. Elle garde la couleur
   // de son dernier palier le temps de s'éteindre, et passe sous fantômes et révélations.
   const tier = playing ? bossComboTier(combo) : null
+  useComboSounds(tier)
   const [auraTier, setAuraTier] = useState<BossComboTier>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
   const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA

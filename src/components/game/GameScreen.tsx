@@ -13,6 +13,7 @@ import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
+import { useGameSounds } from '@/audio'
 import { consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
 import {
   answerOf,
@@ -377,6 +378,10 @@ export function GameScreen({
   // temps de s'éteindre.
   const comboActive = playing && state.combo !== null
   const tier = playing ? comboTier(state) : null
+  // Son : la case sonne sur une bonne réponse, la corde s'étouffe sur une erreur ;
+  // une nappe tient l'accord du fil harmonique tant que la partie se joue, et
+  // combo comme coup critique ont leur effet.
+  useGameSounds(game.events, game.tuning, playing && !suspended, tier)
   const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
   const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA

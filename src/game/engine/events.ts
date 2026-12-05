@@ -1,3 +1,4 @@
+import type { PitchClass } from '@/game/music/notes'
 import type {
   AssistState,
   Challenge,
@@ -39,6 +40,12 @@ export interface GameEventMap {
   scaleRun: ScaleRunState | null
   /** Issue d'un parcours de gamme, à sa dernière note. */
   scaleResult: ScaleRunOutcome
+  /**
+   * Accord du fil harmonique sur lequel se joue la note qui apparaît (ou celui
+   * de la triade annoncée) : la nappe le tient. Diffusé à chaque note ordinaire
+   * tirée, même inchangé.
+   */
+  chord: { root: PitchClass; tones: readonly PitchClass[] }
 }
 
 type Handler<T> = (payload: T) => void
