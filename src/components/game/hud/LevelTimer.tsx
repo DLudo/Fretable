@@ -8,6 +8,7 @@ import { useCountdown, type CountdownState } from '@/game/engine/useCountdown'
 import { cn } from '@/lib/utils'
 import { ease } from '@/theme/motion'
 import { formatClock, formatClockSpoken } from './format'
+import { TimeRunningOutGlow } from './TimeRunningOutGlow'
 
 export interface LevelTimerProps {
   state: CountdownState
@@ -66,6 +67,9 @@ export function LevelTimer({ state, className, barClassName }: LevelTimerProps):
   // Clé changée à chaque seconde entamée en zone critique : le libellé est remonté et pulse.
   const beat = critical && state.phase === 'playing' && !paused ? Math.ceil(remaining / 1000) : 0
   const pulse = beat > 0 && !reduceMotion
+  // Dernier quart du temps : un liseré rouge pulse sur le pourtour de l'écran.
+  const running = state.phase === 'playing' && state.startedAt !== null && !paused
+  const runningOut = running && remaining > 0 && ratio <= GAME_FEEL.runningOutRatio
 
   return (
     <>
@@ -146,6 +150,8 @@ export function LevelTimer({ state, className, barClassName }: LevelTimerProps):
           style={{ transform: `scaleX(${ratio})` }}
         />
       </span>
+
+      <TimeRunningOutGlow active={runningOut} critical={critical} />
     </>
   )
 }

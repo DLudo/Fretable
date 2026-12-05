@@ -16,6 +16,11 @@ export const GAME_FEEL = {
   defeatDelayMs: 950,
   /** En dessous de ce temps restant, le timer passe en alerte (ms). */
   criticalTimeMs: 10_000,
+  /**
+   * Part du temps restant (0–1) sous laquelle un liseré rouge pulse sur le
+   * pourtour de l'écran ; il s'accélère sous `criticalTimeMs`.
+   */
+  runningOutRatio: 0.25,
   /** Série au-delà de laquelle l'intensité des effets est maximale. */
   maxStreakIntensity: 6,
   /**
