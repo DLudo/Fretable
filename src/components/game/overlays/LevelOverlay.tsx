@@ -16,7 +16,7 @@ import type { CoinReceipt } from '@/game/coins'
 import { NOTATION } from '@/game/config'
 import { levelRules, type LevelRule } from '@/components/game/level-rules'
 import { rateGame } from '@/game/engine/rating'
-import { livesLeft } from '@/game/engine/modifiers'
+import { isUntimed, livesLeft } from '@/game/engine/modifiers'
 import { gameReactionMs, playedMs } from '@/game/engine/selectors'
 import { remainingMs } from '@/game/engine/useCountdown'
 import type { GameState } from '@/game/engine/types'
@@ -149,7 +149,11 @@ function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
   return (
     <Panel
       title={title}
-      description={`Trouve ${level.targetCount} notes en ${formatDurationWords(level.durationMs)}.`}
+      description={
+        isUntimed(level)
+          ? `Trouve ${level.targetCount} notes, chacune avant que son anneau ne se vide.`
+          : `Trouve ${level.targetCount} notes en ${formatDurationWords(level.durationMs)}.`
+      }
       actions={
         <>
           <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>

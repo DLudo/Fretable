@@ -10,6 +10,16 @@ export function noteWindowMs(level: Pick<LevelConfig, 'modifiers'>): number | nu
 }
 
 /**
+ * Partie sans compte à rebours : celle dont le niveau pose un anneau sur chaque
+ * note. Elle se gagne à la dernière note trouvée et ne se perd qu'à la dernière
+ * vie ; `durationMs` n'y sert plus que de budget pour les étoiles. L'anneau d'un
+ * héros, lui, laisse courir le chrono.
+ */
+export function isUntimed(level: Pick<LevelConfig, 'modifiers'>): boolean {
+  return noteWindowMs(level) !== null
+}
+
+/**
  * Anneau de chaque note ordinaire (ms) : celui du niveau, ou celui du héros
  * (`Perks.ringMs`), le plus court des deux ; `null` sans anneau.
  */
@@ -30,36 +40,49 @@ export function activeMs(
   return Math.max(0, end - state.startedAt - state.pausedMs)
 }
 
+/** Avancée d'une partie, qui règle la section d'une révision. */
+export interface SectionProgress {
+  /** Temps de jeu écoulé (ms), pauses déduites. */
+  elapsedMs: number
+  /** Notes trouvées. */
+  correctCount: number
+}
+
+type SectionLevel = Pick<LevelConfig, 'durationMs' | 'targetCount' | 'modifiers'>
+
 /**
  * Section en cours d'une révision (index dans `modifiers.sections`) : chacune
- * occupe une part égale de la durée du niveau ; le temps accordé en plus
- * prolonge la dernière. `null` hors révision.
+ * occupe une part égale de la durée du niveau, le temps accordé en plus
+ * prolongeant la dernière ; sans compte à rebours (`isUntimed`), une part
+ * égale des notes à trouver. `null` hors révision.
  */
-export function sectionIndex(
-  level: Pick<LevelConfig, 'durationMs' | 'modifiers'>,
-  elapsedMs: number,
-): number | null {
+export function sectionIndex(level: SectionLevel, progress: SectionProgress): number | null {
   const sections = level.modifiers?.sections
   if (!sections?.length) return null
-  const length = level.durationMs / sections.length
-  return Math.min(sections.length - 1, Math.max(0, Math.floor(elapsedMs / length)))
+  const index = isUntimed(level)
+    ? Math.floor(progress.correctCount / (level.targetCount / sections.length))
+    : Math.floor(progress.elapsedMs / (level.durationMs / sections.length))
+  return Math.min(sections.length - 1, Math.max(0, index))
 }
 
 /** Plage de cases où tombent les notes à cet instant : la section en cours d'une révision, sinon celle du niveau. */
 export function drawRange(
-  level: Pick<LevelConfig, 'durationMs' | 'frets' | 'modifiers'>,
-  elapsedMs: number,
+  level: SectionLevel & Pick<LevelConfig, 'frets'>,
+  progress: SectionProgress,
 ): FretRange {
-  const index = sectionIndex(level, elapsedMs)
+  const index = sectionIndex(level, progress)
   return index === null ? level.frets : level.modifiers!.sections![index]
 }
 
 /** Le niveau tel que le tirage le voit à `now` : cases de la section en cours, s'il y a lieu. */
 export function drawLevel(
-  state: Pick<GameState, 'level' | 'startedAt' | 'pausedMs' | 'pausedAt'>,
+  state: Pick<GameState, 'level' | 'startedAt' | 'pausedMs' | 'pausedAt' | 'correctCount'>,
   now: number,
 ): LevelConfig {
-  const frets = drawRange(state.level, activeMs(state, now))
+  const frets = drawRange(state.level, {
+    elapsedMs: activeMs(state, now),
+    correctCount: state.correctCount,
+  })
   return frets === state.level.frets ? state.level : { ...state.level, frets }
 }
 

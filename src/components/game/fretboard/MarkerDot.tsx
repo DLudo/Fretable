@@ -52,6 +52,11 @@ interface MarkerDotProps {
   countdownEndsAt?: number
   /** Délai écoulé : l'anneau, vide, passe au gris (le « ×2 » est perdu). */
   countdownSpent?: boolean
+  /**
+   * Teinte de l'anneau : `bonus` (vert acide) pour les anneaux bonus (triade,
+   * gamme, héros) ; `guardian` (rouge pourpre) pour celui d'un gardien.
+   */
+  countdownTone?: 'bonus' | 'guardian'
   /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
   heart?: boolean
   reduceMotion: boolean
@@ -165,6 +170,7 @@ export function MarkerDot({
   variant = 'default',
   countdownMs,
   countdownEndsAt,
+  countdownTone = 'bonus',
   countdownSpent = false,
   heart = false,
   reduceMotion,
@@ -247,7 +253,11 @@ export function MarkerDot({
             fill="none"
             className={cn(
               'transition-[stroke] duration-300',
-              countdownSpent ? 'stroke-muted-foreground' : 'stroke-triad-foreground',
+              countdownSpent
+                ? 'stroke-muted-foreground'
+                : countdownTone === 'guardian'
+                  ? 'stroke-guardian-ring-foreground'
+                  : 'stroke-triad-foreground',
             )}
             strokeWidth={r * 0.4}
           />
@@ -257,7 +267,7 @@ export function MarkerDot({
             // d'une montre, comme balayé par une trotteuse.
             d={`M ${top.x} ${top.y} A ${ring} ${ring} 0 1 0 ${bottom.x} ${bottom.y} A ${ring} ${ring} 0 1 0 ${top.x} ${top.y}`}
             fill="none"
-            className="stroke-triad"
+            className={countdownTone === 'guardian' ? 'stroke-guardian-ring' : 'stroke-triad'}
             strokeWidth={r * 0.24}
             initial={{ pathLength: remaining }}
             animate={{ pathLength: 0 }}

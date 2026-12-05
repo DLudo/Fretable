@@ -97,7 +97,9 @@ export function retainedScore(results: readonly GuessResult[]): number {
 
 /**
  * Part du temps du niveau restante à la fin de la partie, sans le temps accordé
- * et sans les pauses (parcours de gamme).
+ * et sans les pauses (parcours de gamme). Sans compte à rebours (partie à
+ * anneau), `durationMs` sert de budget : le temps de jeu s'y mesure de même,
+ * réactions, révélations et erreurs comprises.
  */
 export function remainingShare(
   state: Pick<GameState, 'level' | 'startedAt' | 'endedAt'> & Partial<Pick<GameState, 'pausedMs'>>,

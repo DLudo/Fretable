@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 
 import { COMBO_RULES, GUARDIAN_RULES } from '@/game/config'
+import { isUntimed } from '@/game/engine/modifiers'
 import type { LevelConfig } from '@/game/levels/levels'
 
 /** Une règle propre à un niveau, telle que l'annoncent sa carte et son écran de départ. */
@@ -24,6 +25,9 @@ export interface LevelRule {
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
+
+/** Rang d'une erreur, en toutes lettres. */
+const ORDINAL_WORDS: Record<number, string> = { 3: 'troisième', 4: 'quatrième', 5: 'cinquième' }
 
 const SECONDS = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** Durée en secondes, sans décimale superflue (« 5 s », « 4,9 s »). */
@@ -67,7 +71,7 @@ export function levelRules(level: LevelConfig): LevelRule[] {
       id: 'ring',
       icon: Timer,
       title: 'Anneau',
-      text: `${seconds(m.ringMs)} par note : l’anneau vide, la note est manquée et compte comme une erreur.`,
+      text: `${seconds(m.ringMs)} par note : l’anneau vide, la note est manquée et compte comme une erreur. Pas de chrono : seules tes vies peuvent mettre fin à la partie.`,
     })
   }
   if (m.sections?.length) {
@@ -75,7 +79,11 @@ export function levelRules(level: LevelConfig): LevelRule[] {
       id: 'sections',
       icon: Columns3,
       title: 'Révision',
-      text: `Cases ${m.sections.map((s) => `${s.min} à ${s.max}`).join(', puis ')} : ${seconds(level.durationMs / m.sections.length)} chacune.`,
+      text: `Cases ${m.sections.map((s) => `${s.min} à ${s.max}`).join(', puis ')} : ${
+        isUntimed(level)
+          ? `${count(Math.round(level.targetCount / m.sections.length), 'note')} environ`
+          : seconds(level.durationMs / m.sections.length)
+      } chacune.`,
     })
   }
   if (m.fullScale) {
@@ -91,7 +99,7 @@ export function levelRules(level: LevelConfig): LevelRule[] {
       id: 'lives',
       icon: Heart,
       title: `${count(m.lives, 'vie')}`,
-      text: `La ${m.lives === 3 ? 'troisième' : `${m.lives}e`} erreur, note manquée comprise, met fin à la partie. Une note entourée d’un petit cœur rend une vie perdue.`,
+      text: `La ${ORDINAL_WORDS[m.lives] ?? `${m.lives}e`} erreur, note manquée comprise, met fin à la partie. Une note entourée d’un petit cœur rend une vie perdue.`,
     })
   }
   if (m.coinMultiplier !== undefined) {

@@ -137,6 +137,7 @@ const GROUPS = [
   [/^combo/, 'combo'],
   [/^assist/, 'assist'],
   [/^triad/, 'triad'],
+  [/^guardian-ring/, 'guardian-ring'],
   [/^rating/, 'rating'],
   [/^coin/, 'coin'],
   [/^heat/, 'stats'],

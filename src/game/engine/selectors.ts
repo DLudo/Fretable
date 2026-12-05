@@ -1,5 +1,5 @@
 import { GAME_FEEL, GUARDIAN_RULES, SCALE_RULES } from '@/game/config'
-import { noteWindowFor } from './modifiers'
+import { isUntimed, noteWindowFor } from './modifiers'
 import type { GameState, GuessResult } from './types'
 
 /** Temps imparti à la partie (ms) : celui du niveau, plus le temps accordé en cours de route. */
@@ -8,9 +8,10 @@ export function totalDurationMs(state: Pick<GameState, 'level' | 'bonusTimeMs'>)
 }
 
 /**
- * Échéance (`performance.now()`) de la partie, ou `null` avant le départ et
- * pendant une pause ou une suspension (le temps ne court pas). Les pauses
- * passées la repoussent d'autant.
+ * Échéance (`performance.now()`) de la partie, ou `null` avant le départ,
+ * pendant une pause ou une suspension (le temps ne court pas), et dans une
+ * partie sans compte à rebours (`isUntimed`). Les pauses passées la repoussent
+ * d'autant.
  */
 export function deadlineAt(
   state: Pick<
@@ -18,7 +19,12 @@ export function deadlineAt(
     'level' | 'bonusTimeMs' | 'startedAt' | 'pausedAt' | 'pausedMs' | 'suspendedAt'
   >,
 ): number | null {
-  if (state.startedAt === null || state.pausedAt !== null || state.suspendedAt !== null) {
+  if (
+    state.startedAt === null ||
+    state.pausedAt !== null ||
+    state.suspendedAt !== null ||
+    isUntimed(state.level)
+  ) {
     return null
   }
   return state.startedAt + totalDurationMs(state) + state.pausedMs

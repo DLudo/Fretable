@@ -76,6 +76,9 @@
   --triad: #b6f43d;
   --triad-foreground: oklch(0.24 0.07 128);
   --triad-glow: color-mix(in oklab, var(--triad) 70%, transparent);
+  /* — Anneau de gardien — rouge pourpre : délai de chaque note d'un gardien, distinct des anneaux bonus (vert acide) */
+  --guardian-ring: oklch(0.56 0.21 0);
+  --guardian-ring-foreground: oklch(0.2 0.07 0);
   /* — Boss final — fantômes et couloirs, tracés sur la touche comme hors du manche */
   --boss-ghost: var(--foreground);
 
@@ -191,6 +194,8 @@
   --color-triad-foreground: var(--triad-foreground);
   --color-triad-glow: var(--triad-glow);
   --color-triad-ink: var(--triad-ink);
+  --color-guardian-ring: var(--guardian-ring);
+  --color-guardian-ring-foreground: var(--guardian-ring-foreground);
   --color-revive: var(--revive);
   --color-revive-ink: var(--revive-ink);
   --color-revive-glow: var(--revive-glow);

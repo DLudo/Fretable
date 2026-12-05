@@ -28,6 +28,8 @@ export interface FretboardMarker {
   countdownEndsAt?: number
   /** Délai écoulé : l'anneau, vide, passe au gris. */
   countdownSpent?: boolean
+  /** Teinte de l'anneau : vert acide (bonus) ou rouge pourpre (gardien). */
+  countdownTone?: 'bonus' | 'guardian'
   /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
   heart?: boolean
 }
@@ -182,6 +184,7 @@ export function Fretboard({
                 countdownMs={marker.countdownMs}
                 countdownEndsAt={marker.countdownEndsAt}
                 countdownSpent={marker.countdownSpent}
+                countdownTone={marker.countdownTone}
                 heart={marker.heart}
                 reduceMotion={reduceMotion}
               />
