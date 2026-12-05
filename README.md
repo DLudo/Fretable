@@ -24,18 +24,18 @@ npm run dev        # jeu : http://localhost:5173
 ## Règles et contrôles
 
 - **Départ** : chaque partie s'ouvre sur un décompte **3, 2, 1** affiché sur le manche ; la première note apparaît à son terme, et c'est alors seulement que le temps se met à courir. Pendant le décompte, le piano ne répond pas. Rythme et longueur se règlent dans `GAME_FEEL` (`startCountdownFrom`, `startCountdownStepMs`) ; `startCountdownFrom: 0` supprime le décompte.
-- **Paliers** : la progression compte huit mondes, du palier 1 (7 s par note) au palier 8 (0,7 s). Chacun reprend la structure de Hope Smasher (étapes, ressorts, gardiens, boss) et commence à l'allure où finit le précédent. Le jeu s'ouvre au palier 1 ; un palier s'ouvre quand tous les niveaux du précédent sont maîtrisés, ou dès qu'une partie y a été gagnée : un joueur arrivé au palier 4 avant l'ajout des paliers 1 à 3 y reprend là où il en était, et peut toujours jouer ceux-ci. On passe d'un palier à l'autre par les flèches qui encadrent « Palier n / 8 », en haut de l'écran du monde. L'anneau simple vaut 1,25 fois l'allure de la partie « Anneau » (5 s au palier 4), l'anneau serré 1,25 fois celle de sa partie, plus rapide : il reste donc toujours plus court. Le boss règle sa cadence en proportion de l'allure finale du palier. Hors du palier 4, l'allure étalon des trois étoiles suit la racine de l'allure du niveau. Chaque monde porte le nom de son boss, qui devient un **héros** une fois vaincu (voir plus bas).
+- **Paliers** : la progression compte huit mondes, du palier 1 (7 s par note) au palier 8 (0,7 s). Chacun reprend la structure de Hope Smasher (étapes, ressorts, gardiens, boss) et commence à l'allure où finit le précédent. Le jeu s'ouvre au palier 1 ; un palier s'ouvre quand tous les niveaux du précédent sont maîtrisés, ou dès qu'une partie y a été gagnée : un joueur arrivé au palier 4 avant l'ajout des paliers 1 à 3 y reprend là où il en était, et peut toujours jouer ceux-ci. On passe d'un palier à l'autre par les flèches qui encadrent « Palier n / 8 », en haut de l'écran du monde. Dans chaque partie à anneau, l'anneau vaut le plafond de réaction de la partie (la réaction moyenne la plus lente qui la gagnait en 2 minutes) : il se resserre donc avec l'allure. Le boss règle sa cadence en proportion de l'allure finale du palier. Hors du palier 4, l'allure étalon des trois étoiles suit la racine de l'allure du niveau. Chaque monde porte le nom de son boss, qui devient un **héros** une fois vaincu (voir plus bas).
 
-    | Palier | Monde | Allure (entrée → dernier gardien) | Anneau | Boss : une note toutes les |
+    | Palier | Monde | Allure (entrée → dernier gardien) | Anneau du gardien III | Boss : une note toutes les |
     | --- | --- | --- | --- | --- |
-    | 1 | Nail Butcher | 7,0 → 6,1 s | 8,25 s | 3,81 s |
-    | 2 | Aura Crusher | 6,1 → 5,3 s | 7,18 s | 3,31 s |
-    | 3 | Flesh Sacrificer | 5,3 → 4,65 s | 6,26 s | 2,91 s |
-    | 4 | Hope Smasher | 4,65 → 3,2 s | 5 s | 2 s |
-    | 5 | Eater of Sanity | 3,2 → 2,2 s | 3,44 s | 1,38 s |
-    | 6 | Nightmares Bearer | 2,2 → 1,5 s | 2,36 s | 0,94 s |
-    | 7 | Malignant Monstrosity | 1,5 → 1,0 s | 1,6 s | 0,63 s |
-    | 8 | Mentor of Satan | 1,0 → 0,7 s | 1,09 s | 0,44 s |
+    | 1 | Nail Butcher | 7,0 → 6,1 s | 6,27 s | 3,81 s |
+    | 2 | Aura Crusher | 6,1 → 5,3 s | 5,31 s | 3,31 s |
+    | 3 | Flesh Sacrificer | 5,3 → 4,65 s | 4,6 s | 2,91 s |
+    | 4 | Hope Smasher | 4,65 → 3,2 s | 3,23 s | 2 s |
+    | 5 | Eater of Sanity | 3,2 → 2,2 s | 2,2 s | 1,38 s |
+    | 6 | Nightmares Bearer | 2,2 → 1,5 s | 1,49 s | 0,94 s |
+    | 7 | Malignant Monstrosity | 1,5 → 1,0 s | 1 s | 0,63 s |
+    | 8 | Mentor of Satan | 1,0 → 0,7 s | 0,7 s | 0,44 s |
 
 - **Monde et niveaux** : « Jouer » ouvre le monde en cours. Tous suivent le modèle de **Hope Smasher** (palier 4 sur 8, intermédiaire), découpé en étapes, une page chacune, que l'on tourne aux flèches, aux touches ← → ou d'un glissé :
   - **Étape 1, Strings of the swamps** : les notes corde par corde, une partie de 2 minutes pour chacune des six cordes (cases 1 à 12) ;
@@ -50,17 +50,17 @@ npm run dev        # jeu : http://localhost:5173
     | 4 | Angles morts | 4,3 s · 26 | notes tirées dans tes 12 cases les plus fragiles |
     | 5 | Gardien I | 4,0 s · 27 | trois vies |
     | 6 | Répit | 4,3 s · 26 | pièces du score doublées |
-    | 7 | Anneau | 4,0 s · 27 | 5 s par note : l'anneau vide, la note est manquée (une erreur) |
+    | 7 | Anneau | 4,0 s · 27 | 4,04 s par note : l'anneau vide, la note est manquée (une erreur) ; pas de chrono, cinq vies |
     | 8 | Révision | 3,8 s · 29 | cases 1 à 5, puis 5 à 8, puis 8 à 12, 40 s chacune |
     | 9 | Gamme majeure | 3,8 s · 29 | une triade réussie ouvre la gamme complète, majeure ou mineure naturelle, trois notes par corde |
-    | 10 | Gardien II | 3,6 s · 30 | anneau et trois vies |
+    | 10 | Gardien II | 3,6 s · 30 | anneau (3,59 s) et trois vies, sans chrono |
     | 11 | Répit | 3,8 s · 29 | combo de 8 s au lieu de 6 |
-    | 12 | Anneau serré | 3,6 s · 30 | 4,5 s par note : l'anneau vide, la note est manquée |
-    | 13 | Révision en anneau | 3,6 s · 30 | révision et anneau |
-    | 14 | Chaos | 3,4 s · 32 | anneau et angles morts |
-    | 15 | Gardien III | 3,2 s · 33 | anneau serré (4 s par note) et trois vies |
+    | 12 | Anneau serré | 3,6 s · 30 | 3,59 s par note ; pas de chrono, cinq vies |
+    | 13 | Révision en anneau | 3,6 s · 30 | révision (un tiers des notes par position) et anneau (3,59 s) ; cinq vies |
+    | 14 | Chaos | 3,4 s · 32 | anneau (3,34 s) et angles morts ; cinq vies |
+    | 15 | Gardien III | 3,2 s · 33 | anneau (3,23 s par note) et trois vies, sans chrono |
 
-    L'anneau serré vaut 1,25 fois l'allure visée de la partie : chaque note doit tenir dans son anneau, mais aucune cadence n'est imposée, la note suivante venant dès la révélation passée. Les vies comptent les erreurs, notes manquées comprises ; la dernière met fin à la partie (« Plus de vies »), et des cœurs les rappellent dans le bandeau, comme la section en cours d'une révision. Le combo des gardiens peut s'enflammer exactement comme celui du boss : combo en cours, après 10 bonnes réponses d'affilée, les notes suivantes valent le triple (pastille ×3, jauge et halo orangés), jusqu'à la prochaine erreur ou la fin du combo ; les étoiles n'en retiennent que le double. La première victoire sur un gardien rapporte 5 000 pièces de plus (`GUARDIAN_RULES`), une prime qui rejoint celle des étoiles à l'écran de fin ;
+    Une partie à anneau n'a pas de compte à rebours : l'anneau, calé sur le plafond de réaction de la partie, fait de ce qui était une moyenne à tenir la limite de chaque note. La note suivante vient dès la révélation passée ; la partie se gagne à la dernière note trouvée et ne se perd qu'à la dernière vie (trois pour les gardiens, cinq pour les autres). Le coup de pouce n'y est pas offert, et le médiator neuf n'y rend que les vies. Les étoiles mesurent le temps de jeu contre le budget de 2 minutes, comme ailleurs. Les vies comptent les erreurs, notes manquées comprises ; la dernière met fin à la partie (« Plus de vies »), et des cœurs les rappellent dans le bandeau, comme la section en cours d'une révision. Le combo des gardiens peut s'enflammer exactement comme celui du boss : combo en cours, après 10 bonnes réponses d'affilée, les notes suivantes valent le triple (pastille ×3, jauge et halo orangés), jusqu'à la prochaine erreur ou la fin du combo ; les étoiles n'en retiennent que le double. La première victoire sur un gardien rapporte 5 000 pièces de plus (`GUARDIAN_RULES`), une prime qui rejoint celle des étoiles à l'écran de fin ;
   - **Abomination** : le boss final du monde, qui lui donne son nom (Hope Smasher au palier 4, en mode boss), et qui s'affronte une fois les trois étapes maîtrisées.
 
   La difficulté se règle sur un **temps de réaction cible**, 4,65 s pour ce palier : chaque niveau demande autant de notes qu'il en faut pour qu'une partie se gagne tout juste à cette allure, sans erreur, la révélation de chaque bonne réponse (0,42 s) courant sur le temps (`notesForPace`). D'où 9 notes en 45 s et 24 en 2 minutes. Un niveau est maîtrisé quand toutes ses parties sont gagnées, et vaut alors les étoiles de la plus faible ; il débloque le suivant, et ses parties se jouent dans l'ordre. La carte d'un niveau en cours lance sa prochaine partie, celle d'un niveau maîtrisé sa partie la plus faible, pour l'améliorer ; sous la carte d'un niveau de plusieurs parties, une barre découpée en parties montre les étoiles de chacune. La progression est conservée dans le navigateur (`localStorage`). Après une victoire, « Partie suivante » enchaîne aussitôt sur la suivante du même niveau, « Niveau suivant » ouvre le prochain niveau, et « Affronter Hope Smasher » le boss.

@@ -44,7 +44,11 @@ export interface LevelModifiers {
    * (`share`) ou un nombre de cases (`count`).
    */
   focus?: { share: number } | { count: number }
-  /** Anneau sur chaque note ordinaire : délai (ms) ; vide, la note est manquée (une erreur). */
+  /**
+   * Anneau sur chaque note ordinaire : délai (ms) ; vide, la note est manquée
+   * (une erreur). Une partie à anneau n'a pas de compte à rebours : elle se
+   * gagne à la dernière note trouvée et se perd à la dernière vie (voir `isUntimed`).
+   */
   ringMs?: number
   /** Révision : la partie parcourt ces plages de cases, à parts égales de sa durée. */
   sections?: readonly FretRange[]
@@ -112,8 +116,6 @@ export interface World {
   targetReactionMs: number
   /** Allure du dernier gardien (ms) : celle d'entrée du palier suivant. */
   finalReactionMs: number
-  /** Anneau de ce monde (ms) : délai de chaque note ordinaire sous anneau simple. */
-  ringMs: number
   stages: readonly Stage[]
   /**
    * Boss final, à affronter une fois toutes les étapes maîtrisées (mode boss).
@@ -218,10 +220,7 @@ interface NeckGame {
   modifiers?: LevelModifiers
 }
 
-const { weakShare, blindSpots, lives } = MODIFIER_RULES
-
-/** Anneau serré : délai de chaque note (ms), `tightRing` fois l'allure visée. */
-const tightRing = (reactionMs: number) => Math.round(reactionMs * MODIFIER_RULES.tightRing)
+const { weakShare, blindSpots, lives, ringLives } = MODIFIER_RULES
 
 /**
  * Neck of madness, partie par partie, aux allures du palier 4. L'allure monte
@@ -231,11 +230,13 @@ const tightRing = (reactionMs: number) => Math.round(reactionMs * MODIFIER_RULES
  * puis revient combiné. L'acte I travaille la carte du manche, l'acte II la
  * vitesse et les positions, l'acte III les délais serrés, avant-goût du boss.
  * Les autres paliers reprennent ce profil, ramené à leur propre plage
- * d'allures (voir `paceIn`). `ring` marque l'anneau simple du monde ;
- * `tight` l'anneau serré, calculé sur l'allure de la partie.
+ * d'allures (voir `paceIn`). `ring` marque les parties à anneau : chaque note
+ * y tient dans le plafond de réaction de la partie (voir `ringFor`), sans
+ * compte à rebours ; faute de chrono, celles qui n'ont pas de vies en reçoivent
+ * `ringLives`.
  */
 const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
-  ring?: 'ring' | 'tight'
+  ring?: true
   modifiers?: Omit<LevelModifiers, 'ringMs'>
 })[] = [
   { name: 'Échauffement', reactionMs: 4650 },
@@ -244,20 +245,20 @@ const NECK_OF_MADNESS: readonly (Omit<NeckGame, 'modifiers'> & {
   { name: 'Angles morts', reactionMs: 4300, modifiers: { focus: { count: blindSpots } } },
   { name: 'Gardien I', reactionMs: 4000, guardian: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 4300, modifiers: { coinMultiplier: MODIFIER_RULES.coinMultiplier } },
-  { name: 'Anneau', reactionMs: 4000, ring: 'ring' },
+  { name: 'Anneau', reactionMs: 4000, ring: true },
   { name: 'Révision', reactionMs: 3800, modifiers: { sections: POSITIONS } },
   { name: 'Gamme majeure', reactionMs: 3800, modifiers: { fullScale: true } },
-  { name: 'Gardien II', reactionMs: 3600, guardian: true, ring: 'ring', modifiers: { lives } },
+  { name: 'Gardien II', reactionMs: 3600, guardian: true, ring: true, modifiers: { lives } },
   { name: 'Répit', reactionMs: 3800, modifiers: { comboBonusMs: MODIFIER_RULES.comboBonusMs } },
-  { name: 'Anneau serré', reactionMs: 3600, ring: 'tight' },
+  { name: 'Anneau serré', reactionMs: 3600, ring: true },
   {
     name: 'Révision en anneau',
     reactionMs: 3600,
-    ring: 'ring',
+    ring: true,
     modifiers: { sections: POSITIONS },
   },
-  { name: 'Chaos', reactionMs: 3400, ring: 'ring', modifiers: { focus: { count: blindSpots } } },
-  { name: 'Gardien III', reactionMs: 3200, guardian: true, ring: 'tight', modifiers: { lives } },
+  { name: 'Chaos', reactionMs: 3400, ring: true, modifiers: { focus: { count: blindSpots } } },
+  { name: 'Gardien III', reactionMs: 3200, guardian: true, ring: true, modifiers: { lives } },
 ]
 
 /**
@@ -270,17 +271,14 @@ function paceIn(spec: WorldSpec, baseMs: number): number {
 }
 
 /**
- * Anneau simple d'un monde (ms) : `tightRing` fois l'allure de la partie où il
- * apparaît (« Anneau », 4 s au palier 4), soit 5 s au palier 4
- * (`MODIFIER_RULES.ringMs`). L'anneau serré, calculé de même sur des parties
- * plus rapides, reste ainsi toujours plus court. Arrondi à 10 ms.
+ * Anneau d'une partie (ms) : son plafond de réaction (`maxAverageReactionMs`),
+ * arrondi à 10 ms. Sans compte à rebours, ce qui était une moyenne à tenir sur
+ * la partie devient la limite de chaque note ; l'anneau se resserre ainsi
+ * avec l'allure, partie après partie.
  */
-function ringFor(spec: WorldSpec): number {
-  return Math.round(tightRing(paceIn(spec, RING_DEBUT_MS)) / 10) * 10
+function ringFor(level: Pick<LevelConfig, 'targetCount' | 'durationMs'>): number {
+  return Math.round(maxAverageReactionMs(level) / 10) * 10
 }
-
-/** Allure de la partie « Anneau » au palier 4 (ms), où l'anneau apparaît. */
-const RING_DEBUT_MS = 4000
 
 /**
  * Notation d'un niveau hors du palier 4. Au palier 4, l'allure étalon des
@@ -309,7 +307,6 @@ function ratingFor(
 
 /** Fabrique les niveaux d'un monde. */
 function buildWorld(spec: WorldSpec): World {
-  const ringMs = ringFor(spec)
   const paced = (
     level: Omit<LevelConfig, 'targetCount'>,
     reactionMs = spec.fromMs,
@@ -326,7 +323,6 @@ function buildWorld(spec: WorldSpec): World {
     tiers: TIERS,
     targetReactionMs: spec.fromMs,
     finalReactionMs: spec.toMs,
-    ringMs,
     stages: [
       {
         id: id('strings-of-the-swamps'),
@@ -373,30 +369,27 @@ function buildWorld(spec: WorldSpec): World {
         levels: NECK_OF_MADNESS.map(
           ({ name, reactionMs: baseMs, guardian, ring, modifiers }, i) => {
             const reactionMs = paceIn(spec, baseMs)
-            const all: LevelModifiers = {
+            const level = paced(
+              {
+                id: id(`neck-${i + 1}`),
+                number: 5,
+                title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
+                frets: ALL_FRETS,
+                strings: ALL_STRINGS,
+                ...(guardian ? { guardian } : {}),
+                durationMs: NECK_DURATION_MS,
+                ...(modifiers ? { modifiers } : {}),
+              },
+              reactionMs,
+            )
+            if (!ring) return { games: 1, level }
+            // Partie à anneau : chaque note tient dans le plafond, et des vies remplacent le chrono.
+            const ringed: LevelModifiers = {
+              lives: ringLives,
               ...modifiers,
-              ...(ring === 'ring'
-                ? { ringMs }
-                : ring === 'tight'
-                  ? { ringMs: tightRing(reactionMs) }
-                  : {}),
+              ringMs: ringFor(level),
             }
-            return {
-              games: 1,
-              level: paced(
-                {
-                  id: id(`neck-${i + 1}`),
-                  number: 5,
-                  title: `${name} · ${i + 1}/${NECK_OF_MADNESS.length}`,
-                  frets: ALL_FRETS,
-                  strings: ALL_STRINGS,
-                  ...(guardian ? { guardian } : {}),
-                  durationMs: NECK_DURATION_MS,
-                  ...(Object.keys(all).length ? { modifiers: all } : {}),
-                },
-                reactionMs,
-              ),
-            }
+            return { games: 1, level: { ...level, modifiers: ringed } }
           },
         ),
       },

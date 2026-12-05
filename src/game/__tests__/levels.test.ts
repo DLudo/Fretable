@@ -87,7 +87,7 @@ describe('monde Hope Smasher (palier 4)', () => {
     expect(neck.map(({ level }) => level.targetCount)).toEqual([
       24, 24, 26, 26, 27, 26, 27, 29, 29, 30, 29, 30, 30, 32, 33,
     ])
-    expect(neck[14].level.modifiers?.ringMs).toBe(3200 * MODIFIER_RULES.tightRing)
+    expect(neck[14].level.modifiers?.ringMs).toBe(3230)
     expect(WORLD.boss).toMatchObject({ name: 'Hope Smasher', stage: 'Abomination' })
   })
 
@@ -164,16 +164,24 @@ describe('paliers 1 à 8', () => {
     }
   })
 
-  it('resserrent l’anneau avec l’allure, l’anneau serré restant plus court que l’anneau simple', () => {
-    expect(WORLDS.map((world) => world.ringMs)).toEqual([
-      8250, 7180, 6260, 5000, 3440, 2360, 1600, 1090,
-    ])
+  it('calent l’anneau sur le plafond de réaction de chaque partie à anneau, sans chrono', () => {
     for (const world of WORLDS) {
-      const rings = neckOf(world).map((level) => level.modifiers?.ringMs)
-      const tight = [rings[11], rings[14]]
-      expect(rings.filter((ring) => ring === world.ringMs)).toHaveLength(4)
-      for (const ring of tight) expect(ring).toBeLessThan(world.ringMs)
+      const neck = neckOf(world)
+      const ringed = neck.flatMap((level, i) => (level.modifiers?.ringMs ? [i + 1] : []))
+      expect(ringed).toEqual([7, 10, 12, 13, 14, 15])
+      for (const level of neck) {
+        const ring = level.modifiers?.ringMs
+        if (ring === undefined) continue
+        expect(Math.abs(ring - maxAverageReactionMs(level))).toBeLessThanOrEqual(5)
+        expect(level.modifiers?.lives).toBe(
+          level.guardian ? MODIFIER_RULES.lives : MODIFIER_RULES.ringLives,
+        )
+      }
     }
+    // Gardien III, du palier 1 au palier 8.
+    expect(WORLDS.map((world) => neckOf(world)[14].modifiers?.ringMs)).toEqual([
+      6270, 5310, 4600, 3230, 2200, 1490, 1000, 700,
+    ])
   })
 
   it('gardent des identifiants uniques, et la progression du palier 4 intacte', () => {

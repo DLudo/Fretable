@@ -15,7 +15,7 @@ import { COMBO_RULES, GUARDIAN_RULES, HERO_RULES, ITEM_RULES, NOTATION } from '@
 import { heroKeyRoot } from '@/game/engine/hero'
 import { heroInfo } from '@/game/heroes/catalog'
 import { noteName } from '@/game/music/notes'
-import { activeMs, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
+import { activeMs, isUntimed, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
 import { comboTier } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
 import { cn } from '@/lib/utils'
@@ -157,13 +157,19 @@ export function LevelHud({
 }: LevelHudProps): ReactNode {
   const { level, correctCount, phase, score, combo, assist, scaleRun } = state
   const pulseId = useRisePulse(correctCount)
+  const untimed = isUntimed(level)
   // Gardien : le combo s'enflamme (×3, orangé) après une longue série.
   const fire = phase === 'playing' && comboTier(state) === 'fire'
   // Révision : la section de cases de la note en cours.
   const sections = level.modifiers?.sections
   const section =
     sections && state.challengeShownAt !== null
-      ? sections[sectionIndex(level, activeMs(state, state.challengeShownAt)) ?? 0]
+      ? sections[
+          sectionIndex(level, {
+            elapsedMs: activeMs(state, state.challengeShownAt),
+            correctCount,
+          }) ?? 0
+        ]
       : null
   const reduceMotion = useReducedMotion()
 
@@ -283,13 +289,18 @@ export function LevelHud({
             </span>
           </span>
 
-          <span
-            aria-hidden
-            data-slot="level-hud-separator"
-            className="h-3.5 w-px bg-border short:order-2"
-          />
+          {/* Partie à anneau : pas de compte à rebours, chaque note porte le sien. */}
+          {!untimed && (
+            <>
+              <span
+                aria-hidden
+                data-slot="level-hud-separator"
+                className="h-3.5 w-px bg-border short:order-2"
+              />
 
-          <LevelTimer state={state} className="short:order-2" />
+              <LevelTimer state={state} className="short:order-2" />
+            </>
+          )}
         </div>
 
         {/* La jauge de combo se pose sous la progression, sans décaler la mise en page. */}

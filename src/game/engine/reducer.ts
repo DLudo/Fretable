@@ -10,7 +10,7 @@ import { getLevel } from '@/game/levels/levels'
 import { shouldOfferAssist } from './assist'
 import { heroFactor } from './hero'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
-import { activeMs, livesLeft } from './modifiers'
+import { activeMs, isUntimed, livesLeft } from './modifiers'
 import { deadlineAt, noteDeadlineAt, scaleNoteDeadlineAt, totalDurationMs } from './selectors'
 import { canStartTriad, triadMultiplier } from './triad'
 import {
@@ -272,6 +272,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         !triadNote &&
         triad === null &&
         scaleRun === null &&
+        // Sans compte à rebours, rien à rallonger : pas de coup de pouce.
+        !isUntimed(state.level) &&
         shouldOfferAssist(results, action.roll ?? 1)
       ) {
         // Coup de pouce offert : du temps en plus, et la note qui vient d'être
@@ -535,17 +537,17 @@ function loseOnLives(state: GameState, now: number): GameState {
  * Avec un médiator neuf pas encore servi, le joueur se relève au contraire là
  * où il était tombé : notes trouvées, score et erreurs (pour les étoiles)
  * restent ; il lui reste au moins `ITEM_RULES.pick.timeShare` du temps initial
- * du niveau, et ses vies lui sont rendues. Combo, coup de pouce, triade et
+ * du niveau (sauf partie sans compte à rebours), et ses vies lui sont rendues. Combo, coup de pouce, triade et
  * parcours s'éteignent ; le temps se fige le temps de l'annonce (`revival`),
  * que clôt la note suivante (`next`).
  */
 function fail(state: GameState, now: number, ended: GameState): GameState {
   if (!state.perks.revive || state.revived) return ended
   const remainingMs = Math.max(0, totalDurationMs(state) - activeMs(state, now))
-  const bonusMs = Math.max(
-    0,
-    Math.round(state.level.durationMs * ITEM_RULES.pick.timeShare) - remainingMs,
-  )
+  // Sans compte à rebours, le médiator ne rend que les vies.
+  const bonusMs = isUntimed(state.level)
+    ? 0
+    : Math.max(0, Math.round(state.level.durationMs * ITEM_RULES.pick.timeShare) - remainingMs)
   const lives = livesLeft(state) === null ? 0 : state.mistakes - state.forgivenMistakes
   return {
     ...ended,

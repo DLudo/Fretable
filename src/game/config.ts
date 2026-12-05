@@ -359,10 +359,13 @@ export const MODIFIER_RULES = {
   weakShare: 0.5,
   /** Angles morts : cases les plus fragiles où tombent les notes. */
   blindSpots: 12,
-  /** Anneau : délai de chaque note ordinaire (ms), celui des notes de triade ; vide, la note est manquée. */
-  ringMs: TRIAD_RULES.fastReactionMs,
-  /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie. */
+  /** Vies : erreurs (notes manquées comprises) qui mettent fin à la partie (gardiens). */
   lives: 3,
+  /**
+   * Vies des parties à anneau qui n'en avaient pas : sans compte à rebours,
+   * elles seules peuvent mettre fin à la partie. Plus que celles d'un gardien.
+   */
+  ringLives: 5,
   /**
    * Cœur en orbite : part des notes ordinaires d'une partie à vies qui portent
    * un petit cœur, tant qu'une vie manque. Trouvée, la note rend une vie.
@@ -372,12 +375,6 @@ export const MODIFIER_RULES = {
   coinMultiplier: 2,
   /** Répit : le combo dure plus longtemps (ms), en plus des amplis. */
   comboBonusMs: 2000,
-  /**
-   * Anneau serré (acte III) : le délai de chaque note vaut `tightRing` fois
-   * l'allure visée de la partie. Toute note doit tenir dans son anneau : il est
-   * donc un peu plus large que l'allure.
-   */
-  tightRing: 1.25,
 } as const
 
 /**

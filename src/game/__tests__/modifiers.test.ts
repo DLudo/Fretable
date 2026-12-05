@@ -3,12 +3,17 @@ import { describe, expect, it } from 'vitest'
 import { levelRules } from '@/components/game/level-rules'
 import { coinReward } from '@/game/coins'
 import { MODIFIER_RULES } from '@/game/config'
-import { drawRange, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
+import { drawRange, isUntimed, livesLeft, maxLives, sectionIndex } from '@/game/engine/modifiers'
 import { gameReducer } from '@/game/engine/reducer'
-import { noteDeadlineAt } from '@/game/engine/selectors'
+import { deadlineAt, noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
 import type { Challenge, GameState } from '@/game/engine/types'
-import { getLevel, levelIndexOf, type LevelConfig } from '@/game/levels/levels'
+import {
+  getLevel,
+  levelIndexOf,
+  maxAverageReactionMs,
+  type LevelConfig,
+} from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { scaleBoxes, shapeAroundTriad } from '@/game/music/scales'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
@@ -29,19 +34,20 @@ function started(modifiers: LevelConfig['modifiers'], targetCount = 10): GameSta
 const wrong = (s: GameState, now: number) =>
   gameReducer(s, { type: 'guess', pc: ((s.challenge!.pc + 1) % 12) as PitchClass, now })
 
+/** Anneau d'essai (ms). */
+const RING_MS = 3000
+
 describe('anneau', () => {
-  const ring = started({ ringMs: MODIFIER_RULES.ringMs })
+  const ring = started({ ringMs: RING_MS })
 
   it('donne à chaque note ordinaire son délai', () => {
-    expect(noteDeadlineAt(ring)).toBe(1000 + MODIFIER_RULES.ringMs)
+    expect(noteDeadlineAt(ring)).toBe(1000 + RING_MS)
     expect(noteDeadlineAt(started({}))).toBeNull()
   })
 
   it('manque la note quand il se vide : une erreur, sans progression', () => {
-    expect(gameReducer(ring, { type: 'noteTimeUp', now: 1000 + MODIFIER_RULES.ringMs - 1 })).toBe(
-      ring,
-    )
-    const missed = gameReducer(ring, { type: 'noteTimeUp', now: 1000 + MODIFIER_RULES.ringMs })
+    expect(gameReducer(ring, { type: 'noteTimeUp', now: 1000 + RING_MS - 1 })).toBe(ring)
+    const missed = gameReducer(ring, { type: 'noteTimeUp', now: 1000 + RING_MS })
     expect(missed).toMatchObject({ locked: true, mistakes: 1, correctCount: 0, streak: 0 })
     expect(missed.lastResult).toMatchObject({ guess: null, correct: false, reactionMs: null })
   })
@@ -50,10 +56,36 @@ describe('anneau', () => {
     const late = gameReducer(ring, {
       type: 'guess',
       pc: ring.challenge!.pc,
-      now: 1000 + MODIFIER_RULES.ringMs + 50,
+      now: 1000 + RING_MS + 50,
     })
     expect(late.lastResult).toMatchObject({ guess: null, correct: false })
     expect(late.mistakes).toBe(1)
+  })
+
+  it('remplace le compte à rebours : pas d’échéance de partie, ni de coup de pouce', () => {
+    expect(isUntimed(ring.level)).toBe(true)
+    expect(deadlineAt(ring)).toBeNull()
+    expect(deadlineAt(started({}))).toBe(1000 + TEST_LEVEL.durationMs)
+    // Bien après la durée du niveau, la partie continue.
+    const shownAt = 1000 + TEST_LEVEL.durationMs * 2
+    const late = gameReducer(
+      { ...ring, challengeShownAt: shownAt },
+      { type: 'guess', pc: ring.challenge!.pc, now: shownAt + 500 },
+    )
+    expect(late).toMatchObject({ phase: 'playing', correctCount: 1, mistakes: 0 })
+    // Le coup de pouce n'est jamais offert, même à un joueur très lent.
+    let s = started({ ringMs: 60_000 }, 30)
+    for (let i = 0; i < 6; i++) {
+      s = gameReducer(s, {
+        type: 'guess',
+        pc: s.challenge!.pc,
+        now: s.challengeShownAt! + 9000,
+        roll: 0,
+      })
+      s = gameReducer(s, { type: 'next', challenge: note(i + 2), now: s.lastResult!.at + 500 })
+    }
+    expect(s.assistUsed).toBe(false)
+    expect(s.bonusTimeMs).toBe(0)
   })
 
   it('épargne les notes de triade, qui ont leur propre anneau', () => {
@@ -89,25 +121,38 @@ describe('révision', () => {
 
   it('parcourt les trois positions, une par tiers de partie', () => {
     expect(level.modifiers?.sections).toHaveLength(3)
-    expect(drawRange(level, 0)).toEqual({ min: 1, max: 5 })
-    expect(drawRange(level, 39_000)).toEqual({ min: 1, max: 5 })
-    expect(drawRange(level, 41_000)).toEqual({ min: 5, max: 8 })
-    expect(drawRange(level, 100_000)).toEqual({ min: 8, max: 12 })
+    const at = (elapsedMs: number) => ({ elapsedMs, correctCount: 0 })
+    expect(drawRange(level, at(0))).toEqual({ min: 1, max: 5 })
+    expect(drawRange(level, at(39_000))).toEqual({ min: 1, max: 5 })
+    expect(drawRange(level, at(41_000))).toEqual({ min: 5, max: 8 })
+    expect(drawRange(level, at(100_000))).toEqual({ min: 8, max: 12 })
     // Le temps accordé en plus prolonge la dernière.
-    expect(sectionIndex(level, 130_000)).toBe(2)
-    expect(drawRange(getLevel(levelIndexOf('neck-1')), 50_000)).toEqual({ min: 1, max: 12 })
+    expect(sectionIndex(level, at(130_000))).toBe(2)
+    expect(drawRange(getLevel(levelIndexOf('neck-1')), at(50_000))).toEqual({ min: 1, max: 12 })
+  })
+
+  it('en anneau, sans chrono, change de position par tiers des notes à trouver', () => {
+    const ringed = getLevel(levelIndexOf('neck-13'))
+    expect(isUntimed(ringed)).toBe(true)
+    const third = ringed.targetCount / 3
+    const after = (correctCount: number) => ({ elapsedMs: 999_999, correctCount })
+    expect(drawRange(ringed, after(0))).toEqual({ min: 1, max: 5 })
+    expect(drawRange(ringed, after(Math.ceil(third) - 1))).toEqual({ min: 1, max: 5 })
+    expect(drawRange(ringed, after(Math.ceil(third)))).toEqual({ min: 5, max: 8 })
+    expect(drawRange(ringed, after(ringed.targetCount))).toEqual({ min: 8, max: 12 })
   })
 })
 
 describe('anneau serré', () => {
   const level = getLevel(levelIndexOf('neck-12'))
 
-  it('donne à chaque note un anneau un peu plus large que l’allure visée, sans imposer de cadence', () => {
+  it('donne à chaque note le plafond de réaction de la partie, et des vies à la place du chrono', () => {
     const ring = level.modifiers!.ringMs!
-    expect(ring).toBe(3600 * MODIFIER_RULES.tightRing)
+    expect(ring).toBe(Math.round(maxAverageReactionMs(level) / 10) * 10)
     const s: GameState = { ...started({}), level }
     expect(noteDeadlineAt(s)).toBe(1000 + ring)
-    expect(level.durationMs).toBe(120_000)
+    expect(deadlineAt(s)).toBeNull()
+    expect(level.modifiers?.lives).toBe(MODIFIER_RULES.ringLives)
   })
 
   it('laisse les triades surgir comme ailleurs', () => {
@@ -166,9 +211,10 @@ describe('règles annoncées', () => {
     expect(rules(9)).toEqual(['scale'])
     expect(rules(10)).toEqual(['guardian', 'ring', 'lives'])
     expect(rules(11)).toEqual(['combo'])
-    expect(rules(12)).toEqual(['ring'])
-    expect(rules(13)).toEqual(['ring', 'sections'])
-    expect(rules(14)).toEqual(['focus', 'ring'])
+    expect(rules(7)).toEqual(['ring', 'lives'])
+    expect(rules(12)).toEqual(['ring', 'lives'])
+    expect(rules(13)).toEqual(['ring', 'sections', 'lives'])
+    expect(rules(14)).toEqual(['focus', 'ring', 'lives'])
     expect(rules(15)).toEqual(['guardian', 'ring', 'lives'])
   })
 })

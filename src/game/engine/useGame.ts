@@ -106,7 +106,14 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
   // section de cases en cours.
   // Un héros peut, lui aussi, changer le tirage (tonalité, cases fragiles).
-  const { level, startedAt, pausedMs, pausedAt, perks: currentPerks } = state
+  const {
+    level,
+    startedAt,
+    pausedMs,
+    pausedAt,
+    correctCount: drawnCount,
+    perks: currentPerks,
+  } = state
   // Aura Crusher : la tonalité suit la dernière note trouvée.
   const keyRoot = heroKeyRoot(state)
   const makeChallenge = useCallback(
@@ -126,7 +133,10 @@ export function useGame(options: UseGameOptions = {}): GameController {
           ASSIST_RULES.samePosition,
         )
       }
-      const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt }, now())
+      const drawn = drawLevel(
+        { level, startedAt, pausedMs, pausedAt, correctCount: drawnCount },
+        now(),
+      )
       if (heroDraws(perks)) {
         const pool = heroPool(drawn, tuning, perks, keyRoot)
         return createHeroChallenge(++nextId.current, pool, tuning, random, previous)
@@ -137,7 +147,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
         ? createChallengeAmong(++nextId.current, positions, tuning, random, previous)
         : createChallenge(++nextId.current, drawn, tuning, random, previous)
     },
-    [level, startedAt, pausedMs, pausedAt, tuning, random, currentPerks, keyRoot],
+    [level, startedAt, pausedMs, pausedAt, drawnCount, tuning, random, currentPerks, keyRoot],
   )
 
   // Nail Butcher : la triade ouvrira un mode tiré au sort ; sinon, la règle du niveau.
@@ -285,7 +295,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
             level.targetCount - correctCount >= rules.size &&
             random() < rules.chance
           ) {
-            const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt }, now())
+            const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt, correctCount }, now())
             const positions = heroPool(drawn, tuning, currentPerks, null).positions
             const cluster = createCluster(next, positions, tuning, random)
             if (cluster.length > 0) nextQueue = cluster
