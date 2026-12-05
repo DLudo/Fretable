@@ -296,10 +296,14 @@ export function GameScreen({
                   countdownEndsAt: (state.challengeShownAt ?? 0) + SCALE_RULES.noteMs,
                 }
               : // Anneau : chaque note ordinaire a son délai ; vide, elle est manquée.
+                // Celui d'un gardien, rouge pourpre, se distingue des anneaux bonus.
                 noteWindow !== null && !state.challenge.assist
                 ? {
                     countdownMs: noteWindow,
                     countdownEndsAt: (state.challengeShownAt ?? 0) + noteWindow,
+                    countdownTone: state.level.guardian
+                      ? ('guardian' as const)
+                      : ('bonus' as const),
                   }
                 : {}),
         }
