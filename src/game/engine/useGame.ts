@@ -6,6 +6,7 @@ import {
   HERO_RULES,
   ITEM_RULES,
   MODIFIER_RULES,
+  SCALE_RULES,
   TRIAD_RULES,
 } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
@@ -189,7 +190,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // imposée par la triade ou le coup de pouce en cours, ou début d'une triade.
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
-  const { scaleRun, triadCooldown, triadIntro, revival, queue, results } = state
+  const { scaleRun, scaleReward, triadCooldown, triadIntro, revival, queue, results } = state
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
@@ -221,7 +222,12 @@ export function useGame(options: UseGameOptions = {}): GameController {
       )
       return () => window.clearTimeout(timer)
     }
-    const hold = lastResult.correct ? GAME_FEEL.holdAfterCorrectMs : GAME_FEEL.holdAfterWrongMs
+    // Parcours sans faute : la note suivante attend la fin de l'annonce du supplément.
+    const hold = scaleReward
+      ? Math.max(0, scaleReward.at + SCALE_RULES.rewardMs - now())
+      : lastResult.correct
+        ? GAME_FEEL.holdAfterCorrectMs
+        : GAME_FEEL.holdAfterWrongMs
     const timer = window.setTimeout(() => {
       let next: Challenge
       let opening: TriadPlan | undefined
@@ -316,6 +322,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     assist,
     triad,
     scaleRun,
+    scaleReward,
     triadIntro,
     revival,
     triadChance,
