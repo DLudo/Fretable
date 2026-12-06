@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { ArrowBigUp, Keyboard, Piano, RotateCcw, Volume2, X } from 'lucide-react'
+import { ArrowBigUp, Gauge, Keyboard, Piano, RotateCcw, Volume2, X } from 'lucide-react'
 
 import { playNote, unlockAudio, updateSoundSettings, useSoundSettings } from '@/audio'
 import { SubScreen } from '@/components/screen'
@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/card'
 import { Kbd } from '@/components/ui/kbd'
 import { Switch } from '@/components/ui/switch'
+import { BOSS_SPEED, clampBossSpeed, setBossSpeed, useBossSpeed } from '@/game/boss'
 import { NOTATION } from '@/game/config'
 import {
   bindableKey,
@@ -52,14 +53,15 @@ const MODIFIERS = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsL
 const name = (pc: PitchClass) => noteName(pc, NOTATION)
 
 /**
- * Réglages du jeu : son, touches du clavier d'ordinateur attribuées aux notes,
- * et clavier MIDI. Tout est retenu dans le navigateur.
+ * Réglages du jeu : son, vitesse des notes du boss, touches du clavier
+ * d'ordinateur attribuées aux notes, et clavier MIDI. Tout est retenu dans le navigateur.
  */
 export function SettingsScreen({ onBack }: SettingsScreenProps): ReactNode {
   return (
     <SubScreen slot="settings-screen" title="Réglages" onBack={onBack}>
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
         <SoundSettingsCard />
+        <BossSpeedCard />
         <KeyboardSettings />
         <MidiSettingsCard />
       </div>
@@ -472,6 +474,155 @@ function SoundSettingsCard(): ReactNode {
         <Button variant="outline" size="sm" disabled={!settings.enabled} onClick={tryIt}>
           Essayer
         </Button>
+      </CardContent>
+    </Card>
+  )
+}
+
+/* ------------------------------------------------------------------------ */
+/* Vitesse des notes du boss                                                */
+/* ------------------------------------------------------------------------ */
+
+function speedHint(percent: number): string {
+  if (percent === BOSS_SPEED.default) return 'Allure prévue pour chaque palier.'
+  const delta = Math.abs(percent - BOSS_SPEED.default)
+  return percent < BOSS_SPEED.default
+    ? `Notes ${delta} % plus lentes que l'allure prévue : plus de temps pour lire le manche.`
+    : `Notes ${delta} % plus rapides que l'allure prévue.`
+}
+
+function BossSpeedCard(): ReactNode {
+  const { percent } = useBossSpeed()
+  // Saisie manuelle : un brouillon libre, validé à Entrée ou en quittant le champ.
+  const [draft, setDraft] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
+  const isDefault = percent === BOSS_SPEED.default
+
+  const commit = () => {
+    if (draft === null) return
+    const typed = Number(draft.replace(',', '.').replace('%', '').trim())
+    const value = draft.trim() === '' ? null : clampBossSpeed(typed)
+    setDraft(null)
+    if (value === null) {
+      setNotice(`Valeur illisible : saisis un nombre entre ${BOSS_SPEED.min} et ${BOSS_SPEED.max}.`)
+      return
+    }
+    setNotice(
+      Math.round(typed) === value
+        ? null
+        : `La vitesse va de ${BOSS_SPEED.min} à ${BOSS_SPEED.max} % : ramenée à ${value} %.`,
+    )
+    setBossSpeed(value)
+  }
+
+  return (
+    <Card data-slot="boss-speed-settings">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Gauge aria-hidden className="size-4" />
+          Vitesse des notes du boss
+        </CardTitle>
+        <CardDescription>
+          Ralentis ou accélère le défilement des notes pendant les combats de boss. Le repère au
+          centre marque l&apos;allure d&apos;origine de chaque palier.
+        </CardDescription>
+        <CardAction>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={isDefault}
+            onClick={() => {
+              setBossSpeed(BOSS_SPEED.default)
+              setDraft(null)
+              setNotice(null)
+            }}
+          >
+            <RotateCcw aria-hidden />
+            Par défaut
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <div className="flex items-center gap-4">
+          <div className="relative flex-1 pt-1 pb-6">
+            <input
+              type="range"
+              aria-label="Vitesse des notes du boss"
+              aria-valuetext={`${percent} %`}
+              min={BOSS_SPEED.min}
+              max={BOSS_SPEED.max}
+              step={BOSS_SPEED.step}
+              value={percent}
+              onChange={(event) => {
+                setDraft(null)
+                setNotice(null)
+                setBossSpeed(Number(event.target.value))
+              }}
+              className="relative z-10 w-full accent-foreground"
+            />
+            {/* Repère de l'allure d'origine, au centre exact de la course. */}
+            <span
+              aria-hidden
+              data-slot="boss-speed-marker"
+              className="pointer-events-none absolute top-0 bottom-5 left-1/2 w-0.5 -translate-x-1/2 rounded-full bg-primary"
+            />
+            <span
+              aria-hidden
+              className={cn(
+                'pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 text-[11px] font-semibold whitespace-nowrap',
+                isDefault ? 'text-primary' : 'text-muted-foreground',
+              )}
+            >
+              ▲ 100 % · d&apos;origine
+            </span>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute bottom-0 left-0 text-[11px] text-muted-foreground"
+            >
+              {BOSS_SPEED.min} %
+            </span>
+            <span
+              aria-hidden
+              className="pointer-events-none absolute right-0 bottom-0 text-[11px] text-muted-foreground"
+            >
+              {BOSS_SPEED.max} %
+            </span>
+          </div>
+          <label className="flex items-center gap-1.5 text-sm">
+            <span className="sr-only">Vitesse saisie à la main, en pour cent</span>
+            <input
+              type="text"
+              inputMode="numeric"
+              data-slot="boss-speed-input"
+              value={draft ?? String(percent)}
+              onChange={(event) => setDraft(event.target.value)}
+              onBlur={commit}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  commit()
+                } else if (event.key === 'Escape' && draft !== null) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setDraft(null)
+                } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  setDraft(null)
+                  setBossSpeed(percent + (event.key === 'ArrowUp' ? 1 : -1))
+                }
+              }}
+              className="h-9 w-16 rounded-md border bg-background px-2 text-right font-mono text-sm tabular-nums outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            />
+            <span className="text-muted-foreground">%</span>
+          </label>
+        </div>
+        <p aria-live="polite" className="min-h-5 text-sm">
+          {notice ? (
+            <span className="text-amber-600 dark:text-amber-400">{notice}</span>
+          ) : (
+            <span className="text-muted-foreground">{speedHint(percent)}</span>
+          )}
+        </p>
       </CardContent>
     </Card>
   )
