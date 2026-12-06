@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import {
+  blockedByHold,
   bossMultiplier,
   bossReducer,
   createBossChart,
@@ -119,7 +120,7 @@ describe('notes tenues du boss : partition', () => {
     }
   })
 
-  it('ne demande jamais la touche tenue, ni ne monte dans son couloir, pendant le maintien', () => {
+  it('ne demande jamais la touche tenue ni son dièse, ni ne monte dans son couloir, pendant le maintien', () => {
     const screen = (note: BossNote) => ({
       from: note.launchAt,
       until: Math.max(
@@ -134,9 +135,38 @@ describe('notes tenues du boss : partition', () => {
         const keyBusy =
           other.hitAt >= held.hitAt - windowOf(held).earlyMs &&
           other.hitAt <= held.hitAt + hold.durationMs + hold.keyGapMs
-        if (keyBusy) expect(other.pc).not.toBe(held.pc)
+        // Ni sa touche, ni son dièse (Do tenu : pas de Do♯, Maj + la même touche).
+        if (keyBusy) expect(blockedByHold(held.pc, other.pc)).toBe(false)
         const o = screen(other)
         if (o.from < span.until && span.from < o.until) expect(other.fret).not.toBe(held.fret)
+      }
+    }
+  })
+})
+
+describe('notes tenues du boss : dièse de la note tenue', () => {
+  it('bloque la note tenue et le dièse de la même lettre, rien d’autre', () => {
+    expect(blockedByHold(0, 0)).toBe(true) // Do
+    expect(blockedByHold(0, 1)).toBe(true) // Do♯
+    expect(blockedByHold(0, 11)).toBe(false) // Si
+    expect(blockedByHold(0, 2)).toBe(false) // Ré
+    expect(blockedByHold(4, 5)).toBe(false) // Mi tenu : Fa reste jouable
+    expect(blockedByHold(5, 6)).toBe(true) // Fa tenu : pas de Fa♯
+  })
+
+  it('ne tire jamais le dièse d’une note tenue pendant son maintien, sur de nombreuses parties', () => {
+    for (let start = 1; start <= 200; start++) {
+      let seed = start
+      const random = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
+      const chart = createBossChart(FULL_NECK_LEVEL, STANDARD_TUNING, random, 0)
+      for (const held of chart.filter((note) => note.holdMs)) {
+        for (const other of chart) {
+          if (other === held) continue
+          const keyBusy =
+            other.hitAt >= held.hitAt - windowOf(held).earlyMs &&
+            other.hitAt <= held.hitAt + hold.durationMs + hold.keyGapMs
+          if (keyBusy) expect(blockedByHold(held.pc, other.pc)).toBe(false)
+        }
       }
     }
   })

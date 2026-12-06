@@ -2,7 +2,7 @@ import { BOSS_RULES } from '@/game/config'
 import { pick, type Random } from '@/game/engine/challenge'
 import type { FretPosition } from '@/game/engine/types'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
-import { isSharp } from '@/game/music/notes'
+import { isSharp, NOTES, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { windowOf, type WindowRules } from './reducer'
 import type { BossNote } from './types'
@@ -144,12 +144,9 @@ export function createBossChart(
     const hitAt = regular[i].hitAt + rules.intervalMs / 2
     const timing = { launchAt: hitAt - rules.bonus.travelMs, hitAt, bonus: true as const }
     // Ni la touche de ses voisines, ni celle d'une note tenue pendant ce temps.
-    const neighbours = [
-      regular[i],
-      regular[i + 1],
-      ...holds.filter((h) => holdsKey(h, hitAt, rules)),
-    ]
-    const position = bonusPosition(timing, neighbours, notes, level, tuning, random, rules)
+    const neighbours = [regular[i], regular[i + 1]]
+    const held = holds.filter((h) => holdsKey(h, hitAt, rules)).map((h) => h.pc)
+    const position = bonusPosition(timing, neighbours, held, notes, level, tuning, random, rules)
     if (position) notes.push({ id: 0, ...position, ...timing })
   }
   return notes.sort((a, b) => a.hitAt - b.hitAt).map((note, index) => ({ ...note, id: index + 1 }))
@@ -243,13 +240,22 @@ function holdsKey(hold: BossNote, at: number, rules: ChartRules): boolean {
   return at >= from && at <= hold.hitAt + (hold.holdMs ?? 0) + rules.hold.keyGapMs
 }
 
+/**
+ * Touche injouable pendant le maintien d'une note tenue de classe `held` : la
+ * sienne, et le dièse de la même lettre (Do tenu → ni Do ni Do♯), qui demande
+ * la même touche avec Maj ou une autre touche voisine sous le même doigt.
+ */
+export function blockedByHold(held: PitchClass, pc: PitchClass): boolean {
+  return pc === held || (NOTES[pc].sharp && NOTES[pc].letter === NOTES[held].letter)
+}
+
 /** La note demande la touche d'une note tenue, ou monte dans son couloir pendant qu'elle est à l'écran. */
 function clashes(note: BossNote, holds: readonly BossNote[], rules: ChartRules): boolean {
   return holds.some(
     (hold) =>
       hold !== note &&
       hold.hitAt !== note.hitAt &&
-      ((hold.pc === note.pc && holdsKey(hold, note.hitAt, rules)) ||
+      ((blockedByHold(hold.pc, note.pc) && holdsKey(hold, note.hitAt, rules)) ||
         (hold.fret === note.fret && overlaps(onScreen(hold, rules), onScreen(note, rules)))),
   )
 }
@@ -278,15 +284,16 @@ function freePosition(
   // Derniers paliers : ni la case de la note d'avant, ni celle d'après, même
   // faute de couloir libre (beaucoup de notes en vol quand la course est lente).
   const neighbourFrets = new Set(rules.distinctFret ? neighbours.map((n) => n.fret) : [])
-  const blockedPcs = new Set([
-    ...neighbours.map((n) => n.pc),
-    ...holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc),
-  ])
+  const blockedPcs = new Set(neighbours.map((n) => n.pc))
+  const heldPcs = holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc)
   // À portée de ses voisines, pour garder les notes groupées ; s'il le faut,
   // dans le couloir d'une note tenue plutôt que loin d'elles (mais jamais sur
-  // une touche bloquée).
+  // une touche bloquée, ni sur le dièse d'une note tenue).
   const keys = levelPositions(level, tuning).filter(
-    (c) => !blockedPcs.has(c.pc) && !neighbourFrets.has(c.fret),
+    (c) =>
+      !blockedPcs.has(c.pc) &&
+      !heldPcs.some((held) => blockedByHold(held, c.pc)) &&
+      !neighbourFrets.has(c.fret),
   )
   const lanes = keys.filter((c) => !blockedFrets.has(c.fret))
   const inReach = (c: Placed) => farthest(c.fret, neighbours) <= rules.reachFrets
@@ -307,13 +314,16 @@ function freePosition(
  * qu'elle est à l'écran, sur quelque corde que ce soit. Couloirs et fantômes
  * montant à la verticale de leur case, le sien n'appartient qu'à elle : jamais
  * de file de notes dans sa colonne, dont l'ordre serait difficile à lire. Sa
- * touche diffère aussi de celles de ses deux voisines (`neighbours`). `null` si
+ * touche diffère aussi de celles de ses deux voisines (`neighbours`) et des
+ * notes tenues (`held`). `null` si
  * aucune position ne convient : le bonus saute son tour (jamais avec le niveau
  * actuel, dont les douze cases en laissent toujours de libres).
  */
 function bonusPosition(
   timing: Timing,
   neighbours: readonly BossNote[],
+  /** Notes tenues à son instant : ni leur touche, ni leur dièse. */
+  held: readonly PitchClass[],
   notes: readonly BossNote[],
   level: LevelConfig,
   tuning: Tuning,
@@ -327,11 +337,13 @@ function bonusPosition(
   })
   const frets = new Set(alongside.map((note) => note.fret))
   const free = levelPositions(level, tuning).filter(
-    (c) => !frets.has(c.fret) && !neighbours.some((note) => note.pc === c.pc),
+    (c) =>
+      !frets.has(c.fret) &&
+      !neighbours.some((note) => note.pc === c.pc) &&
+      !held.some((pc) => blockedByHold(pc, c.pc)),
   )
   // À portée des deux notes qu'elle sépare, pour garder les notes groupées :
   // faute de place, elle saute son tour.
-  const between = neighbours.slice(0, 2)
-  const candidates = free.filter((c) => farthest(c.fret, between) <= rules.reachFrets)
+  const candidates = free.filter((c) => farthest(c.fret, neighbours) <= rules.reachFrets)
   return candidates.length > 0 ? pick(candidates, random) : null
 }
