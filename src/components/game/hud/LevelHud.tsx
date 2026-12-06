@@ -173,9 +173,9 @@ export function LevelHud({
         ]
       : null
   const reduceMotion = useReducedMotion()
-  // Gardien (sans chrono) : le liseré rouge prend le relais au dernier cœur.
+  // Dernier cœur (gardiens, et toute partie à vies) : le liseré rouge s'allume.
+  // Partie chronométrée : c'est `LevelTimer` qui le porte, pour n'en avoir qu'un.
   const lastHeart =
-    untimed &&
     phase === 'playing' &&
     state.pausedAt === null &&
     state.suspendedAt === null &&
@@ -306,7 +306,7 @@ export function LevelHud({
                 className="h-3.5 w-px bg-border short:order-2"
               />
 
-              <LevelTimer state={state} className="short:order-2" />
+              <LevelTimer state={state} lastHeart={lastHeart} className="short:order-2" />
             </>
           )}
         </div>
@@ -328,7 +328,7 @@ export function LevelHud({
         </div>
       </div>
 
-      <DangerGlow active={lastHeart} />
+      {untimed && <DangerGlow active={lastHeart} />}
     </div>
   )
 }
