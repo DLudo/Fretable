@@ -8,6 +8,7 @@ export {
   bossTravelAt,
   clampBossSpeed,
   DEFAULT_BOSS_SPEED,
+  nudgeBossSpeed,
   parseBossSpeed,
   readBossSpeed,
   setBossSpeed,

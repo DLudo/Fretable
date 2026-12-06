@@ -18,11 +18,13 @@ import {
   BOSS_SPEED,
   bossSpeedFromRatio,
   bossSpeedToRatio,
+  bossTravelAt,
   clampBossSpeed,
+  nudgeBossSpeed,
   setBossSpeed,
   useBossSpeed,
 } from '@/game/boss'
-import { NOTATION } from '@/game/config'
+import { BOSS_RULES, NOTATION } from '@/game/config'
 import {
   bindableKey,
   findConflicts,
@@ -490,15 +492,21 @@ function SoundSettingsCard(): ReactNode {
 /* Vitesse des notes du boss                                                */
 /* ------------------------------------------------------------------------ */
 
+/** Graduations secondaires du curseur (en pour cent). */
+const SPEED_TICKS = [50, 200, 300, 400, 500] as const
+
 /** Finesse de la course du curseur (positions de 0 à `SLIDER_STEPS`). */
 const SLIDER_STEPS = 1000
 
+/** Durée en secondes, à la française : « 6 s », « 1,5 s ». */
+const seconds = (ms: number) =>
+  `${(ms / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`
+
 function speedHint(percent: number): string {
-  if (percent === BOSS_SPEED.default) return 'Allure de référence, à tous les paliers.'
-  const delta = Math.abs(percent - BOSS_SPEED.default)
-  return percent < BOSS_SPEED.default
-    ? `Notes ${delta} % plus lentes que l'allure de référence : plus de temps pour les voir venir.`
-    : `Notes ${delta} % plus rapides que l'allure de référence : elles surgissent plus tard.`
+  const travel = seconds(bossTravelAt(BOSS_RULES.travelMs, percent))
+  if (percent === BOSS_SPEED.default)
+    return `Allure de référence : une note met ${travel} à monter jusqu'à sa cible, à tous les paliers.`
+  return `Une note met ${travel} à monter jusqu'à sa cible (${seconds(BOSS_RULES.travelMs)} à 100 %).`
 }
 
 function BossSpeedCard(): ReactNode {
@@ -560,7 +568,7 @@ function BossSpeedCard(): ReactNode {
               aria-label="Vitesse des notes du boss"
               aria-valuetext={`${percent} %`}
               // La course se règle en millièmes : sa moitié gauche va de 25 à 100 %,
-              // sa moitié droite de 100 à 200 %, pour garder l'allure d'origine au centre.
+              // sa moitié droite de 100 à 600 %, pour garder l'allure d'origine au centre.
               min={0}
               max={SLIDER_STEPS}
               step={1}
@@ -576,11 +584,20 @@ function BossSpeedCard(): ReactNode {
                 event.preventDefault()
                 setDraft(null)
                 setNotice(null)
-                setBossSpeed(percent + delta * BOSS_SPEED.step)
+                setBossSpeed(nudgeBossSpeed(percent, delta > 0 ? 1 : -1))
               }}
               className="relative z-10 w-full accent-foreground"
             />
-            {/* Repère de l'allure d'origine, au centre exact de la course. */}
+            {/* Graduations discrètes, pour se repérer sur une course inégale. */}
+            {SPEED_TICKS.map((tick) => (
+              <span
+                key={tick}
+                aria-hidden
+                className="pointer-events-none absolute top-1.5 bottom-6.5 w-px -translate-x-1/2 bg-muted-foreground/40"
+                style={{ left: `${bossSpeedToRatio(tick) * 100}%` }}
+              />
+            ))}
+            {/* Repère de l'allure de référence, au centre exact de la course. */}
             <span
               aria-hidden
               data-slot="boss-speed-marker"
