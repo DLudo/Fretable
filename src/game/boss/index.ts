@@ -1,6 +1,20 @@
 export { bossChartLength, createBossChart, type BossChartOptions } from './chart'
 export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { ghostProgress, lerpPoint } from './lanes'
+export {
+  BOSS_SPEED,
+  bossSpeedFromRatio,
+  bossSpeedToRatio,
+  bossTravelAt,
+  clampBossSpeed,
+  DEFAULT_BOSS_SPEED,
+  nudgeBossSpeed,
+  parseBossSpeed,
+  readBossSpeed,
+  setBossSpeed,
+  useBossSpeed,
+  type BossSpeedSettings,
+} from './speed'
 export { rateBossFight, type BossRating } from './rating'
 export {
   bossReducer,

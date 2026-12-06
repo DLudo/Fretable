@@ -11,6 +11,7 @@ import { useReducedMotion } from 'motion/react'
 
 import { BOSS_RULES } from '@/game/config'
 import {
+  bossTravelAt,
   ghostProgress,
   lerpPoint,
   targetOpacity,
@@ -20,6 +21,7 @@ import {
   type BossNote,
   type BossState,
   type VisibleBossNote,
+  useBossSpeed,
 } from '@/game/boss'
 import type { NeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
@@ -259,6 +261,8 @@ function BossNoteView({
   /** Animations réduites : ni onde ni étiquette qui monte, de simples fondus. */
   reduceMotion: boolean
 }) {
+  // Allure d'une note ordinaire, réglée par le joueur : celle d'un fantôme passé sa cible.
+  const overshootMs = bossTravelAt(BOSS_RULES.travelMs, useBossSpeed().percent)
   const r = layout.markerRadius * projection.pxPerMm
   const targetPx = projection.toPx(layout.position(note.stringIndex, note.fret))
   // Départ juste sous le bord de l'écran, halo compris : le fantôme y entre par le bas.
@@ -289,7 +293,7 @@ function BossNoteView({
   // que sa fenêtre, plus longue, est ouverte.
   const ghostOpacity =
     hit === null ? 1 : hit.judgement === 'miss' ? clamp01(1 - since / BOSS_RULES.fadeMs) : 0
-  const ghostPx = lerpPoint(launchPx, targetPx, ghostProgress(note, now, BOSS_RULES.travelMs))
+  const ghostPx = lerpPoint(launchPx, targetPx, ghostProgress(note, now, overshootMs))
 
   // Note tenue : une traînée épaisse (la largeur du point) court derrière le
   // fantôme, aussi longue que le maintien. Frappée, sa tête reste sur la cible

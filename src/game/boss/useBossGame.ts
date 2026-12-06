@@ -7,6 +7,7 @@ import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import type { FretPosition } from '@/game/engine/types'
 import { createBossChart, type ChartRules } from './chart'
+import { BOSS_SPEED, bossTravelAt, useBossSpeed } from './speed'
 import { bossReducer, createBossState, nextBossEventAt } from './reducer'
 import { NO_BOSS_PERKS, type BossAction, type BossPerks, type BossState } from './types'
 
@@ -44,23 +45,27 @@ export interface BossGameOptions {
 }
 
 /**
- * Réglages du boss d'un monde : la partition se resserre selon son `tempo`
- * (1 au palier 4) : écart entre les notes, trajet des fantômes, notes bonus et
- * tenues. Les fenêtres de jugement, elles, ne bougent pas. À partir de
- * `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus tombent sur le temps.
+ * Réglages du boss d'un monde : la cadence se resserre selon son `tempo`
+ * (1 au palier 4) : écart entre les notes et durée des tenues. La course des
+ * fantômes, elle, ne dépend pas du monde : leur trajet (notes ordinaires et
+ * bonus) ne suit que `speedPercent`, la vitesse choisie dans les réglages
+ * (100 : `BOSS_RULES.travelMs`, voir `BOSS_SPEED`). Les fenêtres de jugement ne
+ * bougent pas. À partir de `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus
+ * tombent sur le temps.
  */
-export function bossRulesFor(world: World): ChartRules {
+export function bossRulesFor(world: World, speedPercent: number = BOSS_SPEED.default): ChartRules {
   const k = world.boss.tempo
   const onBeat = world.tier >= BOSS_RULES.bonus.onBeatFromTier
   const distinctFret = world.tier >= BOSS_RULES.distinctFretFromTier
-  if (k === 1 && !onBeat && !distinctFret) return BOSS_RULES
+  if (k === 1 && speedPercent === BOSS_SPEED.default && !onBeat && !distinctFret) return BOSS_RULES
   const scale = (ms: number) => Math.round(ms * k)
+  const travel = (ms: number) => bossTravelAt(ms, speedPercent)
   return {
     ...BOSS_RULES,
-    travelMs: scale(BOSS_RULES.travelMs),
+    travelMs: travel(BOSS_RULES.travelMs),
     intervalMs: scale(BOSS_RULES.intervalMs),
     distinctFret,
-    bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs), onBeat },
+    bonus: { ...BOSS_RULES.bonus, travelMs: travel(BOSS_RULES.bonus.travelMs), onBeat },
     hold: { ...BOSS_RULES.hold, durationMs: scale(BOSS_RULES.hold.durationMs) },
   }
 }
@@ -74,7 +79,8 @@ export function useBossGame(options: BossGameOptions = {}) {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
   const world = options.world ?? WORLD
-  const bossRules = useMemo(() => bossRulesFor(world), [world])
+  const speed = useBossSpeed().percent
+  const bossRules = useMemo(() => bossRulesFor(world, speed), [world, speed])
   // Le boss se joue sur tout le manche de son monde, sauf niveau imposé.
   const level = getLevel(options.levelIndex ?? bossLevelIndex(world))
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
