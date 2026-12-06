@@ -1,6 +1,6 @@
 import { STATS_RULES } from '@/game/config'
 import type { GuessResult } from '@/game/engine/types'
-import type { LevelConfig } from '@/game/levels/levels'
+import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 
 /** Case du manche : corde (0 = Mi grave) et case. */
 export interface BoardPosition {
@@ -160,6 +160,8 @@ export function boardPositions(levels: readonly LevelConfig[]): BoardPosition[] 
   for (const level of levels) {
     for (const stringIndex of level.strings) {
       for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
+        // Paliers à notes naturelles : leurs dièses ne sont jamais demandés.
+        if (!allowsPosition(level, stringIndex, fret)) continue
         const position = { stringIndex, fret }
         if (keys.has(positionKey(position))) continue
         keys.add(positionKey(position))

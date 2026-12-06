@@ -21,7 +21,6 @@ import { scaleKindsFor } from '@/game/music/scales'
 import { pitchClassAt } from '@/game/music/tuning'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { toPitchClass } from '@/game/music/notes'
-import type { LevelConfig } from '@/game/levels/levels'
 import { TRIAD_INTERVALS } from '@/game/music/chords'
 import {
   createAssistChallenge,
@@ -30,7 +29,7 @@ import {
   tunerCanRetry,
   type Random,
 } from './challenge'
-import { createCluster, heroDraws, heroHints, heroKeyRoot, heroPool } from './hero'
+import { createCluster, heroDraws, heroHints, heroKeyRoot, heroPool, levelPositions } from './hero'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -96,15 +95,6 @@ export interface GameController {
 
 const now = () => performance.now()
 
-/** Toutes les cases d'un niveau (ou de la section en cours d'une révision). */
-const levelPositions = (level: Pick<LevelConfig, 'strings' | 'frets'>): FretPosition[] =>
-  level.strings.flatMap((stringIndex) =>
-    Array.from({ length: level.frets.max - level.frets.min + 1 }, (_, i) => ({
-      stringIndex,
-      fret: level.frets.min + i,
-    })),
-  )
-
 export function useGame(options: UseGameOptions = {}): GameController {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
@@ -157,7 +147,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
       } else {
         const positions: readonly FretPosition[] =
           perks.partition.length > 0 ? perks.partition : perks.focus
-        pool = { positions: positions.length > 0 ? positions : levelPositions(drawn) }
+        pool = { positions: positions.length > 0 ? positions : levelPositions(drawn, tuning) }
       }
       // Fil harmonique : une grille d'accords qui module, neuve à chaque partie.
       if (previous === null || harmony.current === null) harmony.current = createHarmony(random)

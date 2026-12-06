@@ -1,4 +1,4 @@
-import type { LevelConfig } from '@/game/levels/levels'
+import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { midiAt, pitchClassAt, type Tuning } from '@/game/music/tuning'
 import type { Challenge, FretPosition } from './types'
@@ -10,7 +10,8 @@ export function pick<T>(items: readonly T[], random: Random): T {
 }
 
 /**
- * Tire une nouvelle note au hasard dans le périmètre du niveau.
+ * Tire une nouvelle note au hasard dans le périmètre du niveau (sans ses
+ * dièses s'il est à notes naturelles).
  * Évite de reproposer la même note (classe de hauteur) que la précédente,
  * ce qui rendrait la manche triviale.
  */
@@ -21,18 +22,13 @@ export function createChallenge(
   random: Random,
   previous?: Challenge | null,
 ): Challenge {
-  const frets = Array.from(
-    { length: level.frets.max - level.frets.min + 1 },
-    (_, i) => level.frets.min + i,
-  )
-  let candidate: Challenge | null = null
-  for (let attempt = 0; attempt < 32; attempt++) {
-    const stringIndex = pick(level.strings, random)
-    const fret = pick(frets, random)
-    candidate = { id, stringIndex, fret, pc: pitchClassAt(tuning, stringIndex, fret) }
-    if (!previous || candidate.pc !== previous.pc) return candidate
+  const positions: FretPosition[] = []
+  for (const stringIndex of level.strings) {
+    for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
+      if (allowsPosition(level, stringIndex, fret, tuning)) positions.push({ stringIndex, fret })
+    }
   }
-  return candidate!
+  return createChallengeAmong(id, positions, tuning, random, previous)
 }
 
 /**

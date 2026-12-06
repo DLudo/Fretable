@@ -296,7 +296,8 @@ describe('Malignant Monstrosity et Mentor of Satan : anneaux', () => {
     for (let fret = 1; fret <= 12; fret++) {
       stats = recordAnswer(stats, 'g', { stringIndex: 0, fret, correct: true, reactionMs: 2000 })
     }
-    const level = LEVELS[0]
+    // Corde de Mi grave du palier 4 : ses douze cases, dièses compris.
+    const level = LEVELS.find((l) => l.id === 'string-0')!
     const hero = heroPerksFor('mentor-of-satan', level, stats)
     expect(hero.ringMs).toBe(1800)
     expect(hero.heroFocus).toHaveLength(HERO_RULES.mentorOfSatan.notes)

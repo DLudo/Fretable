@@ -1,6 +1,6 @@
 import { GAME_FEEL, MODIFIER_RULES, NOTATION, RATING_RULES, type RatingRules } from '@/game/config'
-import { noteName } from '@/game/music/notes'
-import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
+import { isSharp, noteName } from '@/game/music/notes'
+import { pitchClassAt, STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 
 /**
  * Level design : chaque niveau est une donnée pure, rangé dans un monde (voir
@@ -28,6 +28,24 @@ export interface LevelConfig {
   guardian?: boolean
   /** Ressorts propres au niveau (voir `MODIFIER_RULES`). */
   modifiers?: LevelModifiers
+  /**
+   * Notes naturelles seulement (paliers 1 et 2) : aucune case altérée n'est
+   * demandée, ni note ordinaire, ni triade, ni parcours de gamme, ni note du boss.
+   */
+  naturalsOnly?: boolean
+}
+
+/**
+ * La case peut-elle être demandée sur ce niveau ? Toutes le peuvent, sauf les
+ * dièses d'un niveau à notes naturelles (voir `LevelConfig.naturalsOnly`).
+ */
+export function allowsPosition(
+  level: Pick<LevelConfig, 'naturalsOnly'>,
+  stringIndex: number,
+  fret: number,
+  tuning: Tuning = STANDARD_TUNING,
+): boolean {
+  return !level.naturalsOnly || !isSharp(pitchClassAt(tuning, stringIndex, fret))
 }
 
 /** Plage de cases jouables. */
@@ -141,11 +159,30 @@ interface WorldSpec {
   toMs: number
   /** Préfixe des identifiants de niveau (vide au palier 4, pour garder sa progression). */
   prefix: string
+  /** Notes naturelles seulement, sur tous les niveaux du monde et pour son boss. */
+  naturalsOnly?: boolean
 }
 
 const WORLD_SPECS: readonly WorldSpec[] = [
-  { id: 'nail-butcher', name: 'Nail Butcher', tier: 1, fromMs: 7000, toMs: 6100, prefix: 't1-' },
-  { id: 'aura-crusher', name: 'Aura Crusher', tier: 2, fromMs: 6100, toMs: 5300, prefix: 't2-' },
+  // Les deux premiers paliers ne demandent aucun dièse : le manche s'apprend d'abord par ses notes naturelles.
+  {
+    id: 'nail-butcher',
+    name: 'Nail Butcher',
+    tier: 1,
+    fromMs: 7000,
+    toMs: 6100,
+    prefix: 't1-',
+    naturalsOnly: true,
+  },
+  {
+    id: 'aura-crusher',
+    name: 'Aura Crusher',
+    tier: 2,
+    fromMs: 6100,
+    toMs: 5300,
+    prefix: 't2-',
+    naturalsOnly: true,
+  },
   {
     id: 'flesh-sacrificer',
     name: 'Flesh Sacrificer',
@@ -307,7 +344,12 @@ function buildWorld(spec: WorldSpec): World {
   ): LevelConfig => {
     const targetCount = notesForPace(level.durationMs, reactionMs)
     const rating = ratingFor(spec, level.durationMs, targetCount, reactionMs)
-    return { ...level, targetCount, ...(rating ? { rating } : {}) }
+    return {
+      ...level,
+      targetCount,
+      ...(rating ? { rating } : {}),
+      ...(spec.naturalsOnly ? { naturalsOnly: true } : {}),
+    }
   }
   const id = (base: string) => `${spec.prefix}${base}`
   return {

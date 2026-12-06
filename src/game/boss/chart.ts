@@ -1,7 +1,7 @@
 import { BOSS_RULES } from '@/game/config'
 import { pick, type Random } from '@/game/engine/challenge'
 import type { FretPosition } from '@/game/engine/types'
-import type { LevelConfig } from '@/game/levels/levels'
+import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import { isSharp } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { windowOf, type WindowRules } from './reducer'
@@ -167,11 +167,12 @@ type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'onBeat' | 'holdMs
 
 type Placed = Pick<BossNote, 'stringIndex' | 'fret' | 'pc'>
 
-/** Toutes les cases du niveau, avec leur note. */
+/** Toutes les cases du niveau, avec leur note (sans les dièses d'un niveau à notes naturelles). */
 function levelPositions(level: LevelConfig, tuning: Tuning): Placed[] {
   const all: Placed[] = []
   for (const stringIndex of level.strings) {
     for (let fret = level.frets.min; fret <= level.frets.max; fret++) {
+      if (!allowsPosition(level, stringIndex, fret, tuning)) continue
       all.push({ stringIndex, fret, pc: pitchClassAt(tuning, stringIndex, fret) })
     }
   }
@@ -211,9 +212,10 @@ function nearPosition(
   rules: Pick<ChartRules, 'reachFrets' | 'distinctFret'>,
   preferred: readonly FretPosition[],
 ): Placed {
+  const allowed = preferred.filter((p) => allowsPosition(level, p.stringIndex, p.fret, tuning))
   const pool =
-    preferred.length > 0
-      ? preferred.map((p) => ({ ...p, pc: pitchClassAt(tuning, p.stringIndex, p.fret) }))
+    allowed.length > 0
+      ? allowed.map((p) => ({ ...p, pc: pitchClassAt(tuning, p.stringIndex, p.fret) }))
       : levelPositions(level, tuning)
   const other = pool.filter((c) => !previous || c.pc !== previous.pc)
   // Derniers paliers : jamais la case de la précédente, si une autre convient.
