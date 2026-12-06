@@ -3,12 +3,31 @@ import { createStoredState, useStoredState } from '@/lib/stored-state'
 /**
  * Vitesse de défilement des notes du boss, réglée par le joueur, en pour cent
  * de l'allure prévue pour chaque monde : 100, l'allure d'origine du palier ;
- * 50, deux fois plus lent ; 150, une fois et demie plus vite. Elle s'applique
- * à toute la partition (trajet des fantômes, écart entre les notes, notes
- * bonus et tenues), comme le `tempo` du monde ; les fenêtres de jugement, elles,
- * ne bougent pas. Retenue dans le navigateur (`fretable.boss-speed.v1`).
+ * 25, quatre fois plus lent ; 200, deux fois plus vite. Elle ne règle que la
+ * course des fantômes (trajet des notes ordinaires et des notes bonus) : la
+ * cadence (écart entre les notes), la durée des tenues et les fenêtres de
+ * jugement ne bougent pas. Retenue dans le navigateur (`fretable.boss-speed.v1`).
  */
-export const BOSS_SPEED = { min: 50, max: 150, default: 100, step: 5 } as const
+export const BOSS_SPEED = { min: 25, max: 200, default: 100, step: 5 } as const
+
+/**
+ * Position (0 à 1) d'une vitesse sur la course du curseur : 100 % au centre,
+ * la moitié gauche de 25 à 100 %, la moitié droite de 100 à 200 %.
+ */
+export function bossSpeedToRatio(percent: number): number {
+  const { min, max, default: mid } = BOSS_SPEED
+  return percent <= mid
+    ? ((percent - min) / (mid - min)) * 0.5
+    : 0.5 + ((percent - mid) / (max - mid)) * 0.5
+}
+
+/** Vitesse (en pour cent, arrondie au pas) à la position `ratio` (0 à 1) du curseur. */
+export function bossSpeedFromRatio(ratio: number): number {
+  const { min, max, default: mid, step } = BOSS_SPEED
+  const r = Math.min(1, Math.max(0, ratio))
+  const raw = r <= 0.5 ? min + (r / 0.5) * (mid - min) : mid + ((r - 0.5) / 0.5) * (max - mid)
+  return Math.min(max, Math.max(min, Math.round(raw / step) * step))
+}
 
 export interface BossSpeedSettings {
   /** Vitesse en pour cent, entière, de `BOSS_SPEED.min` à `BOSS_SPEED.max`. */

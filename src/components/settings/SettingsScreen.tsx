@@ -14,7 +14,14 @@ import {
 } from '@/components/ui/card'
 import { Kbd } from '@/components/ui/kbd'
 import { Switch } from '@/components/ui/switch'
-import { BOSS_SPEED, clampBossSpeed, setBossSpeed, useBossSpeed } from '@/game/boss'
+import {
+  BOSS_SPEED,
+  bossSpeedFromRatio,
+  bossSpeedToRatio,
+  clampBossSpeed,
+  setBossSpeed,
+  useBossSpeed,
+} from '@/game/boss'
 import { NOTATION } from '@/game/config'
 import {
   bindableKey,
@@ -483,12 +490,15 @@ function SoundSettingsCard(): ReactNode {
 /* Vitesse des notes du boss                                                */
 /* ------------------------------------------------------------------------ */
 
+/** Finesse de la course du curseur (positions de 0 à `SLIDER_STEPS`). */
+const SLIDER_STEPS = 1000
+
 function speedHint(percent: number): string {
   if (percent === BOSS_SPEED.default) return 'Allure prévue pour chaque palier.'
   const delta = Math.abs(percent - BOSS_SPEED.default)
   return percent < BOSS_SPEED.default
-    ? `Notes ${delta} % plus lentes que l'allure prévue : plus de temps pour lire le manche.`
-    : `Notes ${delta} % plus rapides que l'allure prévue.`
+    ? `Notes ${delta} % plus lentes que l'allure prévue : plus de temps pour les voir venir.`
+    : `Notes ${delta} % plus rapides que l'allure prévue : elles surgissent plus tard.`
 }
 
 function BossSpeedCard(): ReactNode {
@@ -523,8 +533,8 @@ function BossSpeedCard(): ReactNode {
           Vitesse des notes du boss
         </CardTitle>
         <CardDescription>
-          Ralentis ou accélère le défilement des notes pendant les combats de boss. Le repère au
-          centre marque l&apos;allure d&apos;origine de chaque palier.
+          Ralentis ou accélère la course des notes pendant les combats de boss ; leur cadence ne
+          change pas. Le repère au centre marque l&apos;allure d&apos;origine de chaque palier.
         </CardDescription>
         <CardAction>
           <Button
@@ -549,14 +559,24 @@ function BossSpeedCard(): ReactNode {
               type="range"
               aria-label="Vitesse des notes du boss"
               aria-valuetext={`${percent} %`}
-              min={BOSS_SPEED.min}
-              max={BOSS_SPEED.max}
-              step={BOSS_SPEED.step}
-              value={percent}
+              // La course se règle en millièmes : sa moitié gauche va de 25 à 100 %,
+              // sa moitié droite de 100 à 200 %, pour garder l'allure d'origine au centre.
+              min={0}
+              max={SLIDER_STEPS}
+              step={1}
+              value={Math.round(bossSpeedToRatio(percent) * SLIDER_STEPS)}
               onChange={(event) => {
                 setDraft(null)
                 setNotice(null)
-                setBossSpeed(Number(event.target.value))
+                setBossSpeed(bossSpeedFromRatio(Number(event.target.value) / SLIDER_STEPS))
+              }}
+              onKeyDown={(event) => {
+                const delta = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key]
+                if (!delta) return
+                event.preventDefault()
+                setDraft(null)
+                setNotice(null)
+                setBossSpeed(percent + delta * BOSS_SPEED.step)
               }}
               className="relative z-10 w-full accent-foreground"
             />

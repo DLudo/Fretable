@@ -3,6 +3,8 @@ export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { ghostProgress, lerpPoint } from './lanes'
 export {
   BOSS_SPEED,
+  bossSpeedFromRatio,
+  bossSpeedToRatio,
   clampBossSpeed,
   DEFAULT_BOSS_SPEED,
   parseBossSpeed,

@@ -50,20 +50,23 @@ export interface BossGameOptions {
  * tenues. Les fenêtres de jugement, elles, ne bougent pas. À partir de
  * `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus tombent sur le temps.
  * `speedPercent`, la vitesse choisie dans les réglages (100 : allure du monde),
- * accélère ou ralentit le tout d'autant (voir `BOSS_SPEED`).
+ * ne règle que la course des fantômes : leur trajet s'allonge ou se raccourcit,
+ * la cadence reste celle du monde (voir `BOSS_SPEED`).
  */
 export function bossRulesFor(world: World, speedPercent: number = BOSS_SPEED.default): ChartRules {
-  const k = (world.boss.tempo * BOSS_SPEED.default) / speedPercent
+  const k = world.boss.tempo
+  const course = (k * BOSS_SPEED.default) / speedPercent
   const onBeat = world.tier >= BOSS_RULES.bonus.onBeatFromTier
   const distinctFret = world.tier >= BOSS_RULES.distinctFretFromTier
-  if (k === 1 && !onBeat && !distinctFret) return BOSS_RULES
+  if (k === 1 && course === 1 && !onBeat && !distinctFret) return BOSS_RULES
   const scale = (ms: number) => Math.round(ms * k)
+  const travel = (ms: number) => Math.round(ms * course)
   return {
     ...BOSS_RULES,
-    travelMs: scale(BOSS_RULES.travelMs),
+    travelMs: travel(BOSS_RULES.travelMs),
     intervalMs: scale(BOSS_RULES.intervalMs),
     distinctFret,
-    bonus: { ...BOSS_RULES.bonus, travelMs: scale(BOSS_RULES.bonus.travelMs), onBeat },
+    bonus: { ...BOSS_RULES.bonus, travelMs: travel(BOSS_RULES.bonus.travelMs), onBeat },
     hold: { ...BOSS_RULES.hold, durationMs: scale(BOSS_RULES.hold.durationMs) },
   }
 }
