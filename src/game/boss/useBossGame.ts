@@ -7,7 +7,7 @@ import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import type { FretPosition } from '@/game/engine/types'
 import { createBossChart, type ChartRules } from './chart'
-import { BOSS_SPEED, useBossSpeed } from './speed'
+import { BOSS_SPEED, bossTravelAt, useBossSpeed } from './speed'
 import { bossReducer, createBossState, nextBossEventAt } from './reducer'
 import { NO_BOSS_PERKS, type BossAction, type BossPerks, type BossState } from './types'
 
@@ -45,22 +45,21 @@ export interface BossGameOptions {
 }
 
 /**
- * Réglages du boss d'un monde : la partition se resserre selon son `tempo`
- * (1 au palier 4) : écart entre les notes, trajet des fantômes, notes bonus et
- * tenues. Les fenêtres de jugement, elles, ne bougent pas. À partir de
- * `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus tombent sur le temps.
- * `speedPercent`, la vitesse choisie dans les réglages (100 : allure du monde),
- * ne règle que la course des fantômes : leur trajet s'allonge ou se raccourcit,
- * la cadence reste celle du monde (voir `BOSS_SPEED`).
+ * Réglages du boss d'un monde : la cadence se resserre selon son `tempo`
+ * (1 au palier 4) : écart entre les notes et durée des tenues. La course des
+ * fantômes, elle, ne dépend pas du monde : leur trajet (notes ordinaires et
+ * bonus) ne suit que `speedPercent`, la vitesse choisie dans les réglages
+ * (100 : `BOSS_RULES.travelMs`, voir `BOSS_SPEED`). Les fenêtres de jugement ne
+ * bougent pas. À partir de `BOSS_RULES.bonus.onBeatFromTier`, les notes bonus
+ * tombent sur le temps.
  */
 export function bossRulesFor(world: World, speedPercent: number = BOSS_SPEED.default): ChartRules {
   const k = world.boss.tempo
-  const course = (k * BOSS_SPEED.default) / speedPercent
   const onBeat = world.tier >= BOSS_RULES.bonus.onBeatFromTier
   const distinctFret = world.tier >= BOSS_RULES.distinctFretFromTier
-  if (k === 1 && course === 1 && !onBeat && !distinctFret) return BOSS_RULES
+  if (k === 1 && speedPercent === BOSS_SPEED.default && !onBeat && !distinctFret) return BOSS_RULES
   const scale = (ms: number) => Math.round(ms * k)
-  const travel = (ms: number) => Math.round(ms * course)
+  const travel = (ms: number) => bossTravelAt(ms, speedPercent)
   return {
     ...BOSS_RULES,
     travelMs: travel(BOSS_RULES.travelMs),

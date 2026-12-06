@@ -2,11 +2,11 @@ import { createStoredState, useStoredState } from '@/lib/stored-state'
 
 /**
  * Vitesse de défilement des notes du boss, réglée par le joueur, en pour cent
- * de l'allure prévue pour chaque monde : 100, l'allure d'origine du palier ;
- * 25, quatre fois plus lent ; 200, deux fois plus vite. Elle ne règle que la
- * course des fantômes (trajet des notes ordinaires et des notes bonus) : la
- * cadence (écart entre les notes), la durée des tenues et les fenêtres de
- * jugement ne bougent pas. Retenue dans le navigateur (`fretable.boss-speed.v1`).
+ * de l'allure de référence (`BOSS_RULES.travelMs`), la même à tous les paliers :
+ * 25, quatre fois plus lent ; 200, deux fois plus vite. Elle seule règle la
+ * course des fantômes (trajet des notes ordinaires et des notes bonus) ; la
+ * cadence (écart entre les notes) et la durée des tenues suivent le palier, et
+ * les fenêtres de jugement ne bougent pas. Retenue dans le navigateur (`fretable.boss-speed.v1`).
  */
 export const BOSS_SPEED = { min: 25, max: 200, default: 100, step: 5 } as const
 
@@ -35,6 +35,10 @@ export interface BossSpeedSettings {
 }
 
 export const DEFAULT_BOSS_SPEED: BossSpeedSettings = { percent: BOSS_SPEED.default }
+
+/** Trajet d'un fantôme (ms) à la vitesse `percent` : `travelMs` à 100 %. */
+export const bossTravelAt = (travelMs: number, percent: number): number =>
+  Math.round((travelMs * BOSS_SPEED.default) / percent)
 
 /** Ramène une saisie quelconque dans la plage permise (`null` si ce n'est pas un nombre). */
 export function clampBossSpeed(value: number): number | null {

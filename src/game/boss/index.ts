@@ -5,6 +5,7 @@ export {
   BOSS_SPEED,
   bossSpeedFromRatio,
   bossSpeedToRatio,
+  bossTravelAt,
   clampBossSpeed,
   DEFAULT_BOSS_SPEED,
   parseBossSpeed,

@@ -192,11 +192,14 @@ describe('paliers 1 à 8', () => {
     expect(LEVELS[bossLevelIndex(WORLDS[4])].id).toBe('t5-neck-1')
   })
 
-  it('accélèrent le boss en proportion de l’allure finale du monde', () => {
+  it('resserrent la cadence du boss en proportion de l’allure finale du monde, sans changer la course des notes', () => {
     expect(bossRulesFor(WORLD)).toBe(BOSS_RULES)
     const reaper = bossRulesFor(WORLDS[7])
     expect(reaper.intervalMs).toBe(438)
-    expect(reaper.travelMs).toBe(1313)
     expect(bossRulesFor(WORLDS[0]).intervalMs).toBe(3813)
+    for (const world of WORLDS) {
+      expect(bossRulesFor(world).travelMs).toBe(BOSS_RULES.travelMs)
+      expect(bossRulesFor(world).bonus.travelMs).toBe(BOSS_RULES.bonus.travelMs)
+    }
   })
 })

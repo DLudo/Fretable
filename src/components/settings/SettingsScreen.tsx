@@ -494,11 +494,11 @@ function SoundSettingsCard(): ReactNode {
 const SLIDER_STEPS = 1000
 
 function speedHint(percent: number): string {
-  if (percent === BOSS_SPEED.default) return 'Allure prévue pour chaque palier.'
+  if (percent === BOSS_SPEED.default) return 'Allure de référence, à tous les paliers.'
   const delta = Math.abs(percent - BOSS_SPEED.default)
   return percent < BOSS_SPEED.default
-    ? `Notes ${delta} % plus lentes que l'allure prévue : plus de temps pour les voir venir.`
-    : `Notes ${delta} % plus rapides que l'allure prévue : elles surgissent plus tard.`
+    ? `Notes ${delta} % plus lentes que l'allure de référence : plus de temps pour les voir venir.`
+    : `Notes ${delta} % plus rapides que l'allure de référence : elles surgissent plus tard.`
 }
 
 function BossSpeedCard(): ReactNode {
@@ -533,8 +533,8 @@ function BossSpeedCard(): ReactNode {
           Vitesse des notes du boss
         </CardTitle>
         <CardDescription>
-          Ralentis ou accélère la course des notes pendant les combats de boss ; leur cadence ne
-          change pas. Le repère au centre marque l&apos;allure d&apos;origine de chaque palier.
+          Règle la course des notes pendant les combats de boss : la même à tous les paliers, seule
+          leur cadence s&apos;y resserre. Le repère au centre marque l&apos;allure de référence.
         </CardDescription>
         <CardAction>
           <Button
@@ -593,7 +593,7 @@ function BossSpeedCard(): ReactNode {
                 isDefault ? 'text-primary' : 'text-muted-foreground',
               )}
             >
-              ▲ 100 % · d&apos;origine
+              ▲ 100 % · référence
             </span>
             <span
               aria-hidden

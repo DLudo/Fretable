@@ -9,7 +9,7 @@ import {
   parseBossSpeed,
 } from '@/game/boss'
 import { BOSS_RULES } from '@/game/config'
-import { WORLD } from '@/game/levels/levels'
+import { WORLD, WORLDS } from '@/game/levels/levels'
 
 describe('vitesse des notes du boss', () => {
   it("laisse l'allure du monde intacte à 100 %", () => {
@@ -26,6 +26,13 @@ describe('vitesse des notes du boss', () => {
     const fast = bossRulesFor(WORLD, 200)
     expect(fast.travelMs).toBe(BOSS_RULES.travelMs / 2)
     expect(fast.intervalMs).toBe(BOSS_RULES.intervalMs)
+  })
+
+  it('donne la même course à tous les paliers, pour une même vitesse', () => {
+    for (const world of WORLDS) {
+      expect(bossRulesFor(world, 50).travelMs).toBe(BOSS_RULES.travelMs * 2)
+      expect(bossRulesFor(world, 200).bonus.travelMs).toBe(BOSS_RULES.bonus.travelMs / 2)
+    }
   })
 
   it("garde l'allure d'origine au centre du curseur", () => {

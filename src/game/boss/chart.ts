@@ -273,8 +273,9 @@ function freePosition(
   const blockedFrets = new Set(
     holds.filter((hold) => overlaps(onScreen(hold, rules), span)).map((hold) => hold.fret),
   )
-  // Derniers paliers : ni la case de la note d'avant, ni celle d'après.
-  if (rules.distinctFret) neighbours.forEach((n) => blockedFrets.add(n.fret))
+  // Derniers paliers : ni la case de la note d'avant, ni celle d'après, même
+  // faute de couloir libre (beaucoup de notes en vol quand la course est lente).
+  const neighbourFrets = new Set(rules.distinctFret ? neighbours.map((n) => n.fret) : [])
   const blockedPcs = new Set([
     ...neighbours.map((n) => n.pc),
     ...holds.filter((hold) => holdsKey(hold, note.hitAt, rules)).map((hold) => hold.pc),
@@ -282,7 +283,9 @@ function freePosition(
   // À portée de ses voisines, pour garder les notes groupées ; s'il le faut,
   // dans le couloir d'une note tenue plutôt que loin d'elles (mais jamais sur
   // une touche bloquée).
-  const keys = levelPositions(level, tuning).filter((c) => !blockedPcs.has(c.pc))
+  const keys = levelPositions(level, tuning).filter(
+    (c) => !blockedPcs.has(c.pc) && !neighbourFrets.has(c.fret),
+  )
   const lanes = keys.filter((c) => !blockedFrets.has(c.fret))
   const inReach = (c: Placed) => farthest(c.fret, neighbours) <= rules.reachFrets
   const candidates = lanes.some(inReach)
