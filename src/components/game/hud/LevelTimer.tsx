@@ -8,12 +8,15 @@ import { useCountdown, type CountdownState } from '@/game/engine/useCountdown'
 import { cn } from '@/lib/utils'
 import { ease } from '@/theme/motion'
 import { formatClock, formatClockSpoken } from './format'
+import { DangerGlow } from './DangerGlow'
 
 export interface LevelTimerProps {
   state: CountdownState
   className?: string
   /** Classes de la barre de temps (`level-timebar`). */
   barClassName?: string
+  /** Dernier cœur d'une partie à vies : le liseré rouge s'allume aussi, quel que soit le temps. */
+  lastHeart?: boolean
 }
 
 /** Pulsation discrète de chaque seconde critique. */
@@ -51,7 +54,12 @@ function useBonusPop(bonusTimeMs: number) {
  * il porte donc aussi la barre, positionnée en absolu au bas du premier ancêtre
  * positionné — la racine du HUD — sur toute sa largeur.
  */
-export function LevelTimer({ state, className, barClassName }: LevelTimerProps): ReactNode {
+export function LevelTimer({
+  state,
+  className,
+  barClassName,
+  lastHeart = false,
+}: LevelTimerProps): ReactNode {
   const remaining = useCountdown(state)
   const reduceMotion = useReducedMotion()
   const [bonusPop, clearBonusPop] = useBonusPop(state.bonusTimeMs)
@@ -66,6 +74,9 @@ export function LevelTimer({ state, className, barClassName }: LevelTimerProps):
   // Clé changée à chaque seconde entamée en zone critique : le libellé est remonté et pulse.
   const beat = critical && state.phase === 'playing' && !paused ? Math.ceil(remaining / 1000) : 0
   const pulse = beat > 0 && !reduceMotion
+  // Dernier quart du temps (ou dernier cœur) : un liseré rouge pulse sur le pourtour de l'écran.
+  const running = state.phase === 'playing' && state.startedAt !== null && !paused
+  const runningOut = running && remaining > 0 && ratio <= GAME_FEEL.runningOutRatio
 
   return (
     <>
@@ -146,6 +157,8 @@ export function LevelTimer({ state, className, barClassName }: LevelTimerProps):
           style={{ transform: `scaleX(${ratio})` }}
         />
       </span>
+
+      <DangerGlow active={runningOut || lastHeart} critical={runningOut && critical} />
     </>
   )
 }
