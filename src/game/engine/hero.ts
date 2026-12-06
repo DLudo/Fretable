@@ -1,5 +1,5 @@
 import { HERO_RULES } from '@/game/config'
-import type { LevelConfig } from '@/game/levels/levels'
+import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import { isSharp, toPitchClass, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { DIATONIC_INTERVALS } from '@/game/music/scales'
@@ -55,13 +55,19 @@ export function heroKeyRoot(state: Pick<GameState, 'perks' | 'results'>): PitchC
   return null
 }
 
-/** Cases jouables d'un niveau (son périmètre de tirage). */
-export function levelPositions(level: Pick<LevelConfig, 'strings' | 'frets'>): FretPosition[] {
+/**
+ * Cases jouables d'un niveau (son périmètre de tirage), sans les dièses d'un
+ * niveau à notes naturelles.
+ */
+export function levelPositions(
+  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly'>,
+  tuning?: Tuning,
+): FretPosition[] {
   return level.strings.flatMap((stringIndex) =>
     Array.from({ length: level.frets.max - level.frets.min + 1 }, (_, i) => ({
       stringIndex,
       fret: level.frets.min + i,
-    })),
+    })).filter(({ fret }) => allowsPosition(level, stringIndex, fret, tuning)),
   )
 }
 
@@ -82,7 +88,7 @@ export function heroDraws(perks: Pick<Perks, 'hero'>): boolean {
  * Bearer pèse plus lourd sur ses cases fragiles.
  */
 export function heroPool(
-  level: Pick<LevelConfig, 'strings' | 'frets'>,
+  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly'>,
   tuning: Tuning,
   perks: Pick<Perks, 'hero' | 'heroFocus' | 'partition' | 'focus'>,
   keyRoot: PitchClass | null,
@@ -94,7 +100,7 @@ export function heroPool(
         ? [...perks.heroFocus]
         : perks.focus.length > 0
           ? [...perks.focus]
-          : levelPositions(level)
+          : levelPositions(level, tuning)
   if (keyRoot !== null) {
     const key = new Set(
       DIATONIC_INTERVALS.major.map((interval) => toPitchClass(keyRoot + interval)),

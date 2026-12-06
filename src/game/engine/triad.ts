@@ -1,10 +1,10 @@
 import { COMBO_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import type { LevelConfig } from '@/game/levels/levels'
 import { triadVoicings, type TriadQuality, type TriadVoicing } from '@/game/music/chords'
-import { toPitchClass, type PitchClass } from '@/game/music/notes'
+import { isSharp, toPitchClass, type PitchClass } from '@/game/music/notes'
 import type { Tuning } from '@/game/music/tuning'
 import type { Random } from './challenge'
-import { shapeAroundTriad, type ScaleKind } from '@/game/music/scales'
+import { scalePitchClasses, shapeAroundTriad, type ScaleKind } from '@/game/music/scales'
 import type { Challenge, GameState, ScaleRunState, TriadPlan, TriadState } from './types'
 
 /**
@@ -44,11 +44,30 @@ export function canStartTriad(
   )
 }
 
+/** La gamme ne compte-t-elle que des notes naturelles ? */
+const natural = (root: PitchClass, quality: TriadQuality, kind: ScaleKind) =>
+  scalePitchClasses(root, quality, kind).every((pc) => !isSharp(pc))
+
+/** Gamme que la triade ouvrira, hors choix d'un héros : la complète sur les niveaux qui la demandent. */
+const levelScaleKind = (level: Pick<LevelConfig, 'modifiers'>): ScaleKind =>
+  level.modifiers?.fullScale ? 'diatonic' : 'pentatonic'
+
+/**
+ * La triade convient-elle au niveau ? Sur un niveau à notes naturelles
+ * (paliers 1 et 2), ses trois notes, et la gamme qu'elle ouvrira, doivent
+ * l'être aussi : Do, Fa, Sol majeurs, La, Ré, Mi mineurs, et seulement Do
+ * majeur et La mineur pour la gamme complète.
+ */
+function suits(level: LevelConfig, root: PitchClass, quality: TriadQuality): boolean {
+  return !level.naturalsOnly || natural(root, quality, levelScaleKind(level))
+}
+
 /**
  * Tire une triade jouable dans le périmètre du niveau : qualité et
  * fondamentale au hasard, puis un voicing parmi ceux qui tiennent sur le
  * manche. La fondamentale diffère de la note précédente (jamais deux fois la
- * même note d'affilée). `null` si aucune ne convient.
+ * même note d'affilée). Sur un niveau à notes naturelles, seulement une
+ * triade sans dièse (voir `suits`). `null` si aucune ne convient.
  */
 export function createTriadVoicing(
   level: LevelConfig,
@@ -62,7 +81,8 @@ export function createTriadVoicing(
   if (
     preferred &&
     TRIAD_RULES.qualities.includes(preferred.quality) &&
-    preferred.root !== previous?.pc
+    preferred.root !== previous?.pc &&
+    suits(level, preferred.root, preferred.quality)
   ) {
     const voicings = triadVoicings(tuning, preferred.root, preferred.quality, range)
     if (voicings.length > 0) return voicings[Math.floor(random() * voicings.length)]
@@ -73,6 +93,7 @@ export function createTriadVoicing(
   for (let k = 0; k < 12; k++) {
     const root = toPitchClass(start + k * 5)
     if (previous && root === previous.pc) continue
+    if (!suits(level, root, quality)) continue
     const voicings = triadVoicings(tuning, root, quality, range)
     if (voicings.length > 0) return voicings[Math.floor(random() * voicings.length)]
   }
@@ -104,7 +125,9 @@ export function planTriad(
   const allStrings = level.strings.length === tuning.strings.length
   // Retirer la pentatonique de `kinds` coupe le parcours.
   const enabled = (SCALE_RULES.kinds as readonly ScaleKind[]).includes('pentatonic')
-  const kind: ScaleKind = forced ?? (level.modifiers?.fullScale ? 'diatonic' : 'pentatonic')
+  let kind: ScaleKind = forced ?? levelScaleKind(level)
+  // Notes naturelles : un mode qui porterait un dièse cède la place à la pentatonique.
+  if (level.naturalsOnly && !natural(voicing.root, voicing.quality, kind)) kind = 'pentatonic'
   return {
     ...voicing,
     scale: allStrings && enabled ? shapeAroundTriad(tuning, voicing, level.frets, kind) : null,
