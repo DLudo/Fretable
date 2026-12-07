@@ -48,7 +48,7 @@ type RangeKey = keyof typeof TUNING_RANGES
 /** Réglages de l'animation, regroupés à part des formes. */
 const MOTION_KEYS: RangeKey[] = ['speed', 'overshoot', 'growthSpan', 'fadeCurve', 'motionBlur']
 const SHAPE_KEYS = (Object.keys(TUNING_RANGES) as RangeKey[]).filter(
-  (key) => !MOTION_KEYS.includes(key),
+  (key) => !MOTION_KEYS.includes(key) && key !== 'variance',
 )
 
 export interface ImpactTunerProps {
@@ -246,10 +246,26 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
         </p>
       </section>
 
+      <section data-slot="impact-variance" className="flex flex-col gap-3">
+        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Variations
+        </h3>
+        <Slider
+          {...TUNING_RANGES.variance}
+          value={current.variance}
+          changed={current.variance !== defaults.variance}
+          onChange={(value) => update({ variance: value })}
+        />
+        <p className="text-xs text-muted-foreground">
+          0 : les trois variations sont identiques. 1 : leurs écarts tels que réglés ci-dessous. 10
+          : écarts décuplés, des frappes franchement différentes.
+        </p>
+      </section>
+
       {forced !== null && (
         <section className="flex flex-col gap-3">
           <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            Variation {forced + 1}
+            Variation {forced + 1} (écarts au degré 1)
           </h3>
           {(Object.keys(VARIANT_RANGES) as (keyof ImpactVariant)[]).map((key) => {
             const range = VARIANT_RANGES[key]

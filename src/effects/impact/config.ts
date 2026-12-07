@@ -79,6 +79,11 @@ export interface ImpactTierTuning {
    * le sens de leur mouvement, proportionnellement à leur vitesse. 0 : aucun.
    */
   motionBlur: number
+  /**
+   * Degré de variation : multiplie l'écart des trois variations à la forme de
+   * base. 0 : identiques ; 1 : écarts tels que réglés ; 10 : très différentes.
+   */
+  variance: number
   /** Trois variations, tirées au hasard à chaque frappe. */
   variants: [ImpactVariant, ImpactVariant, ImpactVariant]
 }
@@ -116,6 +121,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     growthSpan: 0,
     fadeCurve: 1,
     motionBlur: 1,
+    variance: 1,
     variants: variants(
       {},
       { ringSize: 1.18, spread: 0.85, raysDelta: -1 },
@@ -139,6 +145,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     growthSpan: 0,
     fadeCurve: 1,
     motionBlur: 1,
+    variance: 1,
     variants: variants(
       {},
       { lineLength: 1.22, spread: 0.85, twist: 18 },
@@ -162,6 +169,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     growthSpan: 1,
     fadeCurve: 1,
     motionBlur: 1,
+    variance: 1,
     variants: variants(
       {},
       { ringSize: 1.12, lineLength: 0.9, raysDelta: -2, spread: 1.15 },
@@ -185,6 +193,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     growthSpan: 0,
     fadeCurve: 1,
     motionBlur: 1,
+    variance: 1,
     variants: variants(
       {},
       { ringSize: 1.15, spread: 1.2, raysDelta: -8 },
@@ -208,6 +217,7 @@ export const TUNING_RANGES = {
   growthSpan: { min: 0, max: 1, step: 0.05, label: "Croissance jusqu'au fondu" },
   fadeCurve: { min: 0.3, max: 3, step: 0.05, label: 'Raideur du fondu' },
   motionBlur: { min: 0, max: 3, step: 0.05, label: 'Flou de mouvement (étirement)' },
+  variance: { min: 0, max: 10, step: 0.1, label: 'Degré de variation' },
 } as const satisfies Record<string, { min: number; max: number; step: number; label: string }>
 
 export const VARIANT_RANGES = {
@@ -221,6 +231,10 @@ export const VARIANT_RANGES = {
   { min: number; max: number; step: number; label: string }
 >
 
+/** Bornes d'un facteur de variation amplifié (× la valeur du palier). */
+const VARIANCE_FACTOR_MIN = 0.2
+const VARIANCE_FACTOR_MAX = 4
+
 /** Réglages effectifs d'une frappe : ceux du palier, modulés par la variation. */
 export interface ResolvedImpactTuning extends Omit<ImpactTierTuning, 'variants'> {
   variant: number
@@ -230,7 +244,12 @@ export interface ResolvedImpactTuning extends Omit<ImpactTierTuning, 'variants'>
 export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedImpactTuning {
   const i = ((Math.floor(index) % 3) + 3) % 3
   const v = tier.variants[i]
-  const rays = Math.round(tier.rays + v.raysDelta)
+  const k = tier.variance
+  // Écarts multiplicatifs amplifiés en puissance (jamais négatifs), écarts
+  // additifs proportionnellement ; bornés pour rester lisibles.
+  const amp = (factor: number) =>
+    Math.min(VARIANCE_FACTOR_MAX, Math.max(VARIANCE_FACTOR_MIN, factor ** k))
+  const rays = Math.round(tier.rays + v.raysDelta * k)
   return {
     color: tier.color,
     core: tier.core,
@@ -244,11 +263,12 @@ export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedI
     growthSpan: tier.growthSpan,
     fadeCurve: tier.fadeCurve,
     motionBlur: tier.motionBlur,
-    lineLength: tier.lineLength * v.lineLength,
-    ringSize: tier.ringSize * v.ringSize,
-    spread: tier.spread * v.spread,
+    variance: k,
+    lineLength: tier.lineLength * amp(v.lineLength),
+    ringSize: tier.ringSize * amp(v.ringSize),
+    spread: tier.spread * amp(v.spread),
     rays: Math.max(1, Math.min(TUNING_RANGES.rays.max, rays)),
-    twist: (v.twist * Math.PI) / 180,
+    twist: (v.twist * k * Math.PI) / 180 || 0,
     variant: i,
   }
 }

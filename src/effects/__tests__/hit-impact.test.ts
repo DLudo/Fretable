@@ -58,6 +58,40 @@ describe('variations', () => {
     }
   })
 
+  it('suivent le degré de variation : identiques à 0, plus écartées au-delà de 1', () => {
+    for (const tier of HIT_TIERS) {
+      const base = DEFAULT_IMPACT_TUNING[tier]
+      const shape = (variance: number, i: number) => {
+        const v = resolveVariant({ ...base, variance }, i)
+        return {
+          line: v.lineLength,
+          ring: v.ringSize,
+          spread: v.spread,
+          rays: v.rays,
+          twist: v.twist,
+        }
+      }
+      expect(shape(0, 1)).toEqual(shape(0, 0))
+      expect(shape(0, 2)).toEqual(shape(0, 0))
+      expect(shape(0, 1).ring).toBe(base.ringSize)
+      const gap = (variance: number) => {
+        const [a, b] = [shape(variance, 1), shape(variance, 2)]
+        return (
+          Math.abs(Math.log(a.line / b.line)) +
+          Math.abs(Math.log(a.ring / b.ring)) +
+          Math.abs(Math.log(a.spread / b.spread)) +
+          Math.abs(a.rays - b.rays) +
+          Math.abs(a.twist - b.twist)
+        )
+      }
+      expect(gap(5)).toBeGreaterThan(gap(1))
+      const wild = resolveVariant({ ...base, variance: 10 }, 1)
+      expect(wild.ringSize / base.ringSize).toBeLessThanOrEqual(4)
+      expect(wild.ringSize / base.ringSize).toBeGreaterThanOrEqual(0.2)
+      expect(wild.rays).toBeGreaterThanOrEqual(1)
+    }
+  })
+
   it('ne répètent jamais deux fois de suite la même variation', () => {
     let previous = -1
     for (let seed = 0; seed < 200; seed++) {
