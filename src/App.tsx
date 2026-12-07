@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 
+import { GrainOverlay } from '@/effects/GrainOverlay'
 import { BossScreen } from '@/components/game/boss'
 import { GameScreen, type NextGame } from '@/components/game/GameScreen'
 import { HomeButton } from '@/components/game/HomeButton'
@@ -96,6 +97,7 @@ export default function App() {
     return (
       <Suspense fallback={null}>
         <EffectsLab />
+        <GrainOverlay />
       </Suspense>
     )
   }
@@ -141,6 +143,7 @@ export default function App() {
   // Le jeu se joue à l'horizontale : en portrait, il invite à tourner l'appareil.
   return (
     <RotateGuard>
+      <GrainOverlay />
       {screen === 'home' ? (
         <HomeScreen
           onPlay={() => {

@@ -25,6 +25,7 @@ import { NOTES, toPitchClass, type PitchClass } from '@/game/music/notes'
 import { useElementSize } from '@/hooks/useElementSize'
 import { TIER_SAMPLE_REACTION_MS } from './impact-tuning'
 import { AuraTuner } from './AuraTuner'
+import { GrainTuner } from './GrainTuner'
 import { ImpactTuner } from './ImpactTuner'
 
 /**
@@ -34,7 +35,7 @@ import { ImpactTuner } from './ImpactTuner'
  *   `effect=<id>` `outcome=correct|wrong` `streak=<n>` `label=<texte>` `autoplay=1` `delay=<ms>`
  *   `marker=desktop|paysage` `string=<1-6>` `fret=<1-12>` `reduced=1` `timeout=1`
  *   `impact=spark|slash|nova|surge|all` : joue un impact de frappe (ou les quatre) au chargement
- *   `aura=combo|fire` : allume l'aura de combo ; `panel=aura` : ouvre ses réglages
+ *   `aura=combo|fire` : allume l'aura de combo ; `panel=impacts|aura|grain` : onglet ouvert
  */
 
 interface MarkerPreset {
@@ -79,9 +80,12 @@ const isHitTier = (value: string | null): value is HitTier =>
 
 /** Onglets de la barre latérale. */
 const PANELS = [
-  ['impacts', 'Impacts de frappe'],
+  ['impacts', 'Impacts'],
   ['aura', 'Aura du combo'],
+  ['grain', 'Grain'],
 ] as const
+
+type Panel = (typeof PANELS)[number][0]
 
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
@@ -159,8 +163,8 @@ export default function EffectsLab() {
   )
 
   // Aperçu de l'aura de combo autour du manche de la scène.
-  const [panel, setPanel] = useState<'impacts' | 'aura'>(() =>
-    params.get('panel') === 'aura' ? 'aura' : 'impacts',
+  const [panel, setPanel] = useState<Panel>(
+    () => PANELS.find(([id]) => id === params.get('panel'))?.[0] ?? 'impacts',
   )
   const [aura, setAura] = useState<AuraKind | null>(() => {
     const value = params.get('aura')
@@ -453,7 +457,7 @@ export default function EffectsLab() {
         data-slot="lab-sidebar"
         className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
       >
-        <div role="tablist" aria-label="Réglages" className="grid grid-cols-2 gap-1">
+        <div role="tablist" aria-label="Réglages" className="grid grid-cols-3 gap-1">
           {PANELS.map(([id, name]) => (
             <Button
               key={id}
@@ -468,11 +472,11 @@ export default function EffectsLab() {
             </Button>
           ))}
         </div>
-        {panel === 'impacts' ? (
+        {panel === 'impacts' && (
           <ImpactTuner onPlay={playImpact} onLadder={playLadder} disabled={!geometry} />
-        ) : (
-          <AuraTuner preview={aura} onPreview={setAura} />
         )}
+        {panel === 'aura' && <AuraTuner preview={aura} onPreview={setAura} />}
+        {panel === 'grain' && <GrainTuner onPreview={playLadder} />}
       </aside>
     </div>
   )

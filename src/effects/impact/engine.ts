@@ -1,4 +1,5 @@
 import { range, seededRandom } from '@/lib/random'
+import { grainPass } from '../grain'
 import type { ImpactEase, ResolvedImpactTuning } from './config'
 import { tierSprites, type TierSprites } from './sprites'
 import type { HitTier } from './tiers'
@@ -379,6 +380,8 @@ export class ImpactRenderer {
       p.rot += p.spin * dt
       this.drawParticle(p)
     }
+
+    grainPass(ctx, now, this.dpr)
 
     if (!shapeAlive && alive === 0) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)

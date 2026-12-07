@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 
 import type { NeckLayout, Point } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
+import { grainPass } from '../grain'
 import { resolveCssColor } from '../kit'
 import { COMBO_AURA, type ComboAuraConfig } from './combo-aura.config'
 
@@ -465,6 +466,8 @@ export function ComboAura({
       } else {
         particles.length = 0
       }
+
+      grainPass(ctx, now, dpr)
 
       if (!on && state.level <= 0 && particles.length === 0) {
         setVisible(false)
