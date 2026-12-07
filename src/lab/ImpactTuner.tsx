@@ -45,7 +45,7 @@ const TIER_REACTION_LABEL: Record<HitTier, string> = {
 
 type RangeKey = keyof typeof TUNING_RANGES
 /** Réglages de l'animation, regroupés à part des formes. */
-const MOTION_KEYS: RangeKey[] = ['speed', 'overshoot', 'growthSpan', 'fadeCurve']
+const MOTION_KEYS: RangeKey[] = ['speed', 'overshoot', 'growthSpan', 'fadeCurve', 'motionBlur']
 const SHAPE_KEYS = (Object.keys(TUNING_RANGES) as RangeKey[]).filter(
   (key) => !MOTION_KEYS.includes(key),
 )

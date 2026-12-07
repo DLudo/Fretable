@@ -44,6 +44,11 @@ export function impactQuality(
   return 'high'
 }
 
+/** Étirement (px) par px/s de vitesse, à flou 1. */
+const BLUR_PX_PER_SPEED = 0.03
+/** Retard (ms) de l'écho des anneaux, à flou 1. */
+const BLUR_ECHO_MS = 28
+
 /** Durée nominale de chaque palier (ms, à vitesse 1) : la gradation se lit aussi dans la durée. */
 export const IMPACT_DURATION_MS: Record<HitTier, number> = {
   spark: 420,
@@ -405,22 +410,58 @@ export class ImpactRenderer {
     ctx.drawImage(image, -w / 2, -h / 2, w, h)
   }
 
+  /** Étirement (px) dû à la vitesse : le flou de mouvement, sans multi-échantillonnage. */
+  private smear(speed: number): number {
+    return speed * BLUR_PX_PER_SPEED * this.tuning.motionBlur
+  }
+
   private drawParticle(p: Particle): void {
     const t = p.age / p.life
     const alpha = (1 - t) ** 1.3
+    const speed = Math.hypot(p.vx, p.vy)
+    const heading = Math.atan2(p.vy, p.vx)
+    const smear = this.smear(speed)
     if (p.mode === 1) {
       // Traînée : étirée selon la vitesse, elle s'amincit en ralentissant.
-      const speed = Math.hypot(p.vx, p.vy)
-      const length = p.size + speed * 0.045
-      this.blit(p.sprite, p.x, p.y, length, p.size * 0.55, Math.atan2(p.vy, p.vx), alpha)
+      const length = p.size + speed * 0.045 + smear
+      this.blit(p.sprite, p.x, p.y, length, p.size * 0.55, heading, alpha)
     } else if (p.mode === 2) {
+      // Éclat : tant qu'il file, il s'aligne sur sa course et s'étire ; ralenti, il tournoie.
       const size = p.size * (1 - 0.4 * t)
-      this.blit(p.sprite, p.x, p.y, size, size, p.rot, alpha)
+      const stretch = smear / Math.max(1, size)
+      const rot = stretch > 0.2 ? heading + Math.PI / 2 : p.rot
+      this.blit(p.sprite, p.x, p.y, size, size + smear, rot, alpha / (1 + 0.3 * stretch))
     } else {
-      // Orbe : gonfle un peu, puis se résorbe.
+      // Orbe : gonfle un peu, puis se résorbe ; étiré, il s'atténue un peu (même énergie).
       const size = p.size * (0.7 + 0.5 * Math.sin(Math.PI * Math.min(1, t * 1.6)))
-      this.blit(p.sprite, p.x, p.y, size, size, 0, alpha)
+      const stretch = smear / Math.max(1, size)
+      this.blit(p.sprite, p.x, p.y, size + smear, size, heading, alpha / (1 + 0.3 * stretch))
     }
+  }
+
+  /**
+   * Anneau ou onde qui s'étend : à la forme s'ajoute un écho, à la taille
+   * qu'elle avait un instant plus tôt (d'autant plus tôt que le flou est fort),
+   * qui étire visuellement l'anneau vers l'intérieur pendant sa course.
+   */
+  private blitGrowing(
+    image: HTMLCanvasElement | null | undefined,
+    sizeAt: (t: number) => number,
+    t: number,
+    rot: number,
+    alpha: number,
+  ): void {
+    const size = sizeAt(t)
+    this.blit(image, this.c, this.c, size, size, rot, alpha)
+    const blur = this.tuning.motionBlur
+    if (blur <= 0) return
+    const lag = Math.min(t, BLUR_ECHO_MS * blur)
+    const echo = sizeAt(t - lag)
+    // Écho visible seulement si l'anneau bouge vraiment (≥ 2 px d'écart).
+    if (size - echo < 2) return
+    this.blit(image, this.c, this.c, echo, echo, rot, alpha * 0.4)
+    const mid = (size + echo) / 2
+    this.blit(image, this.c, this.c, mid, mid, rot, alpha * 0.55)
   }
 
   /**
@@ -448,8 +489,8 @@ export class ImpactRenderer {
         // Basique : un halo bref et une onde fine.
         const flash = s * (1.6 + 1.4 * outExpo(t / 160))
         this.blit(sp.glow, c, c, flash, flash, 0, 0.9 * glow * this.fadeOut(t, 40, 280, 1.5))
-        const wave = s * ring * (1 + 2.2 * this.grow(t, 380, 400))
-        this.blit(sp.ring, c, c, wave, wave, 0, 0.8 * this.fadeOut(t, 0, 400, 2))
+        const wave = (at: number) => s * ring * (1 + 2.2 * this.grow(at, 380, 400))
+        this.blitGrowing(sp.ring, wave, t, 0, 0.8 * this.fadeOut(t, 0, 400, 2))
         break
       }
       case 'slash': {
@@ -476,8 +517,8 @@ export class ImpactRenderer {
         this.blit(sp.hot, c, c, flash, flash, 0, glow * this.fadeOut(t, 30, 240, 1.6))
         const fan = s * line * (4 + 2.2 * this.grow(t, 300, 620))
         this.blit(sp.rays, c, c, fan, fan, rot + t * 0.0004, 0.75 * this.fadeOut(t, 120, 620))
-        const circle = s * ring * (4.6 + 0.6 * k) * this.grow(t, 230, 720)
-        this.blit(sp.ring, c, c, circle, circle, 0, this.fadeOut(t, 380, 720, 1.2))
+        const circle = (at: number) => s * ring * (4.6 + 0.6 * k) * this.grow(at, 230, 720)
+        this.blitGrowing(sp.ring, circle, t, 0, this.fadeOut(t, 380, 720, 1.2))
         // L'étoile se résorbe un peu en s'éteignant, sauf si elle grandit jusqu'au bout.
         const settle = 1 - 0.25 * (1 - clamp01(this.tuning.growthSpan)) * outCubic((t - 200) / 500)
         const star = s * line * (4.4 + 0.8 * k) * this.grow(t, 140, 600) * settle
@@ -491,9 +532,10 @@ export class ImpactRenderer {
         for (let i = 0; i < 2; i++) {
           const local = t - i * 90
           if (local <= 0) continue
-          const wave = s * ring * (1.5 + (i === 0 ? 6 : 4.2) * this.grow(local, 440, 460))
+          const reach = i === 0 ? 6 : 4.2
+          const wave = (at: number) => s * ring * (1.5 + reach * this.grow(at, 440, 460))
           const alpha = (i === 0 ? 0.95 : 0.6) * this.fadeOut(local, 0, 460, 1.5)
-          this.blit(sp.ring, c, c, wave, wave, 0, alpha)
+          this.blitGrowing(sp.ring, wave, local, 0, alpha)
         }
         const fan = s * line * (5 + 2.5 * this.grow(t, 320, 720))
         this.blit(sp.rays, c, c, fan, fan, rot - t * 0.0005, 0.9 * this.fadeOut(t, 160, 720))

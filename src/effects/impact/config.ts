@@ -74,6 +74,11 @@ export interface ImpactTierTuning {
   growthSpan: number
   /** Raideur du fondu : sous 1, il traîne ; au-dessus, il s'éteint plus vite. */
   fadeCurve: number
+  /**
+   * Flou de mouvement par étirement : particules et anneaux s'allongent dans
+   * le sens de leur mouvement, proportionnellement à leur vitesse. 0 : aucun.
+   */
+  motionBlur: number
   /** Trois variations, tirées au hasard à chaque frappe. */
   variants: [ImpactVariant, ImpactVariant, ImpactVariant]
 }
@@ -110,6 +115,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     overshoot: 1.6,
     growthSpan: 0,
     fadeCurve: 1,
+    motionBlur: 1,
     variants: variants(
       {},
       { ringSize: 1.18, spread: 0.85, raysDelta: -1 },
@@ -132,6 +138,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     overshoot: 1.6,
     growthSpan: 0,
     fadeCurve: 1,
+    motionBlur: 1,
     variants: variants(
       {},
       { lineLength: 1.22, spread: 0.85, twist: 18 },
@@ -154,6 +161,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     overshoot: 1.4,
     growthSpan: 1,
     fadeCurve: 1,
+    motionBlur: 1,
     variants: variants(
       {},
       { ringSize: 1.12, lineLength: 0.9, raysDelta: -2, spread: 1.15 },
@@ -176,6 +184,7 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     overshoot: 1.6,
     growthSpan: 0,
     fadeCurve: 1,
+    motionBlur: 1,
     variants: variants(
       {},
       { ringSize: 1.15, spread: 1.2, raysDelta: -8 },
@@ -198,6 +207,7 @@ export const TUNING_RANGES = {
   overshoot: { min: 0, max: 4, step: 0.05, label: 'Rebond (dépassement)' },
   growthSpan: { min: 0, max: 1, step: 0.05, label: "Croissance jusqu'au fondu" },
   fadeCurve: { min: 0.3, max: 3, step: 0.05, label: 'Raideur du fondu' },
+  motionBlur: { min: 0, max: 3, step: 0.05, label: 'Flou de mouvement (étirement)' },
 } as const satisfies Record<string, { min: number; max: number; step: number; label: string }>
 
 export const VARIANT_RANGES = {
@@ -233,6 +243,7 @@ export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedI
     overshoot: tier.overshoot,
     growthSpan: tier.growthSpan,
     fadeCurve: tier.fadeCurve,
+    motionBlur: tier.motionBlur,
     lineLength: tier.lineLength * v.lineLength,
     ringSize: tier.ringSize * v.ringSize,
     spread: tier.spread * v.spread,

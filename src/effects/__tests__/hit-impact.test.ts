@@ -123,3 +123,11 @@ describe('easing', () => {
     }
   })
 })
+
+describe('flou de mouvement', () => {
+  it('est réglable par palier et borné', () => {
+    for (const tier of HIT_TIERS) expect(DEFAULT_IMPACT_TUNING[tier].motionBlur).toBeGreaterThan(0)
+    expect(sanitizeTuning({ surge: { motionBlur: 9 } }).surge.motionBlur).toBe(3)
+    expect(sanitizeTuning({ surge: { motionBlur: -1 } }).surge.motionBlur).toBe(0)
+  })
+})
