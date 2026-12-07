@@ -6,6 +6,9 @@ import {
   DEFAULT_IMPACT_TUNING,
   EASE_NAMES,
   IMPACT_EASES,
+  IMPACT_FPS_CHOICES,
+  setImpactFps,
+  useImpactFps,
   HIT_TIER_NAMES,
   HIT_TIER_THRESHOLDS,
   HIT_TIERS,
@@ -120,6 +123,7 @@ export interface ImpactTunerProps {
 export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
   const tuning = useImpactTuning()
   const forced = useForcedVariant()
+  const fps = useImpactFps()
   const [tier, setTier] = useState<HitTier>('surge')
   const [copied, setCopied] = useState(false)
   const current = tuning[tier]
@@ -135,7 +139,7 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(tuningAsCode(tuning))
+      await navigator.clipboard.writeText(tuningAsCode(tuning, fps))
       setCopied(true)
       window.setTimeout(() => setCopied(false), 1500)
     } catch {
@@ -163,6 +167,24 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
           Réglages appliqués aussitôt, ici et en jeu, et gardés dans ce navigateur.
         </p>
       </div>
+
+      <label className="flex items-center justify-between gap-2 text-xs">
+        <span className={cn(fps !== 0 && 'font-medium text-foreground')}>
+          Cadence (tous les impacts)
+        </span>
+        <select
+          data-slot="impact-fps"
+          className="rounded-md border bg-background px-2 py-1"
+          value={fps}
+          onChange={(e) => setImpactFps(Number(e.target.value))}
+        >
+          {IMPACT_FPS_CHOICES.map((value) => (
+            <option key={value} value={value}>
+              {value === 0 ? "Celle de l'écran" : `${value} i/s`}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div role="tablist" aria-label="Palier" className="grid grid-cols-2 gap-1">
         {HIT_TIERS.map((id) => (

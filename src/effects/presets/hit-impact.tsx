@@ -11,7 +11,7 @@ import {
   type ImpactQuality,
 } from '../impact/engine'
 import { resolveVariant, type ResolvedImpactTuning } from '../impact/config'
-import { getForcedVariant, getImpactTuning, pickVariant } from '../impact/store'
+import { getForcedVariant, getImpactFps, getImpactTuning, pickVariant } from '../impact/store'
 import { hitTier, type HitTier } from '../impact/tiers'
 import {
   REVEAL_CENTERED,
@@ -91,7 +91,15 @@ function HitImpact({
     quality ??= impactQuality()
     const renderer = new ImpactRenderer(
       canvas,
-      { tier, tuning, markerSize, intensity, seed, budget: IMPACT_BUDGETS[quality] },
+      {
+        tier,
+        tuning,
+        markerSize,
+        intensity,
+        seed,
+        budget: IMPACT_BUDGETS[quality],
+        fps: getImpactFps(),
+      },
       () => settle('impact'),
     )
     renderer.play()

@@ -241,3 +241,12 @@ export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedI
     variant: i,
   }
 }
+
+/**
+ * Cadence d'animation des impacts (images par seconde), commune à tous les
+ * paliers : 0 suit l'écran ; une valeur basse donne un rendu saccadé, façon
+ * animation dessinée, et allège les machines modestes.
+ */
+export const DEFAULT_IMPACT_FPS = 0
+
+export const IMPACT_FPS_CHOICES = [0, 60, 30, 24, 15, 12, 8] as const

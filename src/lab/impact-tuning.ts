@@ -9,7 +9,10 @@ export const TIER_SAMPLE_REACTION_MS: Record<HitTier, number> = {
 }
 
 /** Réglages au format du code, prêts à coller dans `config.ts`. */
-export function tuningAsCode(tuning: ImpactTuning): string {
+export function tuningAsCode(tuning: ImpactTuning, fps = 0): string {
   const body = JSON.stringify(tuning, null, 2).replace(/"([a-zA-Z]+)":/g, '$1:')
-  return `export const DEFAULT_IMPACT_TUNING: ImpactTuning = ${body.replace(/"/g, "'")}\n`
+  return (
+    `export const DEFAULT_IMPACT_TUNING: ImpactTuning = ${body.replace(/"/g, "'")}\n\n` +
+    `export const DEFAULT_IMPACT_FPS = ${fps}\n`
+  )
 }

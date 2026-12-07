@@ -113,6 +113,8 @@ export interface ImpactOptions {
   intensity: number
   seed: number
   budget: ImpactBudget
+  /** Cadence (i/s) ; 0 ou absente : celle de l'écran. */
+  fps?: number
 }
 
 export class ImpactRenderer {
@@ -132,9 +134,14 @@ export class ImpactRenderer {
   private frame = 0
   private start = 0
   private last = 0
+  /** Intervalle minimal entre deux images dessinées (ms) ; 0 : chaque image de l'écran. */
+  private readonly interval: number
+  /** La première image se dessine sans attendre l'échéance. */
+  private drawn = false
 
   constructor(canvas: HTMLCanvasElement, options: ImpactOptions, onDone: () => void) {
-    const { tier, tuning, markerSize, intensity, seed, budget } = options
+    const { tier, tuning, markerSize, intensity, seed, budget, fps = 0 } = options
+    this.interval = fps > 0 ? 1000 / fps : 0
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')
     this.tier = tier
@@ -327,9 +334,20 @@ export class ImpactRenderer {
       this.onDone()
       return
     }
+    // Cadence imposée : on saute les images de l'écran jusqu'à la prochaine échéance.
+    if (this.interval > 0 && now - this.last < this.interval - 1 && this.drawn) {
+      this.frame = requestAnimationFrame(this.tick)
+      return
+    }
     const speed = this.tuning.speed
-    const dt = Math.min(0.05, (now - this.last) / 1000) * speed
-    this.last = now
+    const maxStep = Math.max(0.05, (this.interval * 1.5) / 1000)
+    const dt = Math.min(maxStep, (now - this.last) / 1000) * speed
+    // Cadence régulière : l'échéance avance d'un intervalle, sans dériver avec l'écran.
+    this.last =
+      this.interval > 0 && now - this.last < this.interval * 2 && this.drawn
+        ? this.last + this.interval
+        : now
+    this.drawn = true
     // Temps ramené à la vitesse nominale : les courbes ci-dessous sont écrites à vitesse 1.
     const t = Math.max(0, (now - this.start) * speed)
 

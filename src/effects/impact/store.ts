@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 
 import { createStoredState } from '@/lib/stored-state'
 import {
+  DEFAULT_IMPACT_FPS,
   DEFAULT_IMPACT_TUNING,
   IMPACT_EASES,
   TUNING_RANGES,
@@ -76,12 +77,38 @@ export function replaceImpactTuning(next: unknown): void {
 
 /** Remet un palier (ou tous) aux valeurs du code. */
 export function resetImpactTuning(tier?: HitTier): void {
-  if (!tier) store.update(() => DEFAULT_IMPACT_TUNING)
-  else store.update((all) => ({ ...all, [tier]: DEFAULT_IMPACT_TUNING[tier] }))
+  if (!tier) {
+    store.update(() => DEFAULT_IMPACT_TUNING)
+    fpsStore.update(() => DEFAULT_IMPACT_FPS)
+  } else store.update((all) => ({ ...all, [tier]: DEFAULT_IMPACT_TUNING[tier] }))
 }
 
 export function useImpactTuning(): ImpactTuning {
   return useSyncExternalStore(store.subscribe, store.read, () => DEFAULT_IMPACT_TUNING)
+}
+
+/* — Cadence — */
+
+const fpsStore = createStoredState<number>(
+  'fretslayer.impact-fps',
+  (raw) => {
+    const n = raw === null ? DEFAULT_IMPACT_FPS : Number(JSON.parse(raw))
+    return Number.isFinite(n) && n >= 0 && n <= 240 ? Math.round(n) : DEFAULT_IMPACT_FPS
+  },
+  DEFAULT_IMPACT_FPS,
+)
+
+/** Cadence des impacts (i/s) ; 0 : celle de l'écran. */
+export function getImpactFps(): number {
+  return fpsStore.read()
+}
+
+export function setImpactFps(fps: number): void {
+  fpsStore.update(() => Math.max(0, Math.min(240, Math.round(fps))))
+}
+
+export function useImpactFps(): number {
+  return useSyncExternalStore(fpsStore.subscribe, fpsStore.read, () => DEFAULT_IMPACT_FPS)
 }
 
 /* — Aperçu du lab : variation imposée (non conservée) — */
