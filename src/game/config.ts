@@ -389,6 +389,19 @@ export const MODIFIER_RULES = {
 } as const
 
 /**
+ * Butin : une note ordinaire d'une partie classique peut porter un consommable
+ * en orbite, au même titre que le cœur. Trouvée, elle le range dans
+ * l'inventaire ; manquée, il est perdu. N'importe quel consommable peut
+ * tomber, mais jamais plus de `maxPerGame` par partie (apparus, trouvés ou non).
+ */
+export const LOOT_RULES = {
+  /** Part des notes ordinaires qui portent un consommable. */
+  chance: 0.03,
+  /** Consommables apparus au plus sur une même partie. */
+  maxPerGame: 4,
+} as const
+
+/**
  * Objets de l'inventaire, payés en pièces. Les consommables agissent en partie
  * classique comme contre le boss, adaptés à ses règles (voir chacun) ; l'ampli,
  * dont le boss n'a pas de jauge à allonger, en partie classique seulement.

@@ -1,4 +1,5 @@
 import type { HeroId } from '@/game/heroes/catalog'
+import type { ConsumableId } from '@/game/items/catalog'
 import type { LevelConfig } from '@/game/levels/levels'
 import type { TriadQuality, TriadVoicing } from '@/game/music/chords'
 import type { ScaleShape } from '@/game/music/scales'
@@ -26,6 +27,8 @@ export interface Challenge {
   hint?: true
   /** Partie à vies : un petit cœur gravite autour de la note ; trouvée, elle rend une vie. */
   heart?: true
+  /** Butin : un consommable gravite autour de la note ; trouvée, elle le range dans l'inventaire. */
+  loot?: ConsumableId
 }
 
 /** Résultat d'une tentative — c'est ce que consomment les effets de révélation. */
@@ -83,6 +86,8 @@ export interface GuessResult {
   heroFactor?: number
   /** Note au cœur trouvée : une vie a été rendue. */
   heart?: true
+  /** Note au butin trouvée : ce consommable rejoint l'inventaire. */
+  loot?: ConsumableId
 }
 
 /**

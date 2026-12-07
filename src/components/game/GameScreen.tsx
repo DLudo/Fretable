@@ -14,7 +14,14 @@ import type { GameState } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { useGameSounds } from '@/audio'
-import { consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
+import {
+  consumeArmed,
+  grantConsumable,
+  isArmed,
+  perksFor,
+  revealMsFor,
+  spendArmed,
+} from '@/game/items'
 import {
   answerOf,
   boardPositions,
@@ -32,6 +39,7 @@ import { AssistBanner } from './AssistBanner'
 import { Fretboard, type FretboardGhost } from './fretboard'
 import { NoteNamesLayer } from './fretboard/NoteNamesLayer'
 import { LevelHud } from './hud'
+import { LootBanner } from './LootBanner'
 import { useAutoSuspend, usePortraitBlocked } from './orientation'
 import { LevelOverlay, PauseOverlay } from './overlays'
 import { Piano, type PianoFeedback } from './piano'
@@ -277,6 +285,7 @@ export function GameScreen({
           stringIndex: state.challenge.stringIndex,
           fret: state.challenge.fret,
           heart: state.challenge.heart === true,
+          loot: state.challenge.loot,
           // Triade et parcours de gamme : même langage visuel, vert acide.
           variant: state.challenge.assist
             ? ('assist' as const)
@@ -363,6 +372,16 @@ export function GameScreen({
         if (answer && gameKey) rememberAnswer(gameKey, answer)
       }),
     [game.events, gameKey],
+  )
+
+  // Butin : la note trouvée range son consommable dans l'inventaire (chaque
+  // tentative n'est publiée qu'une fois).
+  useEffect(
+    () =>
+      game.events.on('guess', (result) => {
+        if (result.loot) grantConsumable(result.loot)
+      }),
+    [game.events],
   )
 
   // Impact physique du manche, à chaque tentative.
@@ -471,6 +490,7 @@ export function GameScreen({
         >
           <AssistBanner assist={playing ? state.assist : null} />
           <TunerBanner challenge={playing ? state.challenge : null} />
+          <LootBanner result={playing ? state.lastResult : null} />
           <TriadBanner outcome={playing ? state.lastTriad : null} />
           <ScaleBanner outcome={playing ? state.lastScaleRun : null} scoreBoost={scoreBoost} />
         </div>

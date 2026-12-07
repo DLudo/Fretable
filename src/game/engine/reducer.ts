@@ -238,6 +238,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           : {}),
         ...(fire && correct ? { fire: true as const } : {}),
         ...(healed ? { heart: true as const } : {}),
+        // Butin : trouvée, la note livre son consommable ; manquée, il est perdu.
+        ...(correct && state.challenge.loot ? { loot: state.challenge.loot } : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount

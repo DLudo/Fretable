@@ -1,20 +1,5 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
-import {
-  AudioWaveform,
-  Beer,
-  Check,
-  FileMusic,
-  Flame,
-  Gauge,
-  Guitar,
-  Heart,
-  HeartPulse,
-  Lock,
-  Magnet,
-  ShoppingCart,
-  Speaker,
-  type LucideIcon,
-} from 'lucide-react'
+import { Check, Lock, ShoppingCart } from 'lucide-react'
 
 import { Coin } from '@/components/game/coins'
 import { formatScore } from '@/components/game/hud'
@@ -31,63 +16,15 @@ import {
   isUpgradeId,
   ownedCount,
   setArmed,
-  type ItemId,
   type ItemInfo,
 } from '@/game/items'
 import { cn } from '@/lib/utils'
+import { ITEM_LOOKS } from './looks'
 
 /** Le second appui confirme l'achat ; passé ce délai, il faut recommencer (ms). */
 const CONFIRM_MS = 3000
 /** Durée du message « Acheté » (ms). */
 const DONE_MS = 2000
-
-/**
- * Icône et teintes de chaque objet : vignette, et pour un consommable, bordure
- * de la carte et interrupteur une fois activé.
- */
-const LOOKS: Record<ItemId, { icon: LucideIcon; tone: string; armed?: string; toggle?: string }> = {
-  lamps: {
-    icon: Flame,
-    tone: 'bg-combo-fire text-combo-fire-foreground',
-    armed: 'border-combo-fire',
-    toggle: 'data-[state=checked]:bg-combo-fire',
-  },
-  partition: {
-    icon: FileMusic,
-    tone: 'bg-assist text-assist-foreground',
-    armed: 'border-assist',
-    toggle: 'data-[state=checked]:bg-assist',
-  },
-  pick: {
-    icon: HeartPulse,
-    tone: 'bg-feedback-success text-feedback-success-foreground',
-    armed: 'border-feedback-success',
-    toggle: 'data-[state=checked]:bg-feedback-success',
-  },
-  strings: {
-    icon: Guitar,
-    tone: 'bg-secondary text-secondary-foreground',
-    armed: 'border-foreground',
-    toggle: 'data-[state=checked]:bg-foreground',
-  },
-  beer: {
-    icon: Beer,
-    tone: 'bg-triad text-triad-foreground',
-    armed: 'border-triad',
-    toggle: 'data-[state=checked]:bg-triad',
-  },
-  echo: {
-    icon: AudioWaveform,
-    tone: 'bg-combo text-combo-foreground',
-    armed: 'border-combo',
-    toggle: 'data-[state=checked]:bg-combo',
-  },
-  amp50: { icon: Speaker, tone: 'bg-combo text-combo-foreground' },
-  amp100: { icon: Speaker, tone: 'bg-combo-fire text-combo-fire-foreground' },
-  humbucker: { icon: Magnet, tone: 'bg-secondary text-secondary-foreground' },
-  tuner: { icon: Gauge, tone: 'bg-feedback-success text-feedback-success-foreground' },
-  passion: { icon: Heart, tone: 'bg-feedback-error text-feedback-error-foreground' },
-}
 
 /**
  * Carte d'un objet de l'inventaire : son effet, son prix, ce que le joueur en
@@ -120,7 +57,7 @@ export function ItemCard({ item }: { item: ItemInfo }): ReactNode {
   const missing = Math.max(0, item.price - balance)
   // Amélioration qui en prolonge une autre, pas encore installée : elle attend.
   const prerequisite = item.requires && !hasUpgrade(inventory, item.requires) ? item.requires : null
-  const look = LOOKS[item.id]
+  const look = ITEM_LOOKS[item.id]
   const Icon = look.icon
 
   const buy = () => {

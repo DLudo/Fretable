@@ -1,0 +1,65 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+
+import { consumableLook } from '@/components/inventory/looks'
+import type { GuessResult } from '@/game/engine/types'
+import { itemInfo } from '@/game/items/catalog'
+import { cn } from '@/lib/utils'
+import { duration, ease, spring } from '@/theme/motion'
+
+/** Durée de l'annonce (ms). */
+const BANNER_MS = 1800
+
+export interface LootBannerProps {
+  /** Dernière tentative : l'annonce paraît quand elle a livré un consommable. */
+  result: GuessResult | null
+  className?: string
+}
+
+/**
+ * Annonce du butin, en haut de la scène : le consommable que portait la note
+ * trouvée rejoint l'inventaire. Brève, sans capter les clics.
+ */
+export function LootBanner({ result, className }: LootBannerProps): ReactNode {
+  const reduceMotion = useReducedMotion()
+  const looted = result?.loot ? result : null
+  const [shown, setShown] = useState<GuessResult | null>(null)
+  const [tracked, setTracked] = useState<GuessResult | null>(null)
+  if (looted !== tracked) {
+    setTracked(looted)
+    if (looted) setShown(looted)
+  }
+
+  useEffect(() => {
+    if (!shown) return
+    const timer = window.setTimeout(() => setShown(null), BANNER_MS)
+    return () => window.clearTimeout(timer)
+  }, [shown])
+
+  const look = shown?.loot ? consumableLook(shown.loot) : null
+  const Icon = look?.icon
+  return (
+    <AnimatePresence>
+      {shown?.loot && look && Icon && (
+        <motion.div
+          key={shown.id}
+          data-slot="loot-banner"
+          role="status"
+          className={cn(
+            'flex items-center gap-2 rounded-full py-1.5 pr-4 pl-3 text-sm whitespace-nowrap shadow-lg short:py-1 short:text-xs',
+            look.tone,
+            className,
+          )}
+          initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.85 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -8, transition: { duration: duration.base, ease: ease.inQuad } }}
+          transition={reduceMotion ? { duration: duration.fast } : spring.bouncy}
+        >
+          <Icon aria-hidden className="size-4" />
+          <span className="font-semibold">{itemInfo(shown.loot).name}</span>
+          <span>rejoint ton inventaire</span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  )
+}

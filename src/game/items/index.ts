@@ -12,6 +12,7 @@ export {
 export {
   buyItem,
   consumeArmed,
+  grantConsumable,
   hasUpgrade,
   isArmed,
   ownedCount,

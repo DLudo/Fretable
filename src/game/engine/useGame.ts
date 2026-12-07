@@ -38,6 +38,7 @@ import {
   type GameEventBus,
   type GameEventSnapshot,
 } from './events'
+import { lootSpawned, rollLoot } from './loot'
 import { createInitialState, gameReducer } from './reducer'
 import { drawLevel, livesLeft, maxLives } from './modifiers'
 import {
@@ -323,6 +324,9 @@ export function useGame(options: UseGameOptions = {}): GameController {
           if (missingLife && !assist && random() < MODIFIER_RULES.heartChance) {
             next = { ...next, heart: true }
           }
+          // Butin : faute de cœur, la note peut porter un consommable (quatre par partie au plus).
+          const loot = !next.heart && !assist ? rollLoot(random, lootSpawned(results)) : null
+          if (loot) next = { ...next, loot }
           // Flesh Sacrificer : la note peut ouvrir une grappe, ses suivantes visibles d'avance.
           const rules = HERO_RULES.fleshSacrificer
           if (
