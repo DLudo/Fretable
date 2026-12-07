@@ -4,6 +4,8 @@ import { Check, Copy, Play, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DEFAULT_IMPACT_TUNING,
+  EASE_NAMES,
+  IMPACT_EASES,
   HIT_TIER_NAMES,
   HIT_TIER_THRESHOLDS,
   HIT_TIERS,
@@ -16,6 +18,7 @@ import {
   useImpactTuning,
   VARIANT_RANGES,
   type HitTier,
+  type ImpactEase,
   type ImpactTierTuning,
   type ImpactVariant,
 } from '@/effects/impact'
@@ -36,6 +39,13 @@ const TIER_REACTION_LABEL: Record<HitTier, string> = {
   nova: `< ${HIT_TIER_THRESHOLDS.nova / 1000} s`,
   surge: `≤ ${HIT_TIER_THRESHOLDS.surge / 1000} s`,
 }
+
+type RangeKey = keyof typeof TUNING_RANGES
+/** Réglages de l'animation, regroupés à part des formes. */
+const MOTION_KEYS: RangeKey[] = ['speed', 'overshoot', 'growthSpan', 'fadeCurve']
+const SHAPE_KEYS = (Object.keys(TUNING_RANGES) as RangeKey[]).filter(
+  (key) => !MOTION_KEYS.includes(key),
+)
 
 const format = (value: number, step: number) =>
   step >= 1 ? String(Math.round(value)) : value.toFixed(2)
@@ -225,7 +235,7 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
         <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
           Palier
         </h3>
-        {(Object.keys(TUNING_RANGES) as (keyof typeof TUNING_RANGES)[]).map((key) => {
+        {SHAPE_KEYS.map((key) => {
           const range = TUNING_RANGES[key]
           return (
             <Slider
@@ -237,6 +247,45 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
             />
           )
         })}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          Animation
+        </h3>
+        <label className="flex items-center justify-between gap-2 text-xs">
+          <span className={cn(current.ease !== defaults.ease && 'font-medium text-foreground')}>
+            Courbe de croissance
+          </span>
+          <select
+            data-slot="impact-ease"
+            className="rounded-md border bg-background px-2 py-1"
+            value={current.ease}
+            onChange={(e) => update({ ease: e.target.value as ImpactEase })}
+          >
+            {IMPACT_EASES.map((id) => (
+              <option key={id} value={id}>
+                {EASE_NAMES[id]}
+              </option>
+            ))}
+          </select>
+        </label>
+        {MOTION_KEYS.map((key) => {
+          const range = TUNING_RANGES[key]
+          return (
+            <Slider
+              key={key}
+              {...range}
+              value={current[key]}
+              changed={current[key] !== defaults[key]}
+              onChange={(value) => update({ [key]: value })}
+            />
+          )
+        })}
+        <p className="text-xs text-muted-foreground">
+          Croissance à 0 : les formes éclatent puis se figent. À 1 : elles grandissent jusqu'au bout
+          de leur fondu.
+        </p>
       </section>
 
       {forced !== null && (

@@ -99,3 +99,27 @@ describe('impactQuality', () => {
     expect(impactQuality({ hardwareConcurrency: 8 })).toBe('high')
   })
 })
+
+describe('easing', () => {
+  it('fait grandir la nova dorée jusqu’au bout de son fondu', () => {
+    expect(DEFAULT_IMPACT_TUNING.nova.growthSpan).toBe(1)
+  })
+
+  it('garde une courbe connue, même stockée de travers', () => {
+    expect(sanitizeTuning({ nova: { ease: 'bounce' } }).nova.ease).toBe(
+      DEFAULT_IMPACT_TUNING.nova.ease,
+    )
+    expect(sanitizeTuning({ nova: { ease: 'outBack', growthSpan: 7 } }).nova).toMatchObject({
+      ease: 'outBack',
+      growthSpan: 1,
+    })
+  })
+
+  it('part de 0 et arrive à 1 pour chaque courbe', async () => {
+    const { EASINGS } = await import('../impact/engine')
+    for (const curve of Object.values(EASINGS)) {
+      expect(curve(0, 1.6)).toBeCloseTo(0)
+      expect(curve(1, 1.6)).toBeCloseTo(1)
+    }
+  })
+})

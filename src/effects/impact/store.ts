@@ -3,8 +3,10 @@ import { useSyncExternalStore } from 'react'
 import { createStoredState } from '@/lib/stored-state'
 import {
   DEFAULT_IMPACT_TUNING,
+  IMPACT_EASES,
   TUNING_RANGES,
   VARIANT_RANGES,
+  type ImpactEase,
   type ImpactTierTuning,
   type ImpactTuning,
   type ImpactVariant,
@@ -39,6 +41,7 @@ function sanitizeTier(raw: unknown, fallback: ImpactTierTuning): ImpactTierTunin
     out[key] = num(t[key], TUNING_RANGES[key], fallback[key])
   if (typeof t.color === 'string' && HEX.test(t.color)) out.color = t.color
   if (typeof t.core === 'string' && HEX.test(t.core)) out.core = t.core
+  if ((IMPACT_EASES as readonly unknown[]).includes(t.ease)) out.ease = t.ease as ImpactEase
   const variants = Array.isArray(t.variants) ? t.variants : []
   out.variants = [0, 1, 2].map((i) =>
     sanitizeVariant(variants[i], fallback.variants[i]),

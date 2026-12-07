@@ -20,6 +20,26 @@ export interface ImpactVariant {
   twist: number
 }
 
+/** Courbe de croissance des formes (anneaux, étoiles, lames, rayons, nuage). */
+export const IMPACT_EASES = [
+  'linear',
+  'outSine',
+  'outCubic',
+  'outQuart',
+  'outExpo',
+  'outBack',
+] as const
+export type ImpactEase = (typeof IMPACT_EASES)[number]
+
+export const EASE_NAMES: Record<ImpactEase, string> = {
+  linear: 'Linéaire',
+  outSine: 'Douce (sine)',
+  outCubic: 'Décélérée (cubic)',
+  outQuart: 'Décélérée forte (quart)',
+  outExpo: 'Explosive (expo)',
+  outBack: 'Rebond (back)',
+}
+
 export interface ImpactTierTuning {
   /** Couleur principale (hex). */
   color: string
@@ -43,6 +63,17 @@ export interface ImpactTierTuning {
   ringWidth: number
   /** Branches de l'étoile, lames de la croix ou rayons, selon le palier. */
   rays: number
+  /** Courbe de croissance des formes. */
+  ease: ImpactEase
+  /** Dépassement de la courbe « Rebond » (sans effet sur les autres). */
+  overshoot: number
+  /**
+   * Durée de la croissance : 0, un éclatement bref puis la forme se fige ;
+   * 1, elle grandit jusqu'au bout de son fondu.
+   */
+  growthSpan: number
+  /** Raideur du fondu : sous 1, il traîne ; au-dessus, il s'éteint plus vite. */
+  fadeCurve: number
   /** Trois variations, tirées au hasard à chaque frappe. */
   variants: [ImpactVariant, ImpactVariant, ImpactVariant]
 }
@@ -75,6 +106,10 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     ringSize: 1,
     ringWidth: 1,
     rays: 6,
+    ease: 'outCubic',
+    overshoot: 1.6,
+    growthSpan: 0,
+    fadeCurve: 1,
     variants: variants(
       {},
       { ringSize: 1.18, spread: 0.85, raysDelta: -1 },
@@ -93,6 +128,10 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     ringSize: 1,
     ringWidth: 1,
     rays: 2,
+    ease: 'outExpo',
+    overshoot: 1.6,
+    growthSpan: 0,
+    fadeCurve: 1,
     variants: variants(
       {},
       { lineLength: 1.22, spread: 0.85, twist: 18 },
@@ -111,6 +150,10 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     ringSize: 1,
     ringWidth: 1,
     rays: 12,
+    ease: 'outQuart',
+    overshoot: 1.4,
+    growthSpan: 1,
+    fadeCurve: 1,
     variants: variants(
       {},
       { ringSize: 1.12, lineLength: 0.9, raysDelta: -2, spread: 1.15 },
@@ -129,6 +172,10 @@ export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
     ringSize: 1,
     ringWidth: 1,
     rays: 40,
+    ease: 'outExpo',
+    overshoot: 1.6,
+    growthSpan: 0,
+    fadeCurve: 1,
     variants: variants(
       {},
       { ringSize: 1.15, spread: 1.2, raysDelta: -8 },
@@ -148,6 +195,9 @@ export const TUNING_RANGES = {
   ringSize: { min: 0.3, max: 2, step: 0.05, label: 'Taille des anneaux' },
   ringWidth: { min: 0.3, max: 3, step: 0.05, label: 'Épaisseur des anneaux' },
   rays: { min: 1, max: 64, step: 1, label: 'Branches / rayons' },
+  overshoot: { min: 0, max: 4, step: 0.05, label: 'Rebond (dépassement)' },
+  growthSpan: { min: 0, max: 1, step: 0.05, label: "Croissance jusqu'au fondu" },
+  fadeCurve: { min: 0.3, max: 3, step: 0.05, label: 'Raideur du fondu' },
 } as const satisfies Record<string, { min: number; max: number; step: number; label: string }>
 
 export const VARIANT_RANGES = {
@@ -179,6 +229,10 @@ export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedI
     complexity: tier.complexity,
     glow: tier.glow,
     ringWidth: tier.ringWidth,
+    ease: tier.ease,
+    overshoot: tier.overshoot,
+    growthSpan: tier.growthSpan,
+    fadeCurve: tier.fadeCurve,
     lineLength: tier.lineLength * v.lineLength,
     ringSize: tier.ringSize * v.ringSize,
     spread: tier.spread * v.spread,

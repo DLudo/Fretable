@@ -1,5 +1,5 @@
 import { range, seededRandom } from '@/lib/random'
-import type { ResolvedImpactTuning } from './config'
+import type { ImpactEase, ResolvedImpactTuning } from './config'
 import { tierSprites, type TierSprites } from './sprites'
 import type { HitTier } from './tiers'
 
@@ -93,6 +93,16 @@ const outBack = (t: number, overshoot = 1.9) => {
 /** 1 jusqu'à `from`, puis décroît jusqu'à 0 en `to`. */
 const fade = (t: number, from: number, to: number, power = 1) =>
   t <= from ? 1 : t >= to ? 0 : (1 - (t - from) / (to - from)) ** power
+
+/** Courbes de croissance proposées au réglage (voir `ImpactEase`). */
+export const EASINGS: Record<ImpactEase, (t: number, overshoot: number) => number> = {
+  linear: (t) => clamp01(t),
+  outSine: (t) => Math.sin((clamp01(t) * Math.PI) / 2),
+  outCubic: (t) => outCubic(t),
+  outQuart: (t) => 1 - (1 - clamp01(t)) ** 4,
+  outExpo: (t) => outExpo(t),
+  outBack: (t, overshoot) => outBack(t, overshoot),
+}
 
 export interface ImpactOptions {
   tier: HitTier
@@ -395,6 +405,22 @@ export class ImpactRenderer {
     }
   }
 
+  /**
+   * Croissance d'un élément, de 0 à 1 (courbe réglable). Elle dure `burst` ms
+   * à `growthSpan` 0 (éclatement, puis la forme se fige), et va jusqu'à la fin
+   * de son fondu (`end`) à `growthSpan` 1 : la forme grandit tant qu'elle s'efface.
+   */
+  private grow(t: number, burst: number, end: number): number {
+    const { ease, overshoot, growthSpan } = this.tuning
+    const span = burst + (Math.max(burst, end) - burst) * clamp01(growthSpan)
+    return EASINGS[ease](t / span, overshoot)
+  }
+
+  /** Fondu d'un élément, raideur réglable (`fadeCurve`). */
+  private fadeOut(t: number, from: number, to: number, power = 1): number {
+    return fade(t, from, to, power * this.tuning.fadeCurve)
+  }
+
   private drawShape(t: number): void {
     const { s, k, rot, c } = this
     const { glow, lineLength: line, ringSize: ring, rays } = this.tuning
@@ -403,61 +429,58 @@ export class ImpactRenderer {
       case 'spark': {
         // Basique : un halo bref et une onde fine.
         const flash = s * (1.6 + 1.4 * outExpo(t / 160))
-        this.blit(sp.glow, c, c, flash, flash, 0, 0.9 * glow * fade(t, 40, 280, 1.5))
-        const wave = s * ring * (1 + 2.2 * outCubic(t / 380))
-        this.blit(sp.ring, c, c, wave, wave, 0, 0.8 * fade(t, 0, 400, 2))
+        this.blit(sp.glow, c, c, flash, flash, 0, 0.9 * glow * this.fadeOut(t, 40, 280, 1.5))
+        const wave = s * ring * (1 + 2.2 * this.grow(t, 380, 400))
+        this.blit(sp.ring, c, c, wave, wave, 0, 0.8 * this.fadeOut(t, 0, 400, 2))
         break
       }
       case 'slash': {
         // La croix se tranche en plusieurs coups, puis s'affine et s'éteint.
         const halo = s * (2.2 + 1.2 * outExpo(t / 140))
-        this.blit(sp.glow, c, c, halo, halo, 0, 0.85 * glow * fade(t, 60, 360, 1.5))
+        this.blit(sp.glow, c, c, halo, halo, 0, 0.85 * glow * this.fadeOut(t, 60, 360, 1.5))
         const blades = Math.max(1, Math.min(6, rays))
         for (let i = 0; i < blades; i++) {
           const local = t - i * 45
           if (local <= 0) continue
-          const length = s * line * (4 + 0.8 * k) * outExpo(local / 110)
+          const length = s * line * (4 + 0.8 * k) * this.grow(local, 110, 480)
           const thin = 1 - 0.7 * outCubic((local - 120) / 380)
           const angle = rot + Math.PI / 4 + (i * Math.PI) / blades
-          const alpha = fade(local, 160, 480, 1.4)
+          const alpha = this.fadeOut(local, 160, 480, 1.4)
           this.blit(sp.blade, c, c, length, (length / 4) * thin * 1.3, angle, alpha)
         }
-        const pop = s * 3 * line * outBack(t / 150, 2.2)
-        this.blit(sp.star, c, c, pop, pop, rot + Math.PI / 4, fade(t, 120, 420))
+        const pop = s * 3 * line * this.grow(t, 150, 420)
+        this.blit(sp.star, c, c, pop, pop, rot + Math.PI / 4, this.fadeOut(t, 120, 420))
         break
       }
       case 'nova': {
         // Étoile dorée qui éclate dans un anneau, sur fond de rayons.
         const flash = s * 4.2 * outExpo(t / 110)
-        this.blit(sp.hot, c, c, flash, flash, 0, glow * fade(t, 30, 240, 1.6))
-        const fan = s * line * (4 + 2.2 * outCubic(t / 300))
-        this.blit(sp.rays, c, c, fan, fan, rot + t * 0.0004, 0.75 * fade(t, 120, 620))
-        const circle = s * ring * (4.6 + 0.6 * k) * outBack(t / 230, 1.4)
-        this.blit(sp.ring, c, c, circle, circle, 0, fade(t, 380, 720, 1.2))
-        const star =
-          s *
-          line *
-          (4.4 + 0.8 * k) *
-          outBack(t / 140, 1.6) *
-          (1 - 0.25 * outCubic((t - 200) / 500))
-        this.blit(sp.star, c, c, star, star, rot + t * 0.0006, fade(t, 180, 600, 1.2))
+        this.blit(sp.hot, c, c, flash, flash, 0, glow * this.fadeOut(t, 30, 240, 1.6))
+        const fan = s * line * (4 + 2.2 * this.grow(t, 300, 620))
+        this.blit(sp.rays, c, c, fan, fan, rot + t * 0.0004, 0.75 * this.fadeOut(t, 120, 620))
+        const circle = s * ring * (4.6 + 0.6 * k) * this.grow(t, 230, 720)
+        this.blit(sp.ring, c, c, circle, circle, 0, this.fadeOut(t, 380, 720, 1.2))
+        // L'étoile se résorbe un peu en s'éteignant, sauf si elle grandit jusqu'au bout.
+        const settle = 1 - 0.25 * (1 - clamp01(this.tuning.growthSpan)) * outCubic((t - 200) / 500)
+        const star = s * line * (4.4 + 0.8 * k) * this.grow(t, 140, 600) * settle
+        this.blit(sp.star, c, c, star, star, rot + t * 0.0006, this.fadeOut(t, 180, 600, 1.2))
         break
       }
       case 'surge': {
         // Déflagration : éclair, double onde de choc, nuage d'énergie qui tourbillonne.
         const flash = s * 5.4 * outExpo(t / 120)
-        this.blit(sp.hot, c, c, flash, flash, 0, glow * fade(t, 40, 300, 1.4))
+        this.blit(sp.hot, c, c, flash, flash, 0, glow * this.fadeOut(t, 40, 300, 1.4))
         for (let i = 0; i < 2; i++) {
           const local = t - i * 90
           if (local <= 0) continue
-          const wave = s * ring * (1.5 + (i === 0 ? 6 : 4.2) * outCubic(local / 440))
-          const alpha = (i === 0 ? 0.95 : 0.6) * fade(local, 0, 460, 1.5)
+          const wave = s * ring * (1.5 + (i === 0 ? 6 : 4.2) * this.grow(local, 440, 460))
+          const alpha = (i === 0 ? 0.95 : 0.6) * this.fadeOut(local, 0, 460, 1.5)
           this.blit(sp.ring, c, c, wave, wave, 0, alpha)
         }
-        const fan = s * line * (5 + 2.5 * outCubic(t / 320))
-        this.blit(sp.rays, c, c, fan, fan, rot - t * 0.0005, 0.9 * fade(t, 160, 720))
-        const cloud = s * (2.4 + (3.4 + 0.6 * k) * outExpo(t / 300))
-        const cloudAlpha = fade(t, 320, 880, 1.3)
+        const fan = s * line * (5 + 2.5 * this.grow(t, 320, 720))
+        this.blit(sp.rays, c, c, fan, fan, rot - t * 0.0005, 0.9 * this.fadeOut(t, 160, 720))
+        const cloud = s * (2.4 + (3.4 + 0.6 * k) * this.grow(t, 300, 880))
+        const cloudAlpha = this.fadeOut(t, 320, 880, 1.3)
         this.blit(sp.plasma[0], c, c, cloud, cloud, rot + t * 0.0009, cloudAlpha)
         const inner = cloud * 0.8
         this.blit(sp.plasma[1], c, c, inner, inner, -rot - t * 0.0013, 0.7 * cloudAlpha)
