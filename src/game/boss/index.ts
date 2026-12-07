@@ -1,4 +1,4 @@
-export { bossChartLength, createBossChart, type BossChartOptions } from './chart'
+export { blockedByHold, bossChartLength, createBossChart, type BossChartOptions } from './chart'
 export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { ghostProgress, lerpPoint } from './lanes'
 export {
