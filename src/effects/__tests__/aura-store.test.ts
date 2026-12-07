@@ -22,10 +22,11 @@ describe("réglages de l'aura", () => {
   })
 
   it('écrivent une valeur bornée sans toucher au reste', () => {
+    const before = COMBO_AURA.glow.blurPx
     const next = writeField(COMBO_AURA, field('blurPx'), 999)
     expect(next.glow.blurPx).toBe(60)
     expect(next.glow.passes).toBe(COMBO_AURA.glow.passes)
-    expect(COMBO_AURA.glow.blurPx).toBe(16)
+    expect(COMBO_AURA.glow.blurPx).toBe(before)
   })
 
   it('gardent les bornes [min, max] ordonnées', () => {

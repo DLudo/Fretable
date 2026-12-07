@@ -33,10 +33,10 @@ export interface GrainSettings {
 
 export const DEFAULT_GRAIN: GrainSettings = {
   scope: 'effects',
-  intensity: 0.35,
-  size: 1.5,
-  fps: 24,
-  whiteThreshold: 0.75,
+  intensity: 0.58,
+  size: 1.05,
+  fps: 0,
+  whiteThreshold: 0.46,
   feather: 0.15,
 }
 

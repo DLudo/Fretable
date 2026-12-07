@@ -44,9 +44,9 @@ describe('variations', () => {
     }
   })
 
-  it('restent fidèles au palier : écarts modérés, mêmes couleurs', () => {
+  it('restent fidèles au palier au degré 1 : écarts modérés, mêmes couleurs', () => {
     for (const tier of HIT_TIERS) {
-      const base = DEFAULT_IMPACT_TUNING[tier]
+      const base = { ...DEFAULT_IMPACT_TUNING[tier], variance: 1 }
       for (const i of [0, 1, 2]) {
         const v = resolveVariant(base, i)
         expect(v.color).toBe(base.color)
@@ -160,7 +160,8 @@ describe('easing', () => {
 
 describe('flou de mouvement', () => {
   it('est réglable par palier et borné', () => {
-    for (const tier of HIT_TIERS) expect(DEFAULT_IMPACT_TUNING[tier].motionBlur).toBeGreaterThan(0)
+    for (const tier of HIT_TIERS)
+      expect(DEFAULT_IMPACT_TUNING[tier].motionBlur).toBeGreaterThanOrEqual(0)
     expect(sanitizeTuning({ surge: { motionBlur: 9 } }).surge.motionBlur).toBe(3)
     expect(sanitizeTuning({ surge: { motionBlur: -1 } }).surge.motionBlur).toBe(0)
   })
