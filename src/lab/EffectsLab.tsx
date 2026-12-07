@@ -14,6 +14,7 @@ import {
   revealSeed,
   type RevealGeometry,
 } from '@/effects'
+import { ComboAura, useAuraTuning, type AuraKind } from '@/effects/ambient'
 import { HIT_TIERS, type HitTier } from '@/effects/impact'
 import { hitImpactEffect } from '@/effects/presets/hit-impact'
 import type { RevealEffect, RevealOutcome } from '@/effects/types'
@@ -23,6 +24,7 @@ import type { BoardProjection } from '@/game/fretboard/projection'
 import { NOTES, toPitchClass, type PitchClass } from '@/game/music/notes'
 import { useElementSize } from '@/hooks/useElementSize'
 import { TIER_SAMPLE_REACTION_MS } from './impact-tuning'
+import { AuraTuner } from './AuraTuner'
 import { ImpactTuner } from './ImpactTuner'
 
 /**
@@ -32,6 +34,7 @@ import { ImpactTuner } from './ImpactTuner'
  *   `effect=<id>` `outcome=correct|wrong` `streak=<n>` `label=<texte>` `autoplay=1` `delay=<ms>`
  *   `marker=desktop|paysage` `string=<1-6>` `fret=<1-12>` `reduced=1` `timeout=1`
  *   `impact=spark|slash|nova|surge|all` : joue un impact de frappe (ou les quatre) au chargement
+ *   `aura=combo|fire` : allume l'aura de combo ; `panel=aura` : ouvre ses réglages
  */
 
 interface MarkerPreset {
@@ -73,6 +76,12 @@ const LADDER_STEP_MS = 1000
 
 const isHitTier = (value: string | null): value is HitTier =>
   value !== null && (HIT_TIERS as readonly string[]).includes(value)
+
+/** Onglets de la barre latérale. */
+const PANELS = [
+  ['impacts', 'Impacts de frappe'],
+  ['aura', 'Aura du combo'],
+] as const
 
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
@@ -137,11 +146,30 @@ export default function EffectsLab() {
   const [stageRef, stage] = useElementSize<HTMLDivElement>()
   const preset = MARKER_PRESETS[marker]
 
-  const geometry = useMemo<RevealGeometry | null>(() => {
-    if (stage.width === 0) return null
-    const anchor = LAYOUT.position(STRING_INDEX, FRET)
-    return revealGeometry(LAYOUT, stageProjection(stage, preset, anchor), STRING_INDEX, FRET)
-  }, [stage, preset])
+  const projection = useMemo<BoardProjection | null>(
+    () =>
+      stage.width === 0
+        ? null
+        : stageProjection(stage, preset, LAYOUT.position(STRING_INDEX, FRET)),
+    [stage, preset],
+  )
+  const geometry = useMemo<RevealGeometry | null>(
+    () => projection && revealGeometry(LAYOUT, projection, STRING_INDEX, FRET),
+    [projection],
+  )
+
+  // Aperçu de l'aura de combo autour du manche de la scène.
+  const [panel, setPanel] = useState<'impacts' | 'aura'>(() =>
+    params.get('panel') === 'aura' ? 'aura' : 'impacts',
+  )
+  const [aura, setAura] = useState<AuraKind | null>(() => {
+    const value = params.get('aura')
+    return value === 'combo' || value === 'fire' ? value : null
+  })
+  // Garde la dernière aura allumée le temps de son extinction.
+  const [auraShown, setAuraShown] = useState<AuraKind>(aura ?? 'combo')
+  if (aura && aura !== auraShown) setAuraShown(aura)
+  const auraTuning = useAuraTuning()
 
   const play = useCallback(
     (effect: RevealEffect, outcome: RevealOutcome, reactionMs: number | null = null) => {
@@ -336,6 +364,14 @@ export default function EffectsLab() {
               />
             )}
           </div>
+          {projection && (
+            <ComboAura
+              active={aura !== null}
+              layout={LAYOUT}
+              projection={projection}
+              config={auraTuning[auraShown]}
+            />
+          )}
           {geometry &&
             runs.map((run) => (
               <StageEffect
@@ -413,7 +449,31 @@ export default function EffectsLab() {
           })}
         </div>
       </div>
-      <ImpactTuner onPlay={playImpact} onLadder={playLadder} disabled={!geometry} />
+      <aside
+        data-slot="lab-sidebar"
+        className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
+      >
+        <div role="tablist" aria-label="Réglages" className="grid grid-cols-2 gap-1">
+          {PANELS.map(([id, name]) => (
+            <Button
+              key={id}
+              role="tab"
+              size="sm"
+              variant={panel === id ? 'secondary' : 'outline'}
+              aria-selected={panel === id}
+              data-panel={id}
+              onClick={() => setPanel(id)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        {panel === 'impacts' ? (
+          <ImpactTuner onPlay={playImpact} onLadder={playLadder} disabled={!geometry} />
+        ) : (
+          <AuraTuner preview={aura} onPreview={setAura} />
+        )}
+      </aside>
     </div>
   )
 }

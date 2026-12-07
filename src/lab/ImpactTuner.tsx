@@ -26,6 +26,7 @@ import {
   type ImpactVariant,
 } from '@/effects/impact'
 import { cn } from '@/lib/utils'
+import { ColorField, Slider } from './fields'
 import { tuningAsCode } from './impact-tuning'
 
 /**
@@ -49,68 +50,6 @@ const MOTION_KEYS: RangeKey[] = ['speed', 'overshoot', 'growthSpan', 'fadeCurve'
 const SHAPE_KEYS = (Object.keys(TUNING_RANGES) as RangeKey[]).filter(
   (key) => !MOTION_KEYS.includes(key),
 )
-
-const format = (value: number, step: number) =>
-  step >= 1 ? String(Math.round(value)) : value.toFixed(2)
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  changed,
-  onChange,
-}: {
-  label: string
-  value: number
-  min: number
-  max: number
-  step: number
-  changed: boolean
-  onChange: (value: number) => void
-}) {
-  return (
-    <label className="grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1 text-xs">
-      <span className={cn(changed && 'font-medium text-foreground')}>{label}</span>
-      <span className="text-muted-foreground tabular-nums">{format(value, step)}</span>
-      <input
-        type="range"
-        className="col-span-2 accent-foreground"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        onChange={(e) => onChange(Number(e.target.value))}
-      />
-    </label>
-  )
-}
-
-function ColorField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string
-  value: string
-  onChange: (value: string) => void
-}) {
-  return (
-    <label className="flex items-center justify-between gap-2 text-xs">
-      {label}
-      <span className="flex items-center gap-2">
-        <span className="font-mono text-muted-foreground">{value}</span>
-        <input
-          type="color"
-          className="h-7 w-9 cursor-pointer rounded border bg-transparent"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </span>
-    </label>
-  )
-}
 
 export interface ImpactTunerProps {
   /** Joue une frappe du palier, avec la variation choisie. */
@@ -157,10 +96,7 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
   }
 
   return (
-    <aside
-      data-slot="impact-tuner"
-      className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
-    >
+    <div data-slot="impact-tuner" className="flex flex-col gap-4">
       <div>
         <h2 className="font-semibold">Impacts de frappe</h2>
         <p className="text-xs text-muted-foreground">
@@ -352,6 +288,6 @@ export function ImpactTuner({ onPlay, onLadder, disabled }: ImpactTunerProps) {
           <RotateCcw aria-hidden /> Tout
         </Button>
       </div>
-    </aside>
+    </div>
   )
 }

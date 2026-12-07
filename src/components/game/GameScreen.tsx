@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { RevealLayer } from '@/effects'
-import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
+import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
@@ -388,7 +388,9 @@ export function GameScreen({
   useGameSounds(game.events, game.tuning, playing && !suspended, tier)
   const [auraTier, setAuraTier] = useState<'combo' | 'fire'>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
-  const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
+  // Réglages du code, retouchés dans le lab le cas échéant.
+  const auraTuning = useAuraTuning()
+  const auraConfig = auraTier === 'fire' ? auraTuning.fire : auraTuning.combo
   const markerKey = marker && `${marker.stringIndex}:${marker.fret}`
   const hinted = marker !== null && state.challenge?.hint === true
   const overlay = useCallback(
