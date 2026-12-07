@@ -15,10 +15,14 @@ describe('presets', () => {
     }
   })
 
-  it('offrent au moins deux effets par issue (sinon un effet se répète)', () => {
-    for (const outcome of OUTCOMES) {
-      expect(PRESET_EFFECTS.filter((e) => e.outcomes.includes(outcome)).length).toBeGreaterThan(1)
-    }
+  it('offrent au moins deux effets pour une erreur (sinon un effet se répète)', () => {
+    expect(PRESET_EFFECTS.filter((e) => e.outcomes.includes('wrong')).length).toBeGreaterThan(1)
+  })
+
+  it("réservent les bonnes réponses à l'impact de frappe, qui varie de lui-même", () => {
+    expect(PRESET_EFFECTS.filter((e) => e.outcomes.includes('correct')).map((e) => e.id)).toEqual([
+      'hit-impact',
+    ])
   })
 
   it('déclarent des issues, poids et durées valides', () => {

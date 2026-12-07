@@ -19,7 +19,7 @@ import { useBoardFit } from '@/components/game/useBoardFit'
 import { useBoardImpact } from '@/components/game/useBoardImpact'
 import { ScorePopLayer, scorePopTone, type ScorePopTone } from '@/components/game/score-pops'
 import { RevealLayer } from '@/effects'
-import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
+import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
@@ -342,7 +342,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   useComboSounds(tier)
   const [auraTier, setAuraTier] = useState<BossComboTier>('combo')
   if (tier && tier !== auraTier) setAuraTier(tier)
-  const auraConfig = auraTier === 'fire' ? COMBO_FIRE_AURA : COMBO_AURA
+  // Réglages du code, retouchés dans le lab le cas échéant.
+  const auraTuning = useAuraTuning()
+  const auraConfig = auraTier === 'fire' ? auraTuning.fire : auraTuning.combo
 
   const [comboAnnouncement, setComboAnnouncement] = useState('')
   // Suspendu, le combat n'annonce rien : le palier se dira après la reprise.

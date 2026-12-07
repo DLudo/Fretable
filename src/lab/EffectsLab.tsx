@@ -14,12 +14,19 @@ import {
   revealSeed,
   type RevealGeometry,
 } from '@/effects'
+import { ComboAura, useAuraTuning, type AuraKind } from '@/effects/ambient'
+import { HIT_TIERS, type HitTier } from '@/effects/impact'
+import { hitImpactEffect } from '@/effects/presets/hit-impact'
 import type { RevealEffect, RevealOutcome } from '@/effects/types'
 import { COMBO_RULES, GAME_FEEL } from '@/game/config'
 import { createNeckLayout, type NeckLayout, type Point } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { NOTES, toPitchClass, type PitchClass } from '@/game/music/notes'
 import { useElementSize } from '@/hooks/useElementSize'
+import { TIER_SAMPLE_REACTION_MS } from './impact-tuning'
+import { AuraTuner } from './AuraTuner'
+import { GrainTuner } from './GrainTuner'
+import { ImpactTuner } from './ImpactTuner'
 
 /**
  * Lab d'effets — banc d'essai isolé pour concevoir et régler les révélations,
@@ -27,6 +34,8 @@ import { useElementSize } from '@/hooks/useElementSize'
  * Accès : `/?lab`. Paramètres facultatifs pour l'automatisation :
  *   `effect=<id>` `outcome=correct|wrong` `streak=<n>` `label=<texte>` `autoplay=1` `delay=<ms>`
  *   `marker=desktop|paysage` `string=<1-6>` `fret=<1-12>` `reduced=1` `timeout=1`
+ *   `impact=spark|slash|nova|surge|all` : joue un impact de frappe (ou les quatre) au chargement
+ *   `aura=combo|fire` : allume l'aura de combo ; `panel=impacts|aura|grain` : onglet ouvert
  */
 
 interface MarkerPreset {
@@ -63,6 +72,21 @@ const STRING_COUNT = LAYOUT.tuning.strings.length
 const STRING_INDEX = STRING_COUNT - clampInt(params.get('string'), 1, STRING_COUNT, 3)
 const FRET = clampInt(params.get('fret'), 1, LAYOUT.spec.lastFret, 5)
 
+/** Écart entre deux frappes de la démonstration « lent → critique » (ms). */
+const LADDER_STEP_MS = 1000
+
+const isHitTier = (value: string | null): value is HitTier =>
+  value !== null && (HIT_TIERS as readonly string[]).includes(value)
+
+/** Onglets de la barre latérale. */
+const PANELS = [
+  ['impacts', 'Impacts'],
+  ['aura', 'Aura du combo'],
+  ['grain', 'Grain'],
+] as const
+
+type Panel = (typeof PANELS)[number][0]
+
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
   window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -96,6 +120,8 @@ interface Run {
   timedOut: boolean
   /** Multiplicateur de points : 2 pour simuler un combo. */
   multiplier: number
+  /** Temps de réaction simulé (ms) : choisit le palier de l'impact de frappe. */
+  reactionMs: number | null
   startedAt: number
 }
 
@@ -124,14 +150,33 @@ export default function EffectsLab() {
   const [stageRef, stage] = useElementSize<HTMLDivElement>()
   const preset = MARKER_PRESETS[marker]
 
-  const geometry = useMemo<RevealGeometry | null>(() => {
-    if (stage.width === 0) return null
-    const anchor = LAYOUT.position(STRING_INDEX, FRET)
-    return revealGeometry(LAYOUT, stageProjection(stage, preset, anchor), STRING_INDEX, FRET)
-  }, [stage, preset])
+  const projection = useMemo<BoardProjection | null>(
+    () =>
+      stage.width === 0
+        ? null
+        : stageProjection(stage, preset, LAYOUT.position(STRING_INDEX, FRET)),
+    [stage, preset],
+  )
+  const geometry = useMemo<RevealGeometry | null>(
+    () => projection && revealGeometry(LAYOUT, projection, STRING_INDEX, FRET),
+    [projection],
+  )
+
+  // Aperçu de l'aura de combo autour du manche de la scène.
+  const [panel, setPanel] = useState<Panel>(
+    () => PANELS.find(([id]) => id === params.get('panel'))?.[0] ?? 'impacts',
+  )
+  const [aura, setAura] = useState<AuraKind | null>(() => {
+    const value = params.get('aura')
+    return value === 'combo' || value === 'fire' ? value : null
+  })
+  // Garde la dernière aura allumée le temps de son extinction.
+  const [auraShown, setAuraShown] = useState<AuraKind>(aura ?? 'combo')
+  if (aura && aura !== auraShown) setAuraShown(aura)
+  const auraTuning = useAuraTuning()
 
   const play = useCallback(
-    (effect: RevealEffect, outcome: RevealOutcome) => {
+    (effect: RevealEffect, outcome: RevealOutcome, reactionMs: number | null = null) => {
       const key = ++counter.current
       const pc = NOTES.find((n) => n.solfege === label)?.pc ?? 8
       const run: Run = {
@@ -144,12 +189,26 @@ export default function EffectsLab() {
         reducedMotion,
         timedOut: outcome === 'wrong' && timedOut,
         multiplier: combo ? COMBO_RULES.multiplier : 1,
+        reactionMs: outcome === 'correct' ? reactionMs : null,
         startedAt: performance.now(),
       }
       setRuns((list) => [...list, run])
     },
     [label, streak, reducedMotion, timedOut, combo],
   )
+
+  const playImpact = useCallback(
+    (tier: HitTier) => play(hitImpactEffect, 'correct', TIER_SAMPLE_REACTION_MS[tier]),
+    [play],
+  )
+  const ladder = useRef<number[]>([])
+  const playLadder = useCallback(() => {
+    ladder.current.forEach((timer) => window.clearTimeout(timer))
+    ladder.current = HIT_TIERS.map((tier, i) =>
+      window.setTimeout(() => playImpact(tier), i * LADDER_STEP_MS),
+    )
+  }, [playImpact])
+  useEffect(() => () => ladder.current.forEach((timer) => window.clearTimeout(timer)), [])
 
   // Un effet peut appeler `onComplete` plusieurs fois : seul le premier appel compte.
   const finished = useRef(new Set<number>())
@@ -192,177 +251,233 @@ export default function EffectsLab() {
     return () => window.clearTimeout(timer)
   }, [effects, play, geometry])
 
+  const autoImpact = useRef(params.get('impact'))
+  useEffect(() => {
+    const wanted = autoImpact.current
+    if (!wanted || !geometry) return
+    const timer = window.setTimeout(
+      () => {
+        autoImpact.current = null
+        if (wanted === 'all') playLadder()
+        else if (isHitTier(wanted)) playImpact(wanted)
+      },
+      Number(params.get('delay') ?? 300),
+    )
+    return () => window.clearTimeout(timer)
+  }, [geometry, playImpact, playLadder])
+
   const markerPx = LAYOUT.markerRadius * 2 * preset.pxPerMm
 
   return (
-    <div className="flex min-h-full flex-col gap-6 p-6">
-      <header className="flex flex-wrap items-center gap-3">
-        <h1 className="text-lg font-semibold">Lab d’effets</h1>
-        <Badge variant="secondary">{effects.length} effets enregistrés</Badge>
-        <a
-          className="ml-auto text-sm text-muted-foreground underline-offset-4 hover:underline"
-          href="./"
-        >
-          Retour au jeu
-        </a>
-      </header>
-
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-        <div role="group" aria-label="Format d'écran" className="flex items-center gap-1">
-          {(Object.keys(MARKER_PRESETS) as MarkerId[]).map((id) => (
-            <Button
-              key={id}
-              size="sm"
-              variant={id === marker ? 'secondary' : 'ghost'}
-              aria-pressed={id === marker}
-              data-slot="lab-marker-preset"
-              onClick={() => chooseMarker(id)}
-            >
-              {MARKER_PRESETS[id].name}
-            </Button>
-          ))}
-          <span className="ml-1 text-muted-foreground tabular-nums">
-            repère ≈ {Math.round(markerPx)} px
-          </span>
-        </div>
-        <label className="flex items-center gap-2">
-          Série
-          <input
-            type="range"
-            className="accent-foreground"
-            min={0}
-            max={GAME_FEEL.maxStreakIntensity + 2}
-            value={streak}
-            onChange={(e) => setStreak(Number(e.target.value))}
-          />
-          <span className="w-6 tabular-nums">{streak}</span>
-        </label>
-        <label className="flex items-center gap-2">
-          Note
-          <select
-            className="rounded-md border bg-background px-2 py-1"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
+    <div className="grid min-h-full gap-6 p-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="flex min-w-0 flex-col gap-6">
+        <header className="flex flex-wrap items-center gap-3">
+          <h1 className="text-lg font-semibold">Lab d’effets</h1>
+          <Badge variant="secondary">{effects.length} effets enregistrés</Badge>
+          <a
+            className="ml-auto text-sm text-muted-foreground underline-offset-4 hover:underline"
+            href="./"
           >
-            {!NOTES.some((n) => n.solfege === label) && <option>{label}</option>}
-            {NOTES.map((n) => (
-              <option key={n.pc}>{n.solfege}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-foreground"
-            checked={reducedMotion}
-            onChange={(e) => setReducedMotion(e.target.checked)}
-          />
-          Mouvement réduit
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-foreground"
-            checked={timedOut}
-            onChange={(e) => setTimedOut(e.target.checked)}
-          />
-          Temps écoulé (faux)
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            className="accent-foreground"
-            checked={combo}
-            onChange={(e) => setCombo(e.target.checked)}
-          />
-          Combo (×{COMBO_RULES.multiplier})
-        </label>
-      </div>
+            Retour au jeu
+          </a>
+        </header>
 
-      <div
-        data-slot="lab-stage"
-        className="relative h-64 overflow-visible rounded-xl border bg-card"
-      >
-        <div ref={stageRef} className="absolute inset-0 overflow-hidden rounded-[inherit]">
-          {geometry && (
-            <StageNeck layout={LAYOUT} size={stage} preset={preset} hideMarker={runs.length > 0} />
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+          <div role="group" aria-label="Format d'écran" className="flex items-center gap-1">
+            {(Object.keys(MARKER_PRESETS) as MarkerId[]).map((id) => (
+              <Button
+                key={id}
+                size="sm"
+                variant={id === marker ? 'secondary' : 'ghost'}
+                aria-pressed={id === marker}
+                data-slot="lab-marker-preset"
+                onClick={() => chooseMarker(id)}
+              >
+                {MARKER_PRESETS[id].name}
+              </Button>
+            ))}
+            <span className="ml-1 text-muted-foreground tabular-nums">
+              repère ≈ {Math.round(markerPx)} px
+            </span>
+          </div>
+          <label className="flex items-center gap-2">
+            Série
+            <input
+              type="range"
+              className="accent-foreground"
+              min={0}
+              max={GAME_FEEL.maxStreakIntensity + 2}
+              value={streak}
+              onChange={(e) => setStreak(Number(e.target.value))}
+            />
+            <span className="w-6 tabular-nums">{streak}</span>
+          </label>
+          <label className="flex items-center gap-2">
+            Note
+            <select
+              className="rounded-md border bg-background px-2 py-1"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+            >
+              {!NOTES.some((n) => n.solfege === label) && <option>{label}</option>}
+              {NOTES.map((n) => (
+                <option key={n.pc}>{n.solfege}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="accent-foreground"
+              checked={reducedMotion}
+              onChange={(e) => setReducedMotion(e.target.checked)}
+            />
+            Mouvement réduit
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="accent-foreground"
+              checked={timedOut}
+              onChange={(e) => setTimedOut(e.target.checked)}
+            />
+            Temps écoulé (faux)
+          </label>
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              className="accent-foreground"
+              checked={combo}
+              onChange={(e) => setCombo(e.target.checked)}
+            />
+            Combo (×{COMBO_RULES.multiplier})
+          </label>
+        </div>
+
+        <div
+          data-slot="lab-stage"
+          className="relative h-64 overflow-visible rounded-xl border bg-card"
+        >
+          <div ref={stageRef} className="absolute inset-0 overflow-hidden rounded-[inherit]">
+            {geometry && (
+              <StageNeck
+                layout={LAYOUT}
+                size={stage}
+                preset={preset}
+                hideMarker={runs.length > 0}
+              />
+            )}
+          </div>
+          {projection && (
+            <ComboAura
+              active={aura !== null}
+              layout={LAYOUT}
+              projection={projection}
+              config={auraTuning[auraShown]}
+            />
+          )}
+          {geometry &&
+            runs.map((run) => (
+              <StageEffect
+                key={run.key}
+                run={run}
+                geometry={geometry}
+                onDone={finish}
+                onOverrun={overrun}
+              />
+            ))}
+          {runs.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="absolute top-2 right-2"
+              onClick={() => setRuns([])}
+            >
+              Vider
+            </Button>
           )}
         </div>
-        {geometry &&
-          runs.map((run) => (
-            <StageEffect
-              key={run.key}
-              run={run}
-              geometry={geometry}
-              onDone={finish}
-              onOverrun={overrun}
-            />
-          ))}
-        {runs.length > 0 && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="absolute top-2 right-2"
-            onClick={() => setRuns([])}
-          >
-            Vider
-          </Button>
-        )}
-      </div>
 
-      <p className="text-sm text-muted-foreground">
-        Note suivante après {revealBudgetMs('correct')} ms (juste) · {revealBudgetMs('wrong')} ms
-        (faux) · écran de fin {revealBudgetMs('wrong', true)} ms (temps écoulé). Limite de vie par
-        défaut : {DEFAULT_MAX_DURATION_MS} ms.
-      </p>
+        <p className="text-sm text-muted-foreground">
+          Note suivante après {revealBudgetMs('correct')} ms (juste) · {revealBudgetMs('wrong')} ms
+          (faux) · écran de fin {revealBudgetMs('wrong', true)} ms (temps écoulé). Limite de vie par
+          défaut : {DEFAULT_MAX_DURATION_MS} ms.
+        </p>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {effects.map((effect) => {
-          const measure = measures[effect.id]
-          const over = measure !== undefined && (measure.ms === null || measure.ms > measure.capMs)
-          return (
-            <div
-              key={effect.id}
-              data-slot="lab-effect"
-              data-effect={effect.id}
-              className="flex flex-col gap-2 rounded-lg border p-3"
-            >
-              <div className="flex items-center gap-2">
-                <div className="mr-auto">
-                  <div className="text-sm font-medium">{effect.name}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{effect.id}</div>
-                </div>
-                {effect.outcomes.map((outcome) => (
-                  <Button
-                    key={outcome}
-                    size="sm"
-                    variant={outcome === 'correct' ? 'secondary' : 'outline'}
-                    onClick={() => play(effect, outcome)}
-                  >
-                    {outcome === 'correct' ? 'Juste' : 'Faux'}
-                  </Button>
-                ))}
-              </div>
-              {measure && (
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <span className="tabular-nums">
-                    {measure.ms === null ? 'en cours…' : `${Math.round(measure.ms)} ms`}
-                  </span>
-                  {over && (
-                    <span
-                      data-slot="lab-overrun"
-                      className="flex items-center gap-1 text-destructive"
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {effects.map((effect) => {
+            const measure = measures[effect.id]
+            const over =
+              measure !== undefined && (measure.ms === null || measure.ms > measure.capMs)
+            return (
+              <div
+                key={effect.id}
+                data-slot="lab-effect"
+                data-effect={effect.id}
+                className="flex flex-col gap-2 rounded-lg border p-3"
+              >
+                <div className="flex items-center gap-2">
+                  <div className="mr-auto">
+                    <div className="text-sm font-medium">{effect.name}</div>
+                    <div className="font-mono text-xs text-muted-foreground">{effect.id}</div>
+                  </div>
+                  {effect.outcomes.map((outcome) => (
+                    <Button
+                      key={outcome}
+                      size="sm"
+                      variant={outcome === 'correct' ? 'secondary' : 'outline'}
+                      onClick={() => play(effect, outcome)}
                     >
-                      <TriangleAlert className="size-3.5" aria-hidden />
-                      dépasse {measure.capMs} ms : coupé en jeu
-                    </span>
-                  )}
+                      {outcome === 'correct' ? 'Juste' : 'Faux'}
+                    </Button>
+                  ))}
                 </div>
-              )}
-            </div>
-          )
-        })}
+                {measure && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      {measure.ms === null ? 'en cours…' : `${Math.round(measure.ms)} ms`}
+                    </span>
+                    {over && (
+                      <span
+                        data-slot="lab-overrun"
+                        className="flex items-center gap-1 text-destructive"
+                      >
+                        <TriangleAlert className="size-3.5" aria-hidden />
+                        dépasse {measure.capMs} ms : coupé en jeu
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
       </div>
+      <aside
+        data-slot="lab-sidebar"
+        className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
+      >
+        <div role="tablist" aria-label="Réglages" className="grid grid-cols-3 gap-1">
+          {PANELS.map(([id, name]) => (
+            <Button
+              key={id}
+              role="tab"
+              size="sm"
+              variant={panel === id ? 'secondary' : 'outline'}
+              aria-selected={panel === id}
+              data-panel={id}
+              onClick={() => setPanel(id)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+        {panel === 'impacts' && (
+          <ImpactTuner onPlay={playImpact} onLadder={playLadder} disabled={!geometry} />
+        )}
+        {panel === 'aura' && <AuraTuner preview={aura} onPreview={setAura} />}
+        {panel === 'grain' && <GrainTuner onPreview={playLadder} />}
+      </aside>
     </div>
   )
 }
@@ -475,6 +590,7 @@ function StageEffect({
         correct,
         streak: run.streak,
         multiplier: run.multiplier,
+        reactionMs: run.reactionMs,
         stringIndex: STRING_INDEX,
         fret: FRET,
         // Même chemin qu'en jeu : la graine est tirée après le choix de l'effet.

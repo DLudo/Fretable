@@ -3,6 +3,7 @@ import { useReducedMotion } from 'motion/react'
 
 import type { NeckLayout, Point } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
+import { grainPass } from '../grain'
 import { resolveCssColor } from '../kit'
 import { COMBO_AURA, type ComboAuraConfig } from './combo-aura.config'
 
@@ -59,6 +60,11 @@ interface Particle {
   life: number
   radius: number
   spark: boolean
+  /** Braise floue de premier plan (bokeh). */
+  bokeh: boolean
+  /** Phase et fréquence propres : turbulence et scintillement ne battent pas à l'unisson. */
+  phase: number
+  freq: number
   /** Poussée vers le haut (px/s²) : pleine sur le bord du haut, nulle sur celui du bas. */
   lift: number
 }
@@ -180,6 +186,35 @@ function renderGlow(
   return canvas
 }
 
+/** Paliers de refroidissement des braises (0 : étincelle, 1 : teinte refroidie). */
+const HEAT_STEPS = [0, 0.25, 0.5, 0.7, 0.85, 1]
+
+type Rgba = [number, number, number, number]
+const mix = (a: Rgba, b: Rgba, t: number): Rgba => [
+  Math.round(a[0] + (b[0] - a[0]) * t),
+  Math.round(a[1] + (b[1] - a[1]) * t),
+  Math.round(a[2] + (b[2] - a[2]) * t),
+  a[3] + (b[3] - a[3]) * t,
+]
+
+/** Disque flou à bord doux et cœur plat, comme une braise hors de la profondeur de champ. */
+function renderBokeh(color: Rgba): HTMLCanvasElement {
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = size
+  canvas.height = size
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return canvas
+  const gradient = ctx.createRadialGradient(32, 32, 0, 32, 32, 32)
+  gradient.addColorStop(0, rgba(color, 0.75))
+  gradient.addColorStop(0.55, rgba(color, 0.6))
+  gradient.addColorStop(0.8, rgba(color, 0.3))
+  gradient.addColorStop(1, rgba(color, 0))
+  ctx.fillStyle = gradient
+  ctx.fillRect(0, 0, size, size)
+  return canvas
+}
+
 /** Point lumineux généré (cœur plein, bord évanescent), quand aucune texture n'est fournie. */
 function renderDot(color: [number, number, number, number]): HTMLCanvasElement {
   const size = 32
@@ -259,10 +294,20 @@ export function ComboAura({
       config,
       dpr,
     )
+    const particleRgba = color(config.colors.particle)
+    const sparkRgba = color(config.colors.spark)
+    const coolRgba = color(config.colors.cool)
     const dots = {
-      particle: renderDot(color(config.colors.particle)),
-      spark: renderDot(color(config.colors.spark)),
+      particle: renderDot(particleRgba),
+      spark: renderDot(sparkRgba),
     }
+    // Refroidissement : étincelle → couleur → teinte refroidie, en paliers pré-rendus.
+    const heat = HEAT_STEPS.map((u) =>
+      renderDot(
+        u < 0.5 ? mix(sparkRgba, particleRgba, u * 2) : mix(particleRgba, coolRgba, u * 2 - 1),
+      ),
+    )
+    const bokehDisc = renderBokeh(particleRgba)
     let texture: HTMLImageElement | null = null
     if (config.particles.sprite) {
       const image = new Image()
@@ -285,7 +330,9 @@ export function ComboAura({
       // Moins de particules vers le bout coupé du manche.
       const xMm = segment.aMm.x + (segment.bMm.x - segment.aMm.x) * u
       if (random() > Math.min(1, (geometry.endX - xMm) / config.glow.endFadeMm)) return
-      const speed = between(random, config.particles.speedPxPerSecond)
+      const bokeh = random() < config.particles.bokehRatio
+      // Les braises floues, « plus proches », dérivent plus lentement et vivent plus longtemps.
+      const speed = between(random, config.particles.speedPxPerSecond) * (bokeh ? 0.45 : 1)
       const slide = (random() * 2 - 1) * config.particles.drift
       particles.push({
         x: segment.a.x + (segment.b.x - segment.a.x) * u + segment.nx * random() * 2 - bleed,
@@ -293,9 +340,13 @@ export function ComboAura({
         vx: (segment.nx + segment.tx * slide) * speed,
         vy: (segment.ny + segment.ty * slide) * speed,
         age: 0,
-        life: between(random, config.particles.lifeMs) / 1000,
-        radius: between(random, config.particles.radiusPx),
-        spark: random() < config.particles.sparkRatio,
+        life: (between(random, config.particles.lifeMs) / 1000) * (bokeh ? 1.4 : 1),
+        radius:
+          between(random, config.particles.radiusPx) * (bokeh ? config.particles.bokehSize : 1),
+        spark: !bokeh && random() < config.particles.sparkRatio,
+        bokeh,
+        phase: random() * Math.PI * 2,
+        freq: 0.6 + random() * 0.8,
         // Les braises du bord du bas ne remontent pas : elles traverseraient les cordes.
         lift: (config.particles.lift * (1 - segment.ny)) / 2,
       })
@@ -344,6 +395,7 @@ export function ComboAura({
           while (count-- > 0 && particles.length < config.particles.max) spawn()
         }
         const drag = Math.max(0, 1 - config.particles.drag * dt)
+        const { turbulence, flicker, cooling, streak } = config.particles
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
         ctx.globalCompositeOperation = 'lighter'
         for (let i = particles.length - 1; i >= 0; i--) {
@@ -356,6 +408,12 @@ export function ComboAura({
           p.vx *= drag
           p.vy *= drag
           p.vy -= p.lift * dt
+          // Turbulence : un souffle qui ondule, propre à chaque braise.
+          if (turbulence > 0) {
+            const clock = now / 1000
+            p.vx += Math.sin(clock * 3.1 * p.freq + p.phase) * turbulence * dt
+            p.vy += Math.cos(clock * 2.3 * p.freq + p.phase * 1.7) * turbulence * 0.5 * dt
+          }
           p.x += p.vx * dt
           p.y += p.vy * dt
           const x = p.x + bleed
@@ -363,10 +421,42 @@ export function ComboAura({
           const edge = Math.min(x, y, geometry.width - x, geometry.height - y) / EDGE_FADE_PX
           if (edge <= 0) continue
           const t = p.age / p.life
-          ctx.globalAlpha = Math.pow(1 - t, 1.4) * Math.max(0.35, state.level) * Math.min(1, edge)
-          const size = p.radius * (1 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 2))) * 2.4
-          const image = texture ?? (p.spark ? dots.spark : dots.particle)
-          ctx.drawImage(image, x - size / 2, y - size / 2, size, size)
+          // Scintillement rapide (≈ 6 à 14 Hz), plus marqué pour les étincelles.
+          const flick =
+            flicker > 0 ? 1 - flicker * 0.5 * (1 + Math.sin(now * 0.06 * p.freq + p.phase * 3)) : 1
+          ctx.globalAlpha =
+            Math.pow(1 - t, 1.4) *
+            Math.max(0.35, state.level) *
+            Math.min(1, edge) *
+            (p.bokeh ? config.particles.bokehOpacity : flick)
+          const swell = 1 + 0.6 * Math.sin(Math.PI * Math.min(1, t * 2))
+          if (p.bokeh) {
+            const size = p.radius * swell * 2.4
+            ctx.drawImage(bokehDisc, x - size / 2, y - size / 2, size, size)
+            continue
+          }
+          const step =
+            cooling > 0
+              ? Math.min(
+                  HEAT_STEPS.length - 1,
+                  Math.floor((p.spark ? t : 0.35 + t * 0.65) * cooling * HEAT_STEPS.length),
+                )
+              : -1
+          const image = texture ?? (step >= 0 ? heat[step] : p.spark ? dots.spark : dots.particle)
+          const size = p.radius * swell * 2.4
+          const speed = Math.hypot(p.vx, p.vy)
+          if (streak > 0 && speed > 1) {
+            // Étincelle étirée dans le sens de sa course : un trait qui file.
+            const length = size + speed * streak * 0.06
+            const width = size * 0.55
+            const cos = p.vx / speed
+            const sin = p.vy / speed
+            ctx.setTransform(dpr * cos, dpr * sin, -dpr * sin, dpr * cos, dpr * x, dpr * y)
+            ctx.drawImage(image, -length / 2, -width / 2, length, width)
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          } else {
+            ctx.drawImage(image, x - size / 2, y - size / 2, size, size)
+          }
         }
         // L'intérieur du manche reste net : une braise qui y repasse s'y efface.
         ctx.globalCompositeOperation = 'destination-out'
@@ -376,6 +466,8 @@ export function ComboAura({
       } else {
         particles.length = 0
       }
+
+      grainPass(ctx, now, dpr)
 
       if (!on && state.level <= 0 && particles.length === 0) {
         setVisible(false)
