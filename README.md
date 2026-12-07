@@ -20,6 +20,8 @@ npm run dev        # jeu : http://localhost:5173
 | `npm run format` / `format:check` | formatage (Prettier) |
 | `npm run check` | lint, types, tests et formatage d'une traite |
 | `npm run tokens` | exporte les jetons du design system pour Figma (`design/`) |
+| `node scripts/e2e/<script>.mjs` | vérifications dans le navigateur : un automate joue (voir `scripts/e2e/README.md`) |
+| `node scripts/build-artifact.mjs` | construit le prototype pour l'artefact claude.ai |
 
 ## Règles et contrôles
 

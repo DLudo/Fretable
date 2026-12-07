@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Vérifications et artefact
+scripts/e2e/shots
+artifact-dist

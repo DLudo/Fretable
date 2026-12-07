@@ -23,6 +23,8 @@ export interface LevelCardProps {
   games?: readonly number[]
   /** Nom complet, pour les lecteurs d'écran (« Corde de La »). */
   name: string
+  /** Identifiant du niveau (`data-level`), pour les scripts de vérification. */
+  levelId?: string
   /** Gardien (voir `GUARDIAN_RULES`) : un crâne orangé le signale, même verrouillé. */
   guardian?: boolean
   /** Icônes des ressorts du niveau (anneau, révision…), discrètes, en haut à gauche. */
@@ -51,6 +53,7 @@ export function LevelCard({
   stars = null,
   games,
   name,
+  levelId,
   guardian = false,
   icons = [],
   onSelect,
@@ -78,6 +81,7 @@ export function LevelCard({
     <div
       data-slot="level-card"
       data-status={status}
+      data-level={levelId}
       data-guardian={guardian || undefined}
       className={cn('flex flex-col gap-2', className)}
     >
