@@ -33,6 +33,12 @@ export interface LevelConfig {
    * demandée, ni note ordinaire, ni triade, ni parcours de gamme, ni note du boss.
    */
   naturalsOnly?: boolean
+  /**
+   * Initiation : le nom de la note à trouver s'inscrit faiblement sur le
+   * manche, puis s'estompe case après case à mesure des réussites (voir
+   * `@/game/initiation/hints`).
+   */
+  nameHints?: boolean
 }
 
 /**
@@ -141,12 +147,19 @@ export interface World {
    * finale du monde ailleurs (plus lente avant, plus serrée après) (voir `bossRulesFor`).
    */
   boss: { name: string; stage: string; tempo: number }
+  /**
+   * Monde d'initiation, avant le palier 1 : un prologue le précède (clavier,
+   * puis notes naturelles corde par corde), et le nom des notes s'y estompe
+   * à mesure des réussites, combat du boss compris.
+   */
+  initiation?: boolean
 }
 
 /**
- * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s).
- * Chacun commence à l'allure où finit le précédent, et porte le nom de son
- * boss, qui devient un héros une fois vaincu (voir `@/game/heroes`).
+ * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s),
+ * précédés de l'initiation (palier 0, 9,5 s). Chacun commence à l'allure où
+ * finit le précédent, et porte le nom de son boss, qui devient un héros une
+ * fois vaincu (voir `@/game/heroes`) ; celui de l'initiation n'en donne pas.
  */
 export const TIERS = 8
 
@@ -161,9 +174,23 @@ interface WorldSpec {
   prefix: string
   /** Notes naturelles seulement, sur tous les niveaux du monde et pour son boss. */
   naturalsOnly?: boolean
+  /** Monde d'initiation (voir `World.initiation`). */
+  initiation?: boolean
 }
 
 const WORLD_SPECS: readonly WorldSpec[] = [
+  // L'initiation, pour qui ne connaît pas encore son manche : notes naturelles,
+  // noms qui s'estompent, et une allure qui rejoint celle du palier 1.
+  {
+    id: 'cognitive-executioner',
+    name: 'Cognitive Executioner',
+    tier: 0,
+    fromMs: 9500,
+    toMs: 7000,
+    prefix: 't0-',
+    naturalsOnly: true,
+    initiation: true,
+  },
   // Les deux premiers paliers ne demandent aucun dièse : le manche s'apprend d'abord par ses notes naturelles.
   {
     id: 'nail-butcher',
@@ -349,6 +376,7 @@ function buildWorld(spec: WorldSpec): World {
       targetCount,
       ...(rating ? { rating } : {}),
       ...(spec.naturalsOnly ? { naturalsOnly: true } : {}),
+      ...(spec.initiation ? { nameHints: true } : {}),
     }
   }
   const id = (base: string) => `${spec.prefix}${base}`
@@ -431,17 +459,25 @@ function buildWorld(spec: WorldSpec): World {
       stage: 'Abomination',
       tempo: spec.toMs / BASE.toMs,
     },
+    ...(spec.initiation ? { initiation: true } : {}),
   }
 }
 
 /** Durée d'une partie de Neck of madness. */
 const NECK_DURATION_MS = 120_000
 
-/** Mondes de la progression, du palier 1 au palier 8, dans l'ordre où ils se débloquent. */
+/** Mondes de la progression, de l'initiation au palier 8, dans l'ordre où ils se débloquent. */
 export const WORLDS: readonly World[] = WORLD_SPECS.map(buildWorld)
 
 /** Monde de référence, le palier 4 : Hope Smasher. */
 export const WORLD: World = WORLDS.find((world) => world.tier === 4)!
+
+/** Monde d'initiation, avant le palier 1 : Cognitive Executioner. */
+export const INITIATION: World = WORLDS.find((world) => world.initiation)!
+
+/** Libellé du palier d'un monde (« Palier 4 / 8 », « Initiation »). */
+export const tierLabel = (world: World): string =>
+  world.initiation ? 'Initiation' : `Palier ${world.tier} / ${world.tiers}`
 
 /** Niveaux d'un monde, dans l'ordre où ils se débloquent. */
 export const worldLevels = (world: World): readonly WorldLevel[] =>

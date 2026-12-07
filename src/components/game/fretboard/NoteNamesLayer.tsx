@@ -18,6 +18,8 @@ export interface NoteNamesLayerProps {
   highlight?: string | null
   /** Une seule case (« corde:case ») à nommer, plutôt que tout le manche. */
   only?: string | null
+  /** Opacité visée du calque (initiation : le nom s'estompe à mesure des réussites). */
+  opacity?: number
 }
 
 /** Cases dont le nom s'inscrit : toutes celles du manche dessiné. */
@@ -34,6 +36,7 @@ export function NoteNamesLayer({
   projection,
   highlight = null,
   only = null,
+  opacity = 1,
 }: NoteNamesLayerProps): ReactNode {
   const reduceMotion = useReducedMotion()
   const labels = useMemo(
@@ -60,7 +63,7 @@ export function NoteNamesLayer({
           aria-hidden
           className="pointer-events-none absolute inset-0"
           initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+          animate={{ opacity }}
           exit={{ opacity: 0 }}
           transition={{
             duration: reduceMotion ? duration.fast : duration.base,

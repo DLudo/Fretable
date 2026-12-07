@@ -26,7 +26,7 @@ const levelsOfTier = (tier: number): LevelConfig[] =>
   worldLevels(WORLDS.find((w) => w.tier === tier)!).map(({ level }) => level)
 
 describe('paliers 1 et 2 : notes naturelles seulement', () => {
-  it('marque tous les niveaux des paliers 1 et 2, et eux seuls', () => {
+  it('marque tous les niveaux de l’initiation et des paliers 1 et 2, et eux seuls', () => {
     for (const world of WORLDS) {
       for (const { level } of worldLevels(world)) {
         expect(level.naturalsOnly === true, level.id).toBe(world.tier <= 2)

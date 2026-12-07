@@ -70,14 +70,16 @@ const answer = (s: GameState, reaction: number, correct = true) =>
 describe('héros : catalogue et déblocage', () => {
   afterEach(() => resetHero())
 
-  it('compte « aucun » puis un héros par palier, nommé comme son monde', () => {
+  it('compte « aucun » puis un héros par palier, nommé comme son monde (l’initiation n’en donne pas)', () => {
+    const tiers = WORLDS.filter((world) => !world.initiation)
     expect(HEROES[0].id).toBe('none')
-    expect(HEROES.slice(1).map((hero) => hero.name)).toEqual(WORLDS.map((world) => world.name))
+    expect(HEROES.slice(1).map((hero) => hero.name)).toEqual(tiers.map((world) => world.name))
     expect(HEROES.slice(1).map((hero) => hero.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
   })
 
   it('porte les noms des boss donnés par le game design', () => {
     expect(WORLDS.map((world) => world.boss.name)).toEqual([
+      'Cognitive Executioner',
       'Nail Butcher',
       'Aura Crusher',
       'Flesh Sacrificer',

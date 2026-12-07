@@ -361,6 +361,30 @@ export const BOSS_RULES = {
  * la fin du combo. Les étoiles se jugent sans ce supplément. La première
  * victoire sur un gardien rapporte `bonusCoins` pièces de plus.
  */
+/**
+ * Initiation (palier 0) : le prologue qui présente clavier et manche, puis
+ * le nom des notes qui s'estompe à mesure des réussites.
+ */
+export const INITIATION_RULES = {
+  /**
+   * Nom de la note, case par case : il s'affiche d'abord à `hintOpacity[levels]`,
+   * baisse d'un cran à chaque note trouvée à cet endroit, puis disparaît.
+   */
+  hintLevels: 3,
+  /** Opacité du nom à chaque cran, de 0 (effacé) à `hintLevels` (première rencontre). */
+  hintOpacity: [0, 0.25, 0.5, 0.75],
+  /** Erreurs à la même case, sans réussite entre elles, qui rendent son nom en entier. */
+  missesToRestore: 2,
+  /** Fondu au noir qui ouvre le prologue (ms). */
+  openFadeMs: 2000,
+  /** Fondu vers le manche, puis vers l'écran du monde (ms). */
+  stageFadeMs: 1000,
+  /** Apparition des notes sous les touches, toutes comprises (ms). */
+  noteNamesRevealMs: 1500,
+  /** Annonce de chaque corde du parcours, pendant laquelle rien ne se joue (ms). */
+  stringIntroMs: 1600,
+} as const
+
 export const GUARDIAN_RULES = {
   bonusCoins: 5000,
   fire: { streak: BOSS_RULES.combo.fireCount, multiplier: BOSS_RULES.combo.fireMultiplier },

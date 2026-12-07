@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ChevronLeft, ChevronRight, Lock, Skull, Swords } from 'lucide-react'
+import { ChevronLeft, ChevronRight, GraduationCap, Lock, Skull, Swords } from 'lucide-react'
 
 import { SubScreen } from '@/components/screen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { NOTATION } from '@/game/config'
-import { WORLD_OFFSETS, WORLDS, type Stage, type World } from '@/game/levels/levels'
+import { tierLabel, WORLD_OFFSETS, WORLDS, type Stage, type World } from '@/game/levels/levels'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
@@ -26,6 +26,8 @@ export interface WorldScreenProps {
   onPlay: (slot: Slot) => void
   /** Lance le combat contre le boss du monde. */
   onBoss: () => void
+  /** Initiation : rejoue le prologue (clavier, puis notes naturelles corde par corde). */
+  onPrologue?: () => void
 }
 
 /** Premier niveau de chaque étape, compté depuis le début du monde. */
@@ -49,6 +51,7 @@ export function WorldScreen({
   onBack,
   onPlay,
   onBoss,
+  onPrologue,
 }: WorldScreenProps): ReactNode {
   const progress = useProgress()
   const levels = useMemo(() => worldProgress(progress, world), [progress, world])
@@ -99,6 +102,18 @@ export function WorldScreen({
       onBack={onBack}
       trailing={
         <div className="ml-auto flex items-center gap-0.5">
+          {world.initiation && onPrologue && (
+            <Button
+              variant="ghost"
+              size="sm"
+              data-slot="world-prologue"
+              className="mr-2 text-muted-foreground"
+              onClick={onPrologue}
+            >
+              <GraduationCap aria-hidden />
+              Prologue
+            </Button>
+          )}
           <TierArrow
             side="previous"
             disabled={worldAt <= 0}
@@ -106,7 +121,7 @@ export function WorldScreen({
           />
           <Badge variant="outline" data-slot="world-tier">
             {locked && <Lock aria-hidden className="size-3" />}
-            Palier {world.tier} / {world.tiers}
+            {tierLabel(world)}
           </Badge>
           <TierArrow
             side="next"
