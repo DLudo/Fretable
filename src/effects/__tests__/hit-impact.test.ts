@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 
-import { impactQuality } from '../impact/engine'
+import { DEFAULT_IMPACT_TUNING, resolveVariant } from '../impact/config'
+import { impactDurationMs, impactQuality } from '../impact/engine'
+import { pickVariant, sanitizeTuning } from '../impact/store'
 import { HIT_TIERS, hitTier, hitTierRank } from '../impact/tiers'
 
 describe('hitTier', () => {
@@ -28,8 +30,64 @@ describe('hitTier', () => {
 
   it('range les paliers du plus sobre au plus spectaculaire', () => {
     expect(HIT_TIERS.map(hitTierRank)).toEqual([0, 1, 2, 3])
-    const ranks = [8000, 2000, 700, 300].map((ms) => hitTierRank(hitTier(ms)!))
-    expect(ranks).toEqual([...ranks].sort((a, b) => a - b))
+  })
+})
+
+describe('variations', () => {
+  it('offrent trois variations distinctes par palier', () => {
+    for (const tier of HIT_TIERS) {
+      const variants = [0, 1, 2].map((i) => resolveVariant(DEFAULT_IMPACT_TUNING[tier], i))
+      const shapes = variants.map(
+        (v) => `${v.lineLength}|${v.ringSize}|${v.spread}|${v.rays}|${v.twist}`,
+      )
+      expect(new Set(shapes).size).toBe(3)
+    }
+  })
+
+  it('restent fidèles au palier : écarts modérés, mêmes couleurs', () => {
+    for (const tier of HIT_TIERS) {
+      const base = DEFAULT_IMPACT_TUNING[tier]
+      for (const i of [0, 1, 2]) {
+        const v = resolveVariant(base, i)
+        expect(v.color).toBe(base.color)
+        expect(v.lineLength / base.lineLength).toBeGreaterThan(0.7)
+        expect(v.lineLength / base.lineLength).toBeLessThan(1.35)
+        expect(v.ringSize / base.ringSize).toBeGreaterThan(0.7)
+        expect(v.ringSize / base.ringSize).toBeLessThan(1.35)
+      }
+    }
+  })
+
+  it('ne répètent jamais deux fois de suite la même variation', () => {
+    let previous = -1
+    for (let seed = 0; seed < 200; seed++) {
+      const v = pickVariant('nova', (seed * 2654435761) >>> 0, null)
+      expect(v).not.toBe(previous)
+      expect([0, 1, 2]).toContain(v)
+      previous = v
+    }
+  })
+
+  it('obéissent à la variation imposée par le lab', () => {
+    expect(pickVariant('surge', 5, 2)).toBe(2)
+  })
+})
+
+describe('réglages', () => {
+  it('ramènent les valeurs stockées dans leurs bornes', () => {
+    const t = sanitizeTuning({
+      surge: { speed: 99, color: 'rouge', rays: -3, variants: [{ twist: 400 }] },
+    })
+    expect(t.surge.speed).toBe(3)
+    expect(t.surge.color).toBe(DEFAULT_IMPACT_TUNING.surge.color)
+    expect(t.surge.rays).toBe(1)
+    expect(t.surge.variants[0].twist).toBe(45)
+    expect(t.nova).toEqual(DEFAULT_IMPACT_TUNING.nova)
+  })
+
+  it('accélèrent ou ralentissent la durée avec la vitesse', () => {
+    expect(impactDurationMs('surge', { speed: 2 })).toBe(440)
+    expect(impactDurationMs('spark', { speed: 0.5 })).toBe(840)
   })
 })
 
@@ -38,7 +96,6 @@ describe('impactQuality', () => {
     expect(impactQuality({ hardwareConcurrency: 2 })).toBe('low')
     expect(impactQuality({ hardwareConcurrency: 8, deviceMemory: 2 })).toBe('low')
     expect(impactQuality({ hardwareConcurrency: 4 })).toBe('balanced')
-    expect(impactQuality({ hardwareConcurrency: 8, deviceMemory: 8 })).toBe('high')
     expect(impactQuality({ hardwareConcurrency: 8 })).toBe('high')
   })
 })

@@ -1,4 +1,4 @@
-import { seededRandom, range } from '@/lib/random'
+import { range, seededRandom } from '@/lib/random'
 
 /**
  * Feuille de sprites de l'impact de frappe, générée une fois par jeu de
@@ -10,39 +10,10 @@ import { seededRandom, range } from '@/lib/random'
  * dans un disque de rayon `size / 2` : on le dessine à la taille voulue.
  */
 
+import type { ResolvedImpactTuning } from './config'
+import type { HitTier } from './tiers'
+
 export type Rgb = readonly [number, number, number]
-
-export interface ImpactPalette {
-  /** Éclat lent : vert du succès. */
-  spark: Rgb
-  /** Croix : vert acide. */
-  slash: Rgb
-  /** Nova : or. */
-  nova: Rgb
-  /** Déflagration : cyan électrique. */
-  surge: Rgb
-  /** Blanc chauffé des cœurs et des flashs. */
-  hot: Rgb
-}
-
-export interface ImpactSprites {
-  /** Point lumineux, un par couleur. */
-  dot: Record<keyof ImpactPalette, HTMLCanvasElement>
-  /** Anneaux : fin (onde) et épais (anneau doré). */
-  wave: Record<'spark' | 'surge', HTMLCanvasElement>
-  ring: HTMLCanvasElement
-  /** Lame effilée (largeur = 4 × hauteur), pour la croix et les traînées. */
-  blade: HTMLCanvasElement
-  /** Étoiles à pointes irrégulières : deux variantes dorées, une verte à quatre branches. */
-  star: HTMLCanvasElement[]
-  cross: HTMLCanvasElement
-  /** Rayons fins autour du centre. */
-  rays: Record<'nova' | 'surge', HTMLCanvasElement>
-  /** Nuage d'énergie déchiqueté, cœur évidé : trois variantes. */
-  plasma: HTMLCanvasElement[]
-  /** Éclat en forme de feuille. */
-  shard: Record<'slash' | 'nova', HTMLCanvasElement>
-}
 
 const rgba = ([r, g, b]: Rgb, a = 1) => `rgba(${r}, ${g}, ${b}, ${a})`
 
@@ -293,46 +264,90 @@ function renderShard(color: Rgb, hot: Rgb, size: number): HTMLCanvasElement {
   return canvas
 }
 
+export function hexToRgb(hex: string): Rgb {
+  const n = Number.parseInt(hex.replace('#', ''), 16)
+  return Number.isFinite(n) ? [(n >> 16) & 255, (n >> 8) & 255, n & 255] : [255, 255, 255]
+}
+
+/** Textures d'un palier ; chacune n'existe que si le palier s'en sert. */
+export interface TierSprites {
+  glow: HTMLCanvasElement
+  hot: HTMLCanvasElement
+  ring: HTMLCanvasElement
+  /** Étoile : quatre branches (croix) ou aiguilles irrégulières (nova). */
+  star: HTMLCanvasElement | null
+  blade: HTMLCanvasElement | null
+  rays: HTMLCanvasElement | null
+  plasma: HTMLCanvasElement[]
+  shard: HTMLCanvasElement | null
+}
+
+const cache = new Map<string, TierSprites>()
+/** Au-delà, le cache est vidé : seul le lab, en réglant, produit autant de variantes. */
+const CACHE_LIMIT = 48
+
 /**
- * Génère la feuille complète. `resolution` : côté (px) des grandes textures,
- * à adapter à la taille réelle des impacts (et à la qualité visée).
+ * Textures d'un palier pour des réglages donnés, générées à la première
+ * demande puis gardées en cache : en partie, les réglages ne changent pas, et
+ * chaque frappe ne fait que recopier des textures déjà prêtes.
  */
-export function buildImpactSprites(palette: ImpactPalette, resolution: number): ImpactSprites {
+export function tierSprites(
+  tier: HitTier,
+  tuning: ResolvedImpactTuning,
+  resolution: number,
+): TierSprites {
+  const shapeRays = tier === 'spark' ? 0 : tuning.rays
+  const key = [
+    tier,
+    tuning.color,
+    tuning.core,
+    tuning.ringWidth,
+    shapeRays,
+    tuning.variant,
+    resolution,
+  ].join('|')
+  const hit = cache.get(key)
+  if (hit) return hit
+  if (cache.size >= CACHE_LIMIT) cache.clear()
+
+  const color = hexToRgb(tuning.color)
+  const hot = hexToRgb(tuning.core)
   const big = Math.round(resolution)
-  const small = Math.max(16, Math.round(resolution / 8))
-  const { hot } = palette
-  const dot = (color: Rgb) => renderDot(color, hot, Math.max(24, Math.round(resolution / 5)))
-  return {
-    dot: {
-      spark: dot(palette.spark),
-      slash: dot(palette.slash),
-      nova: dot(palette.nova),
-      surge: dot(palette.surge),
-      hot: dot(hot),
-    },
-    wave: {
-      spark: renderRing(palette.spark, hot, big, 0.05),
-      surge: renderRing(palette.surge, hot, big, 0.035),
-    },
-    ring: renderRing(palette.nova, hot, big, 0.07),
-    blade: renderBlade(palette.slash, hot, big),
-    star: [
-      renderStar(palette.nova, hot, big, 11, 12, 1),
-      renderStar(palette.nova, hot, big, 29, 10, 1),
-    ],
-    cross: renderStar(palette.slash, hot, big, 3, 4, 0),
-    rays: {
-      nova: renderRays(palette.nova, big, 7, 28),
-      surge: renderRays(palette.surge, big, 13, 40),
-    },
-    plasma: [
-      renderPlasma(palette.surge, hot, big, 101),
-      renderPlasma(palette.surge, hot, big, 202),
-      renderPlasma(palette.surge, hot, big, 303),
-    ],
-    shard: {
-      slash: renderShard(palette.slash, hot, small * 2),
-      nova: renderShard(palette.nova, hot, small * 2),
-    },
+  const dotSize = Math.max(24, Math.round(resolution / 5))
+  const shardSize = Math.max(32, Math.round(resolution / 4))
+  const width = (base: number) => base * tuning.ringWidth
+  const seed = 17 + tuning.variant * 31
+  const sprites: TierSprites = {
+    glow: renderDot(color, hot, dotSize),
+    hot: renderDot(hot, hot, dotSize),
+    ring: renderRing(
+      color,
+      hot,
+      big,
+      width(tier === 'nova' ? 0.07 : tier === 'surge' ? 0.035 : 0.05),
+    ),
+    star: null,
+    blade: null,
+    rays: null,
+    plasma: [],
+    shard: null,
   }
+  switch (tier) {
+    case 'slash':
+      sprites.star = renderStar(color, hot, big, seed, 4, 0)
+      sprites.blade = renderBlade(color, hot, big)
+      sprites.shard = renderShard(color, hot, shardSize)
+      break
+    case 'nova':
+      sprites.star = renderStar(color, hot, big, seed, tuning.rays, 1)
+      sprites.rays = renderRays(color, big, seed + 3, tuning.rays * 2 + 4)
+      sprites.shard = renderShard(color, hot, shardSize)
+      break
+    case 'surge':
+      sprites.rays = renderRays(color, big, seed + 5, tuning.rays)
+      sprites.plasma = [0, 1].map((i) => renderPlasma(color, hot, big, seed * 7 + i * 101))
+      break
+  }
+  cache.set(key, sprites)
+  return sprites
 }

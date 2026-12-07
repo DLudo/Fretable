@@ -56,13 +56,6 @@
   /* — Révélations — blanc « chauffé » des étincelles, éclats et flashs */
   --reveal-highlight: oklch(0.985 0 0);
 
-  /* — Impacts de frappe — un palier par temps de réaction : vert sobre, vert acide,
-     or, cyan électrique (du plus lent au coup critique) */
-  --hit-spark: var(--feedback-success);
-  --hit-slash: oklch(0.88 0.22 128);
-  --hit-nova: oklch(0.86 0.18 88);
-  --hit-surge: oklch(0.82 0.15 205);
-
   /* — Combo — seul bleu de l'interface : jauge, pastille ×2, halo et particules du manche */
   --combo: oklch(0.72 0.16 245);
   --combo-glow: oklch(0.68 0.2 250);

@@ -1,0 +1,189 @@
+import type { HitTier } from './tiers'
+
+/**
+ * Réglages des impacts de frappe, un jeu par palier. Ils se règlent à la main
+ * dans le lab d'effets (`/?lab`, barre latérale), qui permet de copier le
+ * résultat pour le reporter ici.
+ */
+
+/** Variation d'un palier : seuls les détails changent, la signature reste la même. */
+export interface ImpactVariant {
+  /** Facteur sur la longueur des traits (aiguilles, lames, rayons). */
+  lineLength: number
+  /** Facteur sur le diamètre des anneaux et des ondes. */
+  ringSize: number
+  /** Facteur sur la dispersion des particules (vitesse de départ). */
+  spread: number
+  /** Branches ou rayons ajoutés (ou retirés) au nombre du palier. */
+  raysDelta: number
+  /** Décalage de rotation de la figure (degrés). */
+  twist: number
+}
+
+export interface ImpactTierTuning {
+  /** Couleur principale (hex). */
+  color: string
+  /** Couleur du cœur et des flashs (hex) : un blanc teinté. */
+  core: string
+  /** Vitesse de lecture : 1 nominal, 2 deux fois plus vite. */
+  speed: number
+  /** Échelle d'ensemble (1 = taille nominale, relative au repère de note). */
+  scale: number
+  /** Nombre de particules : 0 aucune, 1 nominal, 2 le double. */
+  complexity: number
+  /** Dispersion des particules (vitesse de départ). */
+  spread: number
+  /** Intensité du flash central (0 à 2). */
+  glow: number
+  /** Longueur des traits (aiguilles, lames, rayons). */
+  lineLength: number
+  /** Diamètre des anneaux et ondes. */
+  ringSize: number
+  /** Épaisseur des anneaux et ondes. */
+  ringWidth: number
+  /** Branches de l'étoile, lames de la croix ou rayons, selon le palier. */
+  rays: number
+  /** Trois variations, tirées au hasard à chaque frappe. */
+  variants: [ImpactVariant, ImpactVariant, ImpactVariant]
+}
+
+export type ImpactTuning = Record<HitTier, ImpactTierTuning>
+
+const variants = (
+  a: Partial<ImpactVariant>,
+  b: Partial<ImpactVariant>,
+  c: Partial<ImpactVariant>,
+): [ImpactVariant, ImpactVariant, ImpactVariant] => {
+  const base: ImpactVariant = { lineLength: 1, ringSize: 1, spread: 1, raysDelta: 0, twist: 0 }
+  return [
+    { ...base, ...a },
+    { ...base, ...b },
+    { ...base, ...c },
+  ]
+}
+
+export const DEFAULT_IMPACT_TUNING: ImpactTuning = {
+  spark: {
+    color: '#3ddc84',
+    core: '#eafff2',
+    speed: 1,
+    scale: 1,
+    complexity: 1,
+    spread: 1,
+    glow: 1,
+    lineLength: 1,
+    ringSize: 1,
+    ringWidth: 1,
+    rays: 6,
+    variants: variants(
+      {},
+      { ringSize: 1.18, spread: 0.85, raysDelta: -1 },
+      { ringSize: 0.88, spread: 1.2, raysDelta: 2, lineLength: 1.15 },
+    ),
+  },
+  slash: {
+    color: '#a6f23a',
+    core: '#f6ffe0',
+    speed: 1,
+    scale: 1,
+    complexity: 1,
+    spread: 1,
+    glow: 1,
+    lineLength: 1,
+    ringSize: 1,
+    ringWidth: 1,
+    rays: 2,
+    variants: variants(
+      {},
+      { lineLength: 1.22, spread: 0.85, twist: 18 },
+      { lineLength: 0.85, spread: 1.25, raysDelta: 1, twist: -12 },
+    ),
+  },
+  nova: {
+    color: '#ffc928',
+    core: '#fffbe6',
+    speed: 1,
+    scale: 1,
+    complexity: 1,
+    spread: 1,
+    glow: 1,
+    lineLength: 1,
+    ringSize: 1,
+    ringWidth: 1,
+    rays: 12,
+    variants: variants(
+      {},
+      { ringSize: 1.12, lineLength: 0.9, raysDelta: -2, spread: 1.15 },
+      { ringSize: 0.92, lineLength: 1.18, raysDelta: 2, spread: 0.85 },
+    ),
+  },
+  surge: {
+    color: '#3fd8ff',
+    core: '#effcff',
+    speed: 1,
+    scale: 1,
+    complexity: 1,
+    spread: 1,
+    glow: 1,
+    lineLength: 1,
+    ringSize: 1,
+    ringWidth: 1,
+    rays: 40,
+    variants: variants(
+      {},
+      { ringSize: 1.15, spread: 1.2, raysDelta: -8 },
+      { ringSize: 0.9, lineLength: 1.2, spread: 0.9, raysDelta: 10 },
+    ),
+  },
+}
+
+/** Bornes des réglages numériques, pour le lab et la validation de ce qui est stocké. */
+export const TUNING_RANGES = {
+  speed: { min: 0.25, max: 3, step: 0.05, label: 'Vitesse' },
+  scale: { min: 0.4, max: 2.5, step: 0.05, label: 'Taille' },
+  complexity: { min: 0, max: 2.5, step: 0.05, label: 'Complexité (particules)' },
+  spread: { min: 0.2, max: 2.5, step: 0.05, label: 'Dispersion' },
+  glow: { min: 0, max: 2, step: 0.05, label: 'Flash' },
+  lineLength: { min: 0.2, max: 2.5, step: 0.05, label: 'Longueur des traits' },
+  ringSize: { min: 0.3, max: 2, step: 0.05, label: 'Taille des anneaux' },
+  ringWidth: { min: 0.3, max: 3, step: 0.05, label: 'Épaisseur des anneaux' },
+  rays: { min: 1, max: 64, step: 1, label: 'Branches / rayons' },
+} as const satisfies Record<string, { min: number; max: number; step: number; label: string }>
+
+export const VARIANT_RANGES = {
+  lineLength: { min: 0.5, max: 1.8, step: 0.01, label: 'Longueur des traits' },
+  ringSize: { min: 0.5, max: 1.8, step: 0.01, label: 'Taille des anneaux' },
+  spread: { min: 0.5, max: 1.8, step: 0.01, label: 'Dispersion' },
+  raysDelta: { min: -16, max: 16, step: 1, label: 'Branches ±' },
+  twist: { min: -45, max: 45, step: 1, label: 'Rotation (°)' },
+} as const satisfies Record<
+  keyof ImpactVariant,
+  { min: number; max: number; step: number; label: string }
+>
+
+/** Réglages effectifs d'une frappe : ceux du palier, modulés par la variation. */
+export interface ResolvedImpactTuning extends Omit<ImpactTierTuning, 'variants'> {
+  variant: number
+  twist: number
+}
+
+export function resolveVariant(tier: ImpactTierTuning, index: number): ResolvedImpactTuning {
+  const i = ((Math.floor(index) % 3) + 3) % 3
+  const v = tier.variants[i]
+  const rays = Math.round(tier.rays + v.raysDelta)
+  return {
+    color: tier.color,
+    core: tier.core,
+    speed: tier.speed,
+    scale: tier.scale,
+    complexity: tier.complexity,
+    glow: tier.glow,
+    ringWidth: tier.ringWidth,
+    lineLength: tier.lineLength * v.lineLength,
+    ringSize: tier.ringSize * v.ringSize,
+    spread: tier.spread * v.spread,
+    rays: Math.max(1, Math.min(TUNING_RANGES.rays.max, rays)),
+    twist: (v.twist * Math.PI) / 180,
+    variant: i,
+  }
+}

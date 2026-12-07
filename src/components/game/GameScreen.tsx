@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 import { RevealLayer } from '@/effects'
-import { HitImpactLayer } from '@/effects/impact'
 import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
@@ -415,8 +414,6 @@ export function GameScreen({
           highlight={markerKey}
           only={markerKey}
         />
-        {/* L'impact de frappe, gradué par le temps de réaction, passe sous l'étiquette. */}
-        <HitImpactLayer result={state.lastResult} layout={layout} projection={projection} />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
