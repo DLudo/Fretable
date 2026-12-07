@@ -19,6 +19,7 @@ import { useBoardFit } from '@/components/game/useBoardFit'
 import { useBoardImpact } from '@/components/game/useBoardImpact'
 import { ScorePopLayer, scorePopTone, type ScorePopTone } from '@/components/game/score-pops'
 import { RevealLayer } from '@/effects'
+import { HitImpactLayer } from '@/effects/impact'
 import { COMBO_AURA, COMBO_FIRE_AURA, ComboAura } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
@@ -376,6 +377,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           projection={projection}
           highlight={targetKey}
         />
+        {/* L'impact de frappe, gradué par le temps de réaction, passe sous l'étiquette. */}
+        <HitImpactLayer result={reveal} layout={layout} projection={projection} />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
         <ScorePopLayer
           result={reveal}

@@ -14,6 +14,17 @@ import {
   revealSeed,
   type RevealGeometry,
 } from '@/effects'
+import {
+  HIT_TIER_NAMES,
+  HIT_TIER_THRESHOLDS,
+  HIT_TIERS,
+  HitImpactCanvas,
+  IMPACT_BUDGETS,
+  impactQuality,
+  type HitTier,
+  type ImpactQuality,
+  type ImpactTrigger,
+} from '@/effects/impact'
 import type { RevealEffect, RevealOutcome } from '@/effects/types'
 import { COMBO_RULES, GAME_FEEL } from '@/game/config'
 import { createNeckLayout, type NeckLayout, type Point } from '@/game/fretboard/geometry'
@@ -27,6 +38,7 @@ import { useElementSize } from '@/hooks/useElementSize'
  * Accès : `/?lab`. Paramètres facultatifs pour l'automatisation :
  *   `effect=<id>` `outcome=correct|wrong` `streak=<n>` `label=<texte>` `autoplay=1` `delay=<ms>`
  *   `marker=desktop|paysage` `string=<1-6>` `fret=<1-12>` `reduced=1` `timeout=1`
+ *   `impact=spark|slash|nova|surge|all` `quality=high|balanced|low` (impacts de frappe)
  */
 
 interface MarkerPreset {
@@ -62,6 +74,29 @@ const STRING_COUNT = LAYOUT.tuning.strings.length
 /** Position de la note : corde 3 (Sol), case 5 par défaut, au milieu des frettes. */
 const STRING_INDEX = STRING_COUNT - clampInt(params.get('string'), 1, STRING_COUNT, 3)
 const FRET = clampInt(params.get('fret'), 1, LAYOUT.spec.lastFret, 5)
+
+const isHitTier = (value: string | null): value is HitTier =>
+  value !== null && (HIT_TIERS as readonly string[]).includes(value)
+
+const isQuality = (value: string | null): value is ImpactQuality =>
+  value !== null && Object.hasOwn(IMPACT_BUDGETS, value)
+
+/** Temps de réaction représentatif de chaque palier, pour l'affichage. */
+const TIER_REACTION: Record<HitTier, string> = {
+  spark: `≥ ${HIT_TIER_THRESHOLDS.slash / 1000} s`,
+  slash: `< ${HIT_TIER_THRESHOLDS.slash / 1000} s`,
+  nova: `< ${HIT_TIER_THRESHOLDS.nova / 1000} s`,
+  surge: `≤ ${HIT_TIER_THRESHOLDS.surge / 1000} s`,
+}
+
+/** Écart entre deux impacts de la démonstration « du plus lent au critique » (ms). */
+const LADDER_STEP_MS = 950
+
+const QUALITY_NAMES: Record<ImpactQuality, string> = {
+  high: 'Haute',
+  balanced: 'Équilibrée',
+  low: 'Économie',
+}
 
 const prefersReducedMotion = () =>
   typeof window.matchMedia === 'function' &&
@@ -119,6 +154,12 @@ export default function EffectsLab() {
   const [combo, setCombo] = useState(() => params.get('combo') === '1')
   const [runs, setRuns] = useState<Run[]>([])
   const [measures, setMeasures] = useState<Record<string, Measure>>({})
+  const [impact, setImpact] = useState<ImpactTrigger | null>(null)
+  const [quality, setQuality] = useState<ImpactQuality>(() => {
+    const value = params.get('quality')
+    return isQuality(value) ? value : impactQuality()
+  })
+  const ladder = useRef<number[]>([])
   const counter = useRef(0)
   const effects = useMemo(() => listEffects(), [])
   const [stageRef, stage] = useElementSize<HTMLDivElement>()
@@ -150,6 +191,32 @@ export default function EffectsLab() {
     },
     [label, streak, reducedMotion, timedOut, combo],
   )
+
+  const playImpact = useCallback(
+    (tier: HitTier) => {
+      if (!geometry) return
+      const id = ++counter.current
+      setImpact({
+        id,
+        tier,
+        x: geometry.x,
+        y: geometry.y,
+        markerSize: geometry.markerSize,
+        intensity: Math.min(1, streak / GAME_FEEL.maxStreakIntensity),
+        seed: id * 2654435761,
+      })
+    },
+    [geometry, streak],
+  )
+
+  const playLadder = useCallback(() => {
+    ladder.current.forEach((timer) => window.clearTimeout(timer))
+    ladder.current = HIT_TIERS.map((tier, i) =>
+      window.setTimeout(() => playImpact(tier), i * LADDER_STEP_MS),
+    )
+  }, [playImpact])
+
+  useEffect(() => () => ladder.current.forEach((timer) => window.clearTimeout(timer)), [])
 
   // Un effet peut appeler `onComplete` plusieurs fois : seul le premier appel compte.
   const finished = useRef(new Set<number>())
@@ -191,6 +258,21 @@ export default function EffectsLab() {
     )
     return () => window.clearTimeout(timer)
   }, [effects, play, geometry])
+
+  const autoImpact = useRef(params.get('impact'))
+  useEffect(() => {
+    const wanted = autoImpact.current
+    if (!wanted || !geometry) return
+    const timer = window.setTimeout(
+      () => {
+        autoImpact.current = null
+        if (wanted === 'all') playLadder()
+        else if (isHitTier(wanted)) playImpact(wanted)
+      },
+      Number(params.get('delay') ?? 300),
+    )
+    return () => window.clearTimeout(timer)
+  }, [geometry, playImpact, playLadder])
 
   const markerPx = LAYOUT.markerRadius * 2 * preset.pxPerMm
 
@@ -288,6 +370,15 @@ export default function EffectsLab() {
             <StageNeck layout={LAYOUT} size={stage} preset={preset} hideMarker={runs.length > 0} />
           )}
         </div>
+        {geometry && !reducedMotion && (
+          <HitImpactCanvas
+            width={stage.width}
+            height={stage.height}
+            trigger={impact}
+            markerSize={geometry.markerSize}
+            quality={quality}
+          />
+        )}
         {geometry &&
           runs.map((run) => (
             <StageEffect
@@ -315,6 +406,47 @@ export default function EffectsLab() {
         (faux) · écran de fin {revealBudgetMs('wrong', true)} ms (temps écoulé). Limite de vie par
         défaut : {DEFAULT_MAX_DURATION_MS} ms.
       </p>
+
+      <section
+        data-slot="lab-impacts"
+        className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm"
+      >
+        <div className="mr-auto">
+          <div className="font-medium">Impacts de frappe</div>
+          <div className="text-xs text-muted-foreground">
+            Gradués par le temps de réaction ; joués sous la révélation.
+          </div>
+        </div>
+        {HIT_TIERS.map((tier) => (
+          <Button
+            key={tier}
+            size="sm"
+            variant="secondary"
+            data-tier={tier}
+            disabled={reducedMotion}
+            onClick={() => playImpact(tier)}
+          >
+            {HIT_TIER_NAMES[tier]}
+            <span className="text-muted-foreground tabular-nums">{TIER_REACTION[tier]}</span>
+          </Button>
+        ))}
+        <Button size="sm" variant="outline" disabled={reducedMotion} onClick={playLadder}>
+          Du plus lent au critique
+        </Button>
+        <div role="group" aria-label="Qualité" className="flex items-center gap-1">
+          {(Object.keys(IMPACT_BUDGETS) as ImpactQuality[]).map((id) => (
+            <Button
+              key={id}
+              size="sm"
+              variant={id === quality ? 'secondary' : 'ghost'}
+              aria-pressed={id === quality}
+              onClick={() => setQuality(id)}
+            >
+              {QUALITY_NAMES[id]}
+            </Button>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {effects.map((effect) => {
