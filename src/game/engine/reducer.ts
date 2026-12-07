@@ -22,6 +22,7 @@ import {
   type TriadOutcome,
   type TriadState,
 } from './types'
+import { applyLoot } from './loot'
 
 export function createInitialState(levelIndex = 0): GameState {
   return {
@@ -214,9 +215,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         state.challenge.heart === true &&
         livesLeft(state) !== null &&
         state.forgivenMistakes < state.mistakes
+      const looted = correct ? state.challenge.loot : undefined
       // Héros : son facteur s'applique par-dessus tout le reste.
+      // Lampes tombées en butin : leur facteur s'y ajoute.
       const factor = correct
-        ? heroFactor(state.perks, state.challenge, reactionMs, { assisted })
+        ? heroFactor(state.perks, state.challenge, reactionMs, { assisted }) *
+          state.perks.scoreFactor
         : 1
       const result: GuessResult = {
         id: state.challenge.id,
@@ -238,6 +242,8 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           : {}),
         ...(fire && correct ? { fire: true as const } : {}),
         ...(healed ? { heart: true as const } : {}),
+        // Butin : trouvée, la note applique son consommable ; manquée, il est perdu.
+        ...(looted ? { loot: looted } : {}),
       }
       const results = [...state.results, result]
       const won = correctCount >= state.level.targetCount
@@ -328,6 +334,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           pausedAt,
           lastResult: result,
           results,
+          // Butin remporté : le consommable agit dès maintenant.
+          ...(looted
+            ? {
+                perks: applyLoot(
+                  state.perks,
+                  looted,
+                  action.now - (state.startedAt ?? action.now) - state.pausedMs,
+                ),
+              }
+            : {}),
         },
         action.now,
       )
@@ -670,7 +686,8 @@ function guessScaleNote(
   // Héros (Nail Butcher, Eater of Sanity) : les points du parcours suivent son facteur.
   const factor =
     correct && reactionMs !== null
-      ? heroFactor(state.perks, challenge, reactionMs, { assisted: false })
+      ? heroFactor(state.perks, challenge, reactionMs, { assisted: false }) *
+        state.perks.scoreFactor
       : 1
   const base = correct && reactionMs !== null ? basePoints(reactionMs) : 0
   const points = Math.round(base * factor)
@@ -737,7 +754,9 @@ function guessScaleNote(
 
 /** Supplément d'un parcours sans faute : Nail Butcher et Eater of Sanity le font monter. */
 function scaleBonusFactor(state: GameState): number {
-  if (state.perks.hero === 'nail-butcher') return HERO_RULES.nailButcher.scoreFactor
-  if (state.perks.hero === 'eater-of-sanity') return HERO_RULES.eaterOfSanity.scoreFactor
-  return 1
+  const { scoreFactor } = state.perks
+  if (state.perks.hero === 'nail-butcher') return HERO_RULES.nailButcher.scoreFactor * scoreFactor
+  if (state.perks.hero === 'eater-of-sanity')
+    return HERO_RULES.eaterOfSanity.scoreFactor * scoreFactor
+  return scoreFactor
 }

@@ -3,6 +3,7 @@ import { useId, useMemo, type ReactNode } from 'react'
 
 import { inlaysUnder, type NeckLayout } from '@/game/fretboard/geometry'
 import { createProjection, type BoardProjection } from '@/game/fretboard/projection'
+import { itemInfo, type ConsumableId } from '@/game/items/catalog'
 import { stringNumber } from '@/game/music/tuning'
 import { useElementSize } from '@/hooks/useElementSize'
 import { cn } from '@/lib/utils'
@@ -32,6 +33,8 @@ export interface FretboardMarker {
   countdownTone?: 'bonus' | 'guardian'
   /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
   heart?: boolean
+  /** Butin : ce consommable gravite autour du point ; trouvée, la note l'applique. */
+  loot?: ConsumableId
 }
 
 /** Note à venir, montrée en filigrane (gris) : suite d'une triade, forme de gamme. */
@@ -186,6 +189,7 @@ export function Fretboard({
                 countdownSpent={marker.countdownSpent}
                 countdownTone={marker.countdownTone}
                 heart={marker.heart}
+                loot={marker.loot}
                 reduceMotion={reduceMotion}
               />
             )}
@@ -207,7 +211,8 @@ export function Fretboard({
           ? `Note à trouver : corde ${stringNumber(layout.tuning, marker.stringIndex)}, case ${marker.fret}` +
             // Note à délai (triade, parcours de gamme) : l'anneau ne se voit pas, il se dit.
             (marker.countdownMs ? `, en ${Math.round(marker.countdownMs / 1000)} secondes` : '') +
-            (marker.heart ? ', elle rend une vie' : '')
+            (marker.heart ? ', elle rend une vie' : '') +
+            (marker.loot ? `, elle rapporte : ${itemInfo(marker.loot).name}` : '')
           : ''}
       </p>
     </div>

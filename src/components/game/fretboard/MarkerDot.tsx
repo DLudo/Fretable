@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { motion, type Transition } from 'motion/react'
 
+import { consumableLook } from '@/components/inventory/looks'
+import type { ConsumableId } from '@/game/items/catalog'
 import { cn } from '@/lib/utils'
 import { duration, ease } from '@/theme/motion'
 
@@ -59,6 +61,8 @@ interface MarkerDotProps {
   countdownTone?: 'bonus' | 'guardian'
   /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
   heart?: boolean
+  /** Butin : ce consommable gravite autour du point. */
+  loot?: ConsumableId
   reduceMotion: boolean
 }
 
@@ -69,45 +73,41 @@ const HEART_PATH =
 const ORBIT_SECONDS = 2.4
 
 /**
- * Petit cœur en orbite autour du point. La rotation est confiée au navigateur
- * (`animateTransform`, sans calcul par image côté React) : le cœur tourne
- * autour du point et, en sens inverse sur lui-même, reste droit. Animations réduites :
- * il se pose, immobile, en haut à droite du point.
+ * Petit objet en orbite autour du point (cœur, butin), centré sur l'origine
+ * dans `children`. La rotation est confiée au navigateur (`animateTransform`,
+ * sans calcul par image côté React) : l'objet tourne autour du point et, en
+ * sens inverse sur lui-même, reste droit. Animations réduites : il se pose,
+ * immobile, en haut à droite du point.
  */
-function OrbitingHeart({
+function Orbiting({
   cx,
   cy,
   r,
+  slot,
   reduceMotion,
+  children,
 }: {
   cx: number
   cy: number
   r: number
+  slot: string
   reduceMotion: boolean
+  children: ReactNode
 }) {
   const orbit = r * 2.3
-  const size = r * 1.4
   const angle = -Math.PI / 4
-  const heart = (
-    <path
-      d={HEART_PATH}
-      transform={`scale(${size})`}
-      className="fill-feedback-error stroke-background"
-      strokeWidth={0.12}
-    />
-  )
   if (reduceMotion) {
     return (
       <g
-        data-slot="fretboard-marker-heart"
+        data-slot={slot}
         transform={`translate(${cx + Math.cos(angle) * orbit} ${cy + Math.sin(angle) * orbit})`}
       >
-        {heart}
+        {children}
       </g>
     )
   }
   return (
-    <g data-slot="fretboard-marker-heart">
+    <g data-slot={slot}>
       <animateTransform
         attributeName="transform"
         type="rotate"
@@ -126,9 +126,47 @@ function OrbitingHeart({
             dur={`${ORBIT_SECONDS}s`}
             repeatCount="indefinite"
           />
-          {heart}
+          {children}
         </g>
       </g>
+    </g>
+  )
+}
+
+/** Cœur d'une note au cœur. */
+function HeartGlyph({ r }: { r: number }) {
+  return (
+    <path
+      d={HEART_PATH}
+      transform={`scale(${r * 1.4})`}
+      className="fill-feedback-error stroke-background"
+      strokeWidth={0.12}
+    />
+  )
+}
+
+/** Butin : pastille aux couleurs du consommable, son icône au centre. */
+function LootGlyph({ r, id }: { r: number; id: ConsumableId }) {
+  const look = consumableLook(id)
+  const Icon = look.icon
+  const radius = r * 1.0
+  const icon = radius * 1.25
+  return (
+    <g data-loot={id}>
+      <circle
+        r={radius}
+        className={cn(look.orbit.fill, 'stroke-background')}
+        strokeWidth={r * 0.12}
+      />
+      <Icon
+        x={-icon / 2}
+        y={-icon / 2}
+        width={icon}
+        height={icon}
+        strokeWidth={2.4}
+        className={look.orbit.icon}
+        aria-hidden
+      />
     </g>
   )
 }
@@ -173,6 +211,7 @@ export function MarkerDot({
   countdownTone = 'bonus',
   countdownSpent = false,
   heart = false,
+  loot,
   reduceMotion,
 }: MarkerDotProps) {
   // Part du délai qui reste au montage, figée : l'anneau s'en vide jusqu'à l'échéance.
@@ -283,7 +322,16 @@ export function MarkerDot({
         className="fill-marker stroke-marker-outline"
         strokeWidth={r * 0.08}
       />
-      {heart && <OrbitingHeart cx={cx} cy={cy} r={r} reduceMotion={reduceMotion} />}
+      {heart && (
+        <Orbiting cx={cx} cy={cy} r={r} slot="fretboard-marker-heart" reduceMotion={reduceMotion}>
+          <HeartGlyph r={r} />
+        </Orbiting>
+      )}
+      {loot && (
+        <Orbiting cx={cx} cy={cy} r={r} slot="fretboard-marker-loot" reduceMotion={reduceMotion}>
+          <LootGlyph r={r} id={loot} />
+        </Orbiting>
+      )}
     </motion.g>
   )
 }
