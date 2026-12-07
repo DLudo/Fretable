@@ -39,6 +39,7 @@ function toHex(css: string): string {
 const GROUPS: { id: AuraField['group']; title: string }[] = [
   { id: 'glow', title: 'Halo' },
   { id: 'particles', title: 'Particules' },
+  { id: 'embers', title: 'Braises (feu)' },
   { id: 'root', title: 'Cadre' },
 ]
 

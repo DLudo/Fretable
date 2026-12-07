@@ -16,7 +16,8 @@ export type AuraTuning = Record<AuraKind, ComboAuraConfig>
 
 export const DEFAULT_AURA_TUNING: AuraTuning = { combo: COMBO_AURA, fire: COMBO_FIRE_AURA }
 
-type Group = 'glow' | 'particles' | 'root'
+/** `embers` : réglages « feu » des particules, rangés à part dans le lab. */
+type Group = 'glow' | 'particles' | 'embers' | 'root'
 
 /** Un réglage numérique : chemin dans la config (`index` pour les bornes [min, max]). */
 export interface AuraField {
@@ -63,16 +64,24 @@ export const AURA_FIELDS: readonly AuraField[] = [
   f('particles', 'drag', 'Freinage', 0, 5, 0.05),
   f('particles', 'sparkRatio', "Part d'étincelles", 0, 1, 0.01),
   f('particles', 'lift', 'Poussée vers le haut (px/s²)', 0, 600, 5),
+  f('embers', 'turbulence', 'Turbulence (px/s²)', 0, 600, 5),
+  f('embers', 'flicker', 'Scintillement', 0, 1, 0.01),
+  f('embers', 'cooling', 'Refroidissement', 0, 1, 0.01),
+  f('embers', 'streak', 'Étirement des étincelles', 0, 4, 0.05),
+  f('embers', 'bokehRatio', 'Part de braises floues', 0, 0.6, 0.01),
+  f('embers', 'bokehSize', 'Taille des braises floues (× rayon)', 1, 8, 0.1),
+  f('embers', 'bokehOpacity', 'Opacité des braises floues', 0, 1, 0.01),
   f('root', 'bleedPx', 'Marge de débordement (px)', 0, 200, 1),
 ]
 
-export const AURA_COLOR_KEYS = ['glow', 'rim', 'particle', 'spark'] as const
+export const AURA_COLOR_KEYS = ['glow', 'rim', 'particle', 'spark', 'cool'] as const
 
 export const AURA_COLOR_NAMES: Record<(typeof AURA_COLOR_KEYS)[number], string> = {
   glow: 'Halo',
   rim: 'Liseré',
   particle: 'Particules',
-  spark: 'Étincelles',
+  spark: 'Étincelles (braise chaude)',
+  cool: 'Braise refroidie',
 }
 
 /** Couleur acceptée : hexadécimale, ou expression CSS simple (`var(--…)`, `oklch(…)`). */
@@ -81,8 +90,13 @@ const COLOR = /^(#[0-9a-f]{3,8}|[a-z-]+\([^;{}]{0,60}\))$/i
 type Bag = Record<string, unknown>
 const bag = (v: unknown): Bag => (typeof v === 'object' && v !== null ? (v as Bag) : {})
 
+/** Groupe de la config où vit le réglage (`embers` est rangé dans `particles`). */
+const slot = (group: Group): 'glow' | 'particles' | 'root' =>
+  group === 'embers' ? 'particles' : group
+
 export function readField(config: ComboAuraConfig, field: AuraField): number {
-  const host = (field.group === 'root' ? config : config[field.group]) as unknown as Bag
+  const where = slot(field.group)
+  const host = (where === 'root' ? config : config[where]) as unknown as Bag
   const value = host[field.key]
   return field.index === undefined ? (value as number) : (value as number[])[field.index]
 }
@@ -94,8 +108,9 @@ export function writeField(
   value: number,
 ): ComboAuraConfig {
   const v = Math.min(field.max, Math.max(field.min, value))
-  if (field.group === 'root') return { ...config, [field.key]: v }
-  const group = { ...(config[field.group] as unknown as Bag) }
+  const where = slot(field.group)
+  if (where === 'root') return { ...config, [field.key]: v }
+  const group = { ...(config[where] as unknown as Bag) }
   if (field.index === undefined) group[field.key] = v
   else {
     const pair = [...(group[field.key] as [number, number])] as [number, number]
@@ -103,14 +118,15 @@ export function writeField(
     if (pair[0] > pair[1]) pair[1 - field.index] = v
     group[field.key] = pair
   }
-  return { ...config, [field.group]: group }
+  return { ...config, [where]: group }
 }
 
 function sanitizeAura(raw: unknown, fallback: ComboAuraConfig): ComboAuraConfig {
   const r = bag(raw)
   let out: ComboAuraConfig = { ...fallback, colors: { ...fallback.colors } }
   for (const field of AURA_FIELDS) {
-    const host = field.group === 'root' ? r : bag(r[field.group])
+    const where = slot(field.group)
+    const host = where === 'root' ? r : bag(r[where])
     const value = field.index === undefined ? host[field.key] : bag(host[field.key])[field.index]
     if (typeof value === 'number' && Number.isFinite(value)) out = writeField(out, field, value)
   }

@@ -18,6 +18,8 @@ export interface ComboAuraConfig {
     particle: string
     /** Étincelles claires, mêlées aux particules. */
     spark: string
+    /** Teinte refroidie : les braises y virent avant de s'éteindre (voir `particles.cooling`). */
+    cool: string
   }
   glow: {
     /** Épaisseur du liseré (px). */
@@ -60,6 +62,27 @@ export interface ComboAuraConfig {
      * pleine sur le bord du haut, à moitié sur les côtés, nulle sur le bord du bas.
      */
     lift: number
+    /**
+     * Turbulence (px/s²) : un souffle irrégulier dévie chaque braise, qui monte
+     * en vacillant au lieu de filer droit. 0 : trajectoire régulière.
+     */
+    turbulence: number
+    /** Scintillement (0 → 1) : l'éclat de chaque braise palpite vite, comme un feu. */
+    flicker: number
+    /**
+     * Refroidissement (0 → 1) : la braise passe du blanc chaud (étincelle) à sa
+     * couleur, puis à la teinte refroidie avant de s'éteindre. 0 : couleur fixe.
+     */
+    cooling: number
+    /** Étirement des étincelles dans le sens de leur course, selon leur vitesse (0 : points ronds). */
+    streak: number
+    /**
+     * Braises floues au premier plan, comme hors de la profondeur de champ :
+     * leur part (0 → 1), leur taille (× rayon) et leur opacité.
+     */
+    bokehRatio: number
+    bokehSize: number
+    bokehOpacity: number
     /** Texture des particules (`/fx/combo/particule.png`), sinon un point lumineux généré. */
     sprite: string | null
   }
@@ -76,6 +99,7 @@ export const COMBO_AURA: ComboAuraConfig = {
     rim: 'var(--combo-spark)',
     particle: 'var(--combo)',
     spark: 'var(--combo-spark)',
+    cool: 'oklch(0.42 0.14 262)',
   },
   glow: {
     rimWidthPx: 1.5,
@@ -99,7 +123,14 @@ export const COMBO_AURA: ComboAuraConfig = {
     drift: 0.45,
     drag: 0.55,
     sparkRatio: 0.25,
-    lift: 0,
+    lift: 30,
+    turbulence: 90,
+    flicker: 0.45,
+    cooling: 0.8,
+    streak: 1.2,
+    bokehRatio: 0.12,
+    bokehSize: 3.2,
+    bokehOpacity: 0.35,
     sprite: null,
   },
   bleedPx: 40,
@@ -116,6 +147,7 @@ export const COMBO_FIRE_AURA: ComboAuraConfig = {
     rim: 'var(--combo-fire-spark)',
     particle: 'var(--combo-fire)',
     spark: 'var(--combo-fire-spark)',
+    cool: 'oklch(0.4 0.15 28)',
   },
   glow: {
     ...COMBO_AURA.glow,
@@ -136,8 +168,15 @@ export const COMBO_FIRE_AURA: ComboAuraConfig = {
     radiusPx: [1.3, 3.8],
     drift: 0.35,
     drag: 0.7,
-    sparkRatio: 0.35,
+    sparkRatio: 0.55,
     lift: 140,
+    turbulence: 160,
+    flicker: 0.45,
+    cooling: 1,
+    streak: 1.6,
+    bokehRatio: 0.18,
+    bokehSize: 3.6,
+    bokehOpacity: 0.4,
   },
   // Plus de marge : les braises montent jusqu'à une centaine de px au-dessus du manche.
   bleedPx: 96,

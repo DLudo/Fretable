@@ -44,3 +44,12 @@ describe("réglages de l'aura", () => {
     expect(t.fire).toEqual(DEFAULT_AURA_TUNING.fire)
   })
 })
+
+describe('braises', () => {
+  it('sont réglables et bornées', () => {
+    const t = sanitizeAuraTuning({ fire: { particles: { turbulence: 9999, flicker: -1 } } })
+    expect(t.fire.particles.turbulence).toBe(600)
+    expect(t.fire.particles.flicker).toBe(0)
+    expect(t.fire.particles.cooling).toBe(DEFAULT_AURA_TUNING.fire.particles.cooling)
+  })
+})
