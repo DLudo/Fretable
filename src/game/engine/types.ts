@@ -27,7 +27,7 @@ export interface Challenge {
   hint?: true
   /** Partie à vies : un petit cœur gravite autour de la note ; trouvée, elle rend une vie. */
   heart?: true
-  /** Butin : un consommable gravite autour de la note ; trouvée, elle le range dans l'inventaire. */
+  /** Butin : un consommable gravite autour de la note ; trouvée, elle l'applique aussitôt. */
   loot?: ConsumableId
 }
 
@@ -80,13 +80,14 @@ export interface GuessResult {
    */
   fire?: true
   /**
-   * Facteur du héros appliqué aux points (voir `HERO_RULES`), quand il en
-   * change : les étoiles se jugent sans lui. 0 : la note ne vaut rien.
+   * Facteur du héros appliqué aux points (voir `HERO_RULES`), lampes tombées
+   * en butin comprises, quand il en change : les étoiles se jugent sans lui.
+   * 0 : la note ne vaut rien.
    */
   heroFactor?: number
   /** Note au cœur trouvée : une vie a été rendue. */
   heart?: true
-  /** Note au butin trouvée : ce consommable rejoint l'inventaire. */
+  /** Note au butin trouvée : ce consommable s'applique aussitôt, pour le reste de la partie. */
   loot?: ConsumableId
 }
 
@@ -258,7 +259,27 @@ export interface Perks {
   heroFocus: readonly FretPosition[]
   /** Anneau du héros sur chaque note ordinaire (ms), `null` sans ; le plus court l'emporte sur celui du niveau. */
   ringMs: number | null
+  /** Butin : consommables qui peuvent tomber en cours de partie, et de quoi les appliquer. */
+  loot: LootStock
+  /**
+   * Lampes en surchauffe tombées en butin : facteur des points marqués ensuite
+   * (comme celui du héros, les étoiles l'ignorent) ; 1 sans elles.
+   */
+  scoreFactor: number
 }
+
+/**
+ * Ce que la partie sait, à son départ, pour appliquer un consommable tombé en
+ * butin : ceux qui peuvent tomber (`pool`, vide : aucun butin), les cases de
+ * la partoche, la durée des cordes neuves (humbucker compris).
+ */
+export interface LootStock {
+  pool: readonly ConsumableId[]
+  partition: readonly FretPosition[]
+  revealMs: number
+}
+
+export const NO_LOOT: LootStock = { pool: [], partition: [], revealMs: 0 }
 
 export const NO_PERKS: Perks = {
   comboBonusMs: 0,
@@ -273,6 +294,8 @@ export const NO_PERKS: Perks = {
   hero: 'none',
   heroFocus: [],
   ringMs: null,
+  loot: NO_LOOT,
+  scoreFactor: 1,
 }
 
 /**

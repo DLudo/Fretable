@@ -14,14 +14,7 @@ import type { GameState } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { useGameSounds } from '@/audio'
-import {
-  consumeArmed,
-  grantConsumable,
-  isArmed,
-  perksFor,
-  revealMsFor,
-  spendArmed,
-} from '@/game/items'
+import { CONSUMABLES, consumeArmed, isArmed, perksFor, revealMsFor, spendArmed } from '@/game/items'
 import {
   answerOf,
   boardPositions,
@@ -196,23 +189,35 @@ export function GameScreen({
       comboBonusMs: perks.comboBonusMs + (level.modifiers?.comboBonusMs ?? 0),
       partition,
       focus,
+      // Butin : tout consommable qui n'agit pas déjà sur la partie peut tomber,
+      // et s'applique aussitôt remporté (sans passer par l'inventaire).
+      loot: {
+        pool: CONSUMABLES.map((item) => item.id).filter(
+          (id) => !used.includes(id) && !(id === 'pick' && isArmed(inventory, 'pick')),
+        ),
+        partition: partitionPositions(readStats(), board, ITEM_RULES.partition.notes),
+        revealMs: revealMsFor(inventory, true),
+      },
     })
   }
   // Cordes neuves : les noms des notes restent inscrits les `revealMs`
   // premières millisecondes de jeu ; pauses et suspensions les prolongent d'autant.
   const { revealMs } = state.perks
   const { startedAt, pausedAt, pausedMs } = state
-  const [revealOverFor, setRevealOverFor] = useState<number | null>(null)
+  // Clé de la révélation achevée (départ de la partie et durée) : des cordes
+  // tombées en butin, qui allongent `revealMs`, en ouvrent une nouvelle.
+  const revealKey = `${startedAt}:${revealMs}`
+  const [revealOverFor, setRevealOverFor] = useState<string | null>(null)
   const revealRunning = playing && !suspended && pausedAt === null
   useEffect(() => {
     if (!revealRunning || revealMs <= 0 || startedAt === null) return
     const timer = window.setTimeout(
-      () => setRevealOverFor(startedAt),
+      () => setRevealOverFor(`${startedAt}:${revealMs}`),
       Math.max(0, startedAt + pausedMs + revealMs - performance.now()),
     )
     return () => window.clearTimeout(timer)
   }, [revealRunning, revealMs, startedAt, pausedMs])
-  const revealing = playing && !suspended && revealMs > 0 && revealOverFor !== startedAt
+  const revealing = playing && !suspended && revealMs > 0 && revealOverFor !== revealKey
 
   // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
   // (une seule fois par partie, même si l'effet est rejoué).
@@ -372,16 +377,6 @@ export function GameScreen({
         if (answer && gameKey) rememberAnswer(gameKey, answer)
       }),
     [game.events, gameKey],
-  )
-
-  // Butin : la note trouvée range son consommable dans l'inventaire (chaque
-  // tentative n'est publiée qu'une fois).
-  useEffect(
-    () =>
-      game.events.on('guess', (result) => {
-        if (result.loot) grantConsumable(result.loot)
-      }),
-    [game.events],
   )
 
   // Impact physique du manche, à chaque tentative.

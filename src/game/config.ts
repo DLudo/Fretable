@@ -390,14 +390,17 @@ export const MODIFIER_RULES = {
 
 /**
  * Butin : une note ordinaire d'une partie classique peut porter un consommable
- * en orbite, au même titre que le cœur. Trouvée, elle le range dans
- * l'inventaire ; manquée, il est perdu. N'importe quel consommable peut
- * tomber, mais jamais plus de `maxPerGame` par partie (apparus, trouvés ou non).
+ * en orbite, au même titre que le cœur. Trouvée, elle l'applique aussitôt,
+ * pour le reste de la partie, sans passer par l'inventaire ; manquée, il est
+ * perdu. N'importe quel consommable peut tomber, hormis ceux qui agissent déjà.
+ * Au départ, la partie tire combien en croiser (`perTwoMinutes`, à l'échelle de
+ * sa durée, jamais plus de `maxPerGame`) et répartit ces apparitions au hasard
+ * sur sa progression : le rythme est assuré, sans moment prévisible.
  */
 export const LOOT_RULES = {
-  /** Part des notes ordinaires qui portent un consommable. */
-  chance: 0.03,
-  /** Consommables apparus au plus sur une même partie. */
+  /** Consommables croisés sur une partie de deux minutes (bornes comprises). */
+  perTwoMinutes: { min: 2, max: 4 },
+  /** Consommables apparus au plus sur une même partie (trouvés ou non). */
   maxPerGame: 4,
 } as const
 

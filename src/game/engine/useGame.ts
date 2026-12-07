@@ -38,7 +38,7 @@ import {
   type GameEventBus,
   type GameEventSnapshot,
 } from './events'
-import { lootSpawned, rollLoot } from './loot'
+import { lootCandidates, lootSpawned, planLoot, rollLoot } from './loot'
 import { createInitialState, gameReducer } from './reducer'
 import { drawLevel, livesLeft, maxLives } from './modifiers'
 import {
@@ -183,8 +183,12 @@ export function useGame(options: UseGameOptions = {}): GameController {
     [level, tuning, random],
   )
 
+  // Butin : réparti au départ de chaque partie (voir `planLoot`).
+  const lootPlan = useRef<readonly number[]>([])
+
   const start = useCallback(
     (perks: Perks = NO_PERKS) => {
+      lootPlan.current = planLoot(level, random)
       if (startCountdownMs() > 0) dispatch({ type: 'prepare', now: now(), perks })
       else
         dispatch({
@@ -194,7 +198,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
           perks,
         })
     },
-    [makeChallenge],
+    [makeChallenge, level, random],
   )
 
   const guess = useCallback(
@@ -221,6 +225,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // Suspendue, la partie n'attend rien : la révélation reprendra à son début.
   const { phase, locked, lastResult, challenge, assist, triad, triadsStarted, correctCount } = state
   const { scaleRun, scaleReward, triadCooldown, triadIntro, revival, queue, results } = state
+  const { revived } = state
   // Bière : la triade surgit plus souvent.
   const { triadChance, tuner } = state.perks
   const suspended = state.suspendedAt !== null
@@ -324,8 +329,17 @@ export function useGame(options: UseGameOptions = {}): GameController {
           if (missingLife && !assist && random() < MODIFIER_RULES.heartChance) {
             next = { ...next, heart: true }
           }
-          // Butin : faute de cœur, la note peut porter un consommable (quatre par partie au plus).
-          const loot = !next.heart && !assist ? rollLoot(random, lootSpawned(results)) : null
+          // Butin : faute de cœur, la note porte le consommable suivant du plan, s'il est dû.
+          const loot =
+            !next.heart && !assist
+              ? rollLoot(
+                  lootPlan.current,
+                  lootSpawned(results),
+                  correctCount,
+                  lootCandidates(currentPerks, revived),
+                  random,
+                )
+              : null
           if (loot) next = { ...next, loot }
           // Flesh Sacrificer : la note peut ouvrir une grappe, ses suivantes visibles d'avance.
           const rules = HERO_RULES.fleshSacrificer
@@ -375,6 +389,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
     missingLife,
     queue,
     results,
+    revived,
     currentPerks,
     plan,
     startedAt,

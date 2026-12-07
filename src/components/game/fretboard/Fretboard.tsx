@@ -33,7 +33,7 @@ export interface FretboardMarker {
   countdownTone?: 'bonus' | 'guardian'
   /** Note au cœur (partie à vies) : un petit cœur gravite autour du point. */
   heart?: boolean
-  /** Butin : ce consommable gravite autour du point ; trouvée, la note le livre. */
+  /** Butin : ce consommable gravite autour du point ; trouvée, la note l'applique. */
   loot?: ConsumableId
 }
 

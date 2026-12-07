@@ -2,23 +2,35 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 
 import { consumableLook } from '@/components/inventory/looks'
+import { ITEM_RULES } from '@/game/config'
 import type { GuessResult } from '@/game/engine/types'
-import { itemInfo } from '@/game/items/catalog'
+import { itemInfo, type ConsumableId } from '@/game/items/catalog'
 import { cn } from '@/lib/utils'
 import { duration, ease, spring } from '@/theme/motion'
 
 /** Durée de l'annonce (ms). */
-const BANNER_MS = 1800
+const BANNER_MS = 2200
+
+/** Ce que le consommable change, dès maintenant et jusqu'à la fin de la partie. */
+const EFFECTS: Record<ConsumableId, string> = {
+  lamps: `score ×${ITEM_RULES.lamps.scoreMultiplier} jusqu’à la fin`,
+  partition: 'tes notes fragiles valent double',
+  pick: 'il te relèvera si tu échoues',
+  strings: 'le manche se dévoile',
+  beer: 'les triades surgissent plus souvent',
+  echo: 'le combo encaisse une erreur',
+}
 
 export interface LootBannerProps {
-  /** Dernière tentative : l'annonce paraît quand elle a livré un consommable. */
+  /** Dernière tentative : l'annonce paraît quand elle a remporté un consommable. */
   result: GuessResult | null
   className?: string
 }
 
 /**
  * Annonce du butin, en haut de la scène : le consommable que portait la note
- * trouvée rejoint l'inventaire. Brève, sans capter les clics.
+ * trouvée agit aussitôt, et l'annonce dit ce qu'il change. Brève, sans capter
+ * les clics.
  */
 export function LootBanner({ result, className }: LootBannerProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -57,7 +69,7 @@ export function LootBanner({ result, className }: LootBannerProps): ReactNode {
         >
           <Icon aria-hidden className="size-4" />
           <span className="font-semibold">{itemInfo(shown.loot).name}</span>
-          <span>rejoint ton inventaire</span>
+          <span>{EFFECTS[shown.loot]}</span>
         </motion.div>
       )}
     </AnimatePresence>

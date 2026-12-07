@@ -58,18 +58,6 @@ export function buyItem(id: ItemId): PurchaseOutcome {
   return outcome
 }
 
-/** Range gratuitement un consommable dans la réserve (butin trouvé en partie). */
-export function grantConsumable(id: ConsumableId): void {
-  updateWallet((state) =>
-    withInventory(state, {
-      consumables: {
-        ...state.inventory.consumables,
-        [id]: ownedCount(state.inventory, id) + 1,
-      },
-    }),
-  )
-}
-
 /** Active (ou non) un consommable pour la prochaine partie ; sans réserve, rien ne change. */
 export function setArmed(id: ConsumableId, armed: boolean): void {
   updateWallet((state) => {
