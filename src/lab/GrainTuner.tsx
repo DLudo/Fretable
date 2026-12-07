@@ -13,6 +13,9 @@ import {
 } from '@/effects/grain'
 import { Slider } from './fields'
 
+const BASE_KEYS = ['intensity', 'size', 'fps'] as const
+const MASK_KEYS = ['whiteThreshold', 'feather'] as const
+
 /**
  * Barre latérale du lab, onglet « Grain » : un bruit fin sur les dégradés,
  * pour un rendu plus organique. Portée au choix (effets seuls ou tout
@@ -21,7 +24,15 @@ import { Slider } from './fields'
 export function GrainTuner({ onPreview }: { onPreview: () => void }) {
   const grain = useGrain()
   const [copied, setCopied] = useState(false)
-  const keys = Object.keys(GRAIN_RANGES) as (keyof typeof GRAIN_RANGES)[]
+  const slider = (key: keyof typeof GRAIN_RANGES) => (
+    <Slider
+      key={key}
+      {...GRAIN_RANGES[key]}
+      value={grain[key]}
+      changed={grain[key] !== DEFAULT_GRAIN[key]}
+      onChange={(value) => setGrain({ ...grain, [key]: value })}
+    />
+  )
 
   const copy = async () => {
     const code = `export const DEFAULT_GRAIN: GrainSettings = ${JSON.stringify(grain, null, 2)
@@ -73,16 +84,18 @@ export function GrainTuner({ onPreview }: { onPreview: () => void }) {
         Jouer un aperçu (lent → critique)
       </Button>
 
-      <section className="flex flex-col gap-3">
-        {keys.map((key) => (
-          <Slider
-            key={key}
-            {...GRAIN_RANGES[key]}
-            value={grain[key]}
-            changed={grain[key] !== DEFAULT_GRAIN[key]}
-            onChange={(value) => setGrain({ ...grain, [key]: value })}
-          />
-        ))}
+      <section className="flex flex-col gap-3">{BASE_KEYS.map(slider)}</section>
+
+      <section data-slot="grain-mask" className="flex flex-col gap-3 border-t pt-3">
+        <div>
+          <h3 className="text-sm font-medium">Masque des blancs</h3>
+          <p className="text-xs text-muted-foreground">
+            {grain.scope === 'screen'
+              ? 'En plein écran, la lumière douce épargne déjà les blancs purs ; ce masque ne joue que sur la portée « Effets seuls ».'
+              : 'Le grain s’efface là où l’effet devient plus clair que le seuil, avec un fondu de part et d’autre.'}
+          </p>
+        </div>
+        {MASK_KEYS.map(slider)}
       </section>
 
       <div className="flex flex-wrap gap-2 border-t pt-3">
