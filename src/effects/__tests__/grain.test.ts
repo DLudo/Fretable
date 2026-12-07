@@ -16,7 +16,7 @@ describe('grain', () => {
     expect(sanitizeGrain({ scope: 'partout', intensity: 4, size: 0, fps: 12.6 })).toEqual({
       scope: DEFAULT_GRAIN.scope,
       intensity: 1,
-      size: 1,
+      size: 0.25,
       fps: 13,
     })
     expect(sanitizeGrain(null)).toEqual(DEFAULT_GRAIN)

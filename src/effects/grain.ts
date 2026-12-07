@@ -34,7 +34,7 @@ export const DEFAULT_GRAIN: GrainSettings = {
 
 export const GRAIN_RANGES = {
   intensity: { min: 0, max: 1, step: 0.01, label: 'Intensité' },
-  size: { min: 1, max: 4, step: 0.1, label: 'Taille du grain' },
+  size: { min: 0.25, max: 4, step: 0.05, label: 'Taille du grain' },
   fps: { min: 0, max: 30, step: 1, label: 'Vitesse (renouvellements par seconde)' },
 } as const
 
@@ -165,7 +165,11 @@ export function grainPass(ctx: CanvasRenderingContext2D, now: number, dpr: numbe
   ctx.globalCompositeOperation = 'destination-out'
   ctx.globalAlpha = grain.intensity
   ctx.fillStyle = pattern
+  // Sans lissage, un grain plus fin que le pixel garde tout son contraste.
+  const smoothing = ctx.imageSmoothingEnabled
+  ctx.imageSmoothingEnabled = false
   ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
+  ctx.imageSmoothingEnabled = smoothing
   ctx.globalAlpha = 1
   ctx.globalCompositeOperation = 'source-over'
 }
