@@ -12,6 +12,7 @@ import {
   WORLDS,
   worldLevels,
   worldOfLevel,
+  stageIndexOf,
   bossLevelIndex,
   INITIATION,
   tierLabel,
@@ -204,6 +205,19 @@ describe('initiation, puis paliers 1 à 8', () => {
     for (const world of WORLDS) {
       expect(bossRulesFor(world).travelMs).toBe(BOSS_RULES.travelMs)
       expect(bossRulesFor(world).bonus.travelMs).toBe(BOSS_RULES.bonus.travelMs)
+    }
+  })
+})
+
+describe('étape d’un niveau', () => {
+  it('rend la page de l’écran du monde qui porte sa carte, dans chaque palier', () => {
+    for (const [position, world] of WORLDS.entries()) {
+      let levelIndex = WORLD_OFFSETS[position]
+      world.stages.forEach((stage, stageIndex) => {
+        for (let i = 0; i < stage.levels.length; i++) {
+          expect(stageIndexOf(levelIndex++)).toBe(stageIndex)
+        }
+      })
     }
   })
 })

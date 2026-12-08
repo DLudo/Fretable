@@ -28,6 +28,15 @@ export interface WorldScreenProps {
   onBoss: () => void
   /** Initiation : rejoue l'entraînement, le prologue (clavier, puis notes naturelles corde par corde). */
   onPrologue?: () => void
+  /**
+   * Page ouverte (une par étape, puis le boss) : celle que le joueur avait
+   * laissée ; à défaut, celle du niveau en cours.
+   */
+  initialPage?: number
+  /** Page tournée : l'écran la retient pour la prochaine visite. */
+  onPageChange?: (page: number) => void
+  /** Niveau (index dans `LEVELS`) dont la carte prend le focus : la suite d'une victoire. */
+  focusLevel?: number | null
 }
 
 /** Premier niveau de chaque étape, compté depuis le début du monde. */
@@ -52,6 +61,9 @@ export function WorldScreen({
   onPlay,
   onBoss,
   onPrologue,
+  initialPage,
+  onPageChange,
+  focusLevel = null,
 }: WorldScreenProps): ReactNode {
   const progress = useProgress()
   const levels = useMemo(() => worldProgress(progress, world), [progress, world])
@@ -66,6 +78,7 @@ export function WorldScreen({
   const locked = levels[0]?.status === 'locked'
   const bossOpen = levels.every((level) => level.status === 'complete')
   const [page, setPage] = useState(() => {
+    if (initialPage !== undefined && initialPage >= 0 && initialPage < PAGES) return initialPage
     const current = levels.find((level) => level.status === 'current')
     return current ? stageOf(current.levelIndex) : locked ? 0 : BOSS_PAGE
   })
@@ -77,6 +90,7 @@ export function WorldScreen({
     if (next < 0 || next >= PAGES) return
     setDirection(step)
     setPage(next)
+    onPageChange?.(next)
   }
   const turnRef = useRef(turn)
   useEffect(() => {
@@ -164,6 +178,7 @@ export function WorldScreen({
                     STAGE_OFFSETS[page] + world.stages[page].levels.length,
                   )}
                   onPlay={onPlay}
+                  focusLevel={focusLevel}
                 />
               )}
             </motion.section>
@@ -298,10 +313,12 @@ function StagePage({
   stage,
   levels,
   onPlay,
+  focusLevel,
 }: {
   stage: Stage
   levels: readonly LevelProgress[]
   onPlay: (slot: Slot) => void
+  focusLevel: number | null
 }) {
   const play = (levelIndex: number, game: number | null) =>
     game === null ? undefined : () => onPlay({ levelIndex, game })
@@ -326,6 +343,7 @@ function StagePage({
                 name={level.title}
                 onSelect={play(progress.levelIndex, progress.game)}
                 onForceSelect={force(progress.levelIndex)}
+                autoFocus={progress.levelIndex === focusLevel}
               />
             )
           })}
@@ -354,6 +372,7 @@ function StagePage({
                 name={`${level.title}, cases ${level.frets.min} à ${level.frets.max}`}
                 onSelect={play(progress.levelIndex, progress.game)}
                 onForceSelect={force(progress.levelIndex)}
+                autoFocus={progress.levelIndex === focusLevel}
               />
             )
           })}
@@ -379,6 +398,7 @@ function StagePage({
                   icons={levelRules(level).map((rule) => rule.icon)}
                   onSelect={play(progress.levelIndex, progress.game)}
                   onForceSelect={force(progress.levelIndex)}
+                  autoFocus={progress.levelIndex === focusLevel}
                   cardClassName="h-28 short:h-16"
                 />
               )

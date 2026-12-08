@@ -33,6 +33,8 @@ export interface LevelCardProps {
    * lancent tout de même le niveau.
    */
   onForceSelect?: () => void
+  /** La carte prend le focus à l'ouverture de l'écran (suite d'une victoire) : Entrée la lance. */
+  autoFocus?: boolean
   className?: string
   /** Classes du bouton de la carte (sa hauteur, notamment). */
   cardClassName?: string
@@ -55,6 +57,7 @@ export function LevelCard({
   icons = [],
   onSelect,
   onForceSelect,
+  autoFocus = false,
   className,
   cardClassName,
 }: LevelCardProps): ReactNode {
@@ -85,6 +88,7 @@ export function LevelCard({
         type="button"
         aria-disabled={locked || undefined}
         aria-label={summary}
+        autoFocus={autoFocus}
         onClick={locked ? forceSelect : onSelect}
         className={cn(
           'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-24 short:gap-1 short:rounded-lg',

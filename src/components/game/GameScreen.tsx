@@ -52,20 +52,12 @@ const NO_GHOSTS: readonly FretboardGhost[] = []
 const NO_QUEUE: GameState['queue'] = []
 
 /**
- * Suite d'une partie gagnée : la partie suivante du même niveau (lancée
- * aussitôt), le niveau suivant (écran « prêt »), ou le boss.
+ * Suite d'une partie gagnée (« Suivant ») : l'écran du monde, ouvert sur
+ * l'étape de la prochaine partie (ou sur le boss), sa carte prête à lancer.
  */
 export interface NextGame {
-  kind: 'game' | 'level' | 'boss'
   go: () => void
 }
-
-const nextLabel = (kind: NextGame['kind'], levelIndex: number): string =>
-  kind === 'game'
-    ? 'Partie suivante'
-    : kind === 'level'
-      ? 'Niveau suivant'
-      : `Affronter ${worldOfLevel(levelIndex).boss.name}`
 
 export interface GameScreenProps {
   /** Niveau joué (index dans `LEVELS`) ; l'écran se remonte pour en changer. */
@@ -231,14 +223,8 @@ export function GameScreen({
     spendArmed('pick')
   }, [state.revived, gameKey])
 
-  // Suite proposée sur l'écran de victoire : la partie suivante du même niveau se lance aussitôt.
-  const nextAction = next && {
-    label: nextLabel(next.kind, levelIndex),
-    onClick: () => {
-      next.go()
-      if (next.kind === 'game') startGame()
-    },
-  }
+  // Suite proposée sur l'écran de victoire : retour à la sélection, à l'étape de la prochaine partie.
+  const nextAction = next && { label: 'Suivant', onClick: next.go }
 
   // Progression dans le monde : une partie gagnée retient ses étoiles (la meilleure note reste).
   const winStars = state.phase === 'won' ? rateGame(state).stars : null
