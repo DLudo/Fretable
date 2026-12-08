@@ -6,14 +6,27 @@ import { SubScreen } from '@/components/screen'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { NOTATION } from '@/game/config'
-import { tierLabel, WORLD_OFFSETS, WORLDS, type Stage, type World } from '@/game/levels/levels'
+import {
+  tierLabel,
+  WORLD_OFFSETS,
+  WORLDS,
+  worldOfLevel,
+  type Stage,
+  type World,
+} from '@/game/levels/levels'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
-import { useProgress, worldProgress, type LevelProgress, type Slot } from '@/game/progress'
+import {
+  useProgress,
+  worldProgress,
+  type LevelProgress,
+  type Progress,
+  type Slot,
+} from '@/game/progress'
 import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 import { levelRules } from '@/components/game/level-rules'
-import { LevelCard } from './LevelCard'
+import { AnnounceRing, LevelCard } from './LevelCard'
 
 export interface WorldScreenProps {
   /** Monde affiché. */
@@ -35,9 +48,40 @@ export interface WorldScreenProps {
   initialPage?: number
   /** Page tournée : l'écran la retient pour la prochaine visite. */
   onPageChange?: (page: number) => void
-  /** Niveau (index dans `LEVELS`) dont la carte prend le focus : la suite d'une victoire. */
-  focusLevel?: number | null
+  /** Suite d'une victoire, jouée à l'ouverture de l'écran (voir `Celebration`). */
+  celebration?: Celebration | null
 }
+
+/**
+ * Suite d'une victoire, mise en scène à l'écran du monde : `before`, la
+ * progression d'avant la partie ; `won`, la partie gagnée ; `next`, la
+ * prochaine à jouer (`null` : le boss).
+ */
+export interface Celebration {
+  before: Progress
+  won: Slot
+  next: Slot | null
+}
+
+/**
+ * Temps (ms) de la suite d'une victoire. L'écran s'ouvre sur l'étape du niveau
+ * gagné, dans son état d'avant la partie ; le bloc prend son nouvel état
+ * (bond, éclair, étoiles posées une à une) ; l'étape finie, la page tourne
+ * d'elle-même vers la suivante ; la prochaine partie s'annonce enfin, contour
+ * animé et focus.
+ */
+const CELEBRATION = {
+  /** Le temps de se poser sur l'état d'avant. */
+  settleMs: 450,
+  /** Le bloc gagné change d'état. */
+  celebrateMs: 1100,
+  /** Étape suivante : le temps que la page tourne. */
+  turnMs: 320,
+  /** Même étape : l'annonce suit le bond, sans attendre les étoiles. */
+  sameStageMs: 650,
+  /** Durée de l'annonce, après quoi elle ne se rejoue plus. */
+  announceMs: 3200,
+} as const
 
 /** Premier niveau de chaque étape, compté depuis le début du monde. */
 const stageOffsets = (world: World) =>
@@ -63,10 +107,25 @@ export function WorldScreen({
   onPrologue,
   initialPage,
   onPageChange,
-  focusLevel = null,
+  celebration = null,
 }: WorldScreenProps): ReactNode {
   const progress = useProgress()
-  const levels = useMemo(() => worldProgress(progress, world), [progress, world])
+  const reduceMotion = useReducedMotion() ?? false
+  // Suite d'une victoire dans ce monde, mise en scène une fois, à l'ouverture.
+  const [story] = useState(() =>
+    celebration && worldOfLevel(celebration.won.levelIndex) === world ? celebration : null,
+  )
+  // « Avant » : l'état d'avant la partie ; puis le bloc gagné prend le sien.
+  const [before, setBefore] = useState(story !== null && !reduceMotion)
+  const [celebrating, setCelebrating] = useState(false)
+  // Prochaine partie annoncée (contour animé, focus) ; en mouvement réduit, d'emblée.
+  const [announced, setAnnounced] = useState<number | 'boss' | null>(() =>
+    story && reduceMotion ? (story.next?.levelIndex ?? 'boss') : null,
+  )
+  const levels = useMemo(
+    () => worldProgress(before && story ? story.before : progress, world),
+    [before, story, progress, world],
+  )
   const STAGE_OFFSETS = stageOffsets(world)
   // Pages du monde : une par étape, puis celle du boss.
   const PAGES = world.stages.length + 1
@@ -77,17 +136,75 @@ export function WorldScreen({
     STAGE_OFFSETS.findLastIndex((offset) => offset <= levelIndex - firstLevel)
   const locked = levels[0]?.status === 'locked'
   const bossOpen = levels.every((level) => level.status === 'complete')
+  // Page de la prochaine partie, après une victoire : son étape, ou le boss.
+  const storyPage = story ? (story.next ? stageOf(story.next.levelIndex) : BOSS_PAGE) : null
   const [page, setPage] = useState(() => {
+    if (storyPage !== null && reduceMotion) return storyPage
     if (initialPage !== undefined && initialPage >= 0 && initialPage < PAGES) return initialPage
     const current = levels.find((level) => level.status === 'current')
     return current ? stageOf(current.levelIndex) : locked ? 0 : BOSS_PAGE
   })
   const [direction, setDirection] = useState(1)
-  const reduceMotion = useReducedMotion()
+
+  // Mise en scène de la victoire : une suite de temps, interrompue dès que le
+  // joueur tourne la page lui-même.
+  const timers = useRef<number[]>([])
+  const pageChange = useRef(onPageChange)
+  useEffect(() => {
+    pageChange.current = onPageChange
+  })
+  const stopStory = () => {
+    timers.current.forEach((timer) => window.clearTimeout(timer))
+    timers.current = []
+    setBefore(false)
+    setCelebrating(false)
+  }
+  // Plan de la mise en scène, fixé à l'ouverture : d'une page à l'autre, puis l'annonce.
+  const [plan] = useState(() =>
+    story && storyPage !== null
+      ? {
+          from: page,
+          to: storyPage,
+          announce: (story.next?.levelIndex ?? 'boss') as number | 'boss',
+          instant: reduceMotion,
+        }
+      : null,
+  )
+  useEffect(() => {
+    if (!plan) return
+    if (plan.instant) {
+      pageChange.current?.(plan.to)
+      return
+    }
+    // Rien n'a le focus pendant la mise en scène : Entrée ne ramène pas à l'accueil.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const pending: number[] = []
+    timers.current = pending
+    const later = (ms: number, run: () => void) => pending.push(window.setTimeout(run, ms))
+    const { settleMs, celebrateMs, turnMs, sameStageMs, announceMs } = CELEBRATION
+    later(settleMs, () => {
+      setBefore(false)
+      setCelebrating(true)
+    })
+    later(settleMs + celebrateMs, () => setCelebrating(false))
+    let announceAt = settleMs + sameStageMs
+    if (plan.to !== plan.from) {
+      later(settleMs + celebrateMs, () => {
+        setDirection(plan.to > plan.from ? 1 : -1)
+        setPage(plan.to)
+        pageChange.current?.(plan.to)
+      })
+      announceAt = settleMs + celebrateMs + turnMs
+    }
+    later(announceAt, () => setAnnounced(plan.announce))
+    later(announceAt + announceMs, () => setAnnounced(null))
+    return () => pending.forEach((timer) => window.clearTimeout(timer))
+  }, [plan])
 
   const turn = (step: number) => {
     const next = page + step
     if (next < 0 || next >= PAGES) return
+    stopStory()
     setDirection(step)
     setPage(next)
     onPageChange?.(next)
@@ -169,7 +286,12 @@ export function WorldScreen({
               exit={{ opacity: 0, x: -direction * offset, transition: { duration: 0.14 } }}
             >
               {page === BOSS_PAGE ? (
-                <BossPage world={world} open={bossOpen} onFight={onBoss} />
+                <BossPage
+                  world={world}
+                  open={bossOpen}
+                  onFight={onBoss}
+                  announce={announced === 'boss'}
+                />
               ) : (
                 <StagePage
                   stage={world.stages[page]}
@@ -178,7 +300,8 @@ export function WorldScreen({
                     STAGE_OFFSETS[page] + world.stages[page].levels.length,
                   )}
                   onPlay={onPlay}
-                  focusLevel={focusLevel}
+                  celebrate={celebrating && story ? story.won : null}
+                  announce={typeof announced === 'number' ? announced : null}
                 />
               )}
             </motion.section>
@@ -313,12 +436,16 @@ function StagePage({
   stage,
   levels,
   onPlay,
-  focusLevel,
+  celebrate,
+  announce,
 }: {
   stage: Stage
   levels: readonly LevelProgress[]
   onPlay: (slot: Slot) => void
-  focusLevel: number | null
+  /** Partie tout juste gagnée, dont la carte change d'état. */
+  celebrate: Slot | null
+  /** Niveau de la prochaine partie, qui s'annonce. */
+  announce: number | null
 }) {
   const play = (levelIndex: number, game: number | null) =>
     game === null ? undefined : () => onPlay({ levelIndex, game })
@@ -343,7 +470,9 @@ function StagePage({
                 name={level.title}
                 onSelect={play(progress.levelIndex, progress.game)}
                 onForceSelect={force(progress.levelIndex)}
-                autoFocus={progress.levelIndex === focusLevel}
+                celebrate={progress.levelIndex === celebrate?.levelIndex}
+                celebrateGame={celebrate?.game ?? null}
+                announce={progress.levelIndex === announce}
               />
             )
           })}
@@ -372,7 +501,9 @@ function StagePage({
                 name={`${level.title}, cases ${level.frets.min} à ${level.frets.max}`}
                 onSelect={play(progress.levelIndex, progress.game)}
                 onForceSelect={force(progress.levelIndex)}
-                autoFocus={progress.levelIndex === focusLevel}
+                celebrate={progress.levelIndex === celebrate?.levelIndex}
+                celebrateGame={celebrate?.game ?? null}
+                announce={progress.levelIndex === announce}
               />
             )
           })}
@@ -398,7 +529,9 @@ function StagePage({
                   icons={levelRules(level).map((rule) => rule.icon)}
                   onSelect={play(progress.levelIndex, progress.game)}
                   onForceSelect={force(progress.levelIndex)}
-                  autoFocus={progress.levelIndex === focusLevel}
+                  celebrate={progress.levelIndex === celebrate?.levelIndex}
+                  celebrateGame={celebrate?.game ?? null}
+                  announce={progress.levelIndex === announce}
                   cardClassName="h-28 short:h-16"
                 />
               )
@@ -410,9 +543,24 @@ function StagePage({
   )
 }
 
-function BossPage({ world, open, onFight }: { world: World; open: boolean; onFight: () => void }) {
+function BossPage({
+  world,
+  open,
+  onFight,
+  announce,
+}: {
+  world: World
+  open: boolean
+  onFight: () => void
+  /** Tout le monde maîtrisé à l'instant : le combat s'annonce, et son bouton prend le focus. */
+  announce: boolean
+}) {
   // Raccourci de test caché : trois clics sur l'emblème lancent le boss, même verrouillé.
   const forceFight = useTapBurst(3, open ? undefined : onFight)
+  const fight = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (announce) fight.current?.focus()
+  }, [announce])
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-5 short:gap-2.5">
       <PageTitle eyebrow={world.boss.stage} title={world.boss.name} large />
@@ -425,10 +573,13 @@ function BossPage({ world, open, onFight }: { world: World; open: boolean; onFig
         <Skull className="size-16 text-muted-foreground/70 short:size-9" strokeWidth={1.25} />
       </div>
       <div className="flex flex-col items-center gap-2 short:gap-1">
-        <Button size="lg" disabled={!open} onClick={onFight}>
-          <Swords aria-hidden />
-          Combattre
-        </Button>
+        <span className="relative">
+          <Button ref={fight} size="lg" disabled={!open} onClick={onFight}>
+            <Swords aria-hidden />
+            Combattre
+          </Button>
+          {announce && <AnnounceRing className="rounded-lg" />}
+        </span>
         {!open && (
           <p className="text-xs text-muted-foreground">
             Maîtrise les trois étapes pour l’affronter.

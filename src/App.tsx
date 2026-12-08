@@ -12,7 +12,7 @@ import { InventoryScreen } from '@/components/inventory'
 import { PrologueScreen } from '@/components/prologue'
 import { SettingsScreen } from '@/components/settings'
 import { StatsScreen } from '@/components/stats'
-import { WorldScreen } from '@/components/world'
+import { WorldScreen, type Celebration } from '@/components/world'
 import { completePrologue, isNewcomer } from '@/game/initiation'
 import {
   INITIATION,
@@ -28,6 +28,7 @@ import {
   slotAfter,
   readProgress,
   useProgress,
+  type Progress,
   type Slot,
 } from '@/game/progress'
 
@@ -117,8 +118,10 @@ export default function App() {
   const [pages, setPages] = useState<Readonly<Record<string, number>>>({})
   const keepPage = (target: World, page: number) =>
     setPages((current) => ({ ...current, [target.id]: page }))
-  // Suite d'une victoire : la carte de la prochaine partie prend le focus.
-  const [focusLevel, setFocusLevel] = useState<number | null>(null)
+  // Suite d'une victoire, mise en scène à l'écran du monde (voir `Celebration`) ;
+  // la progression d'avant la partie en est le point de départ.
+  const [celebration, setCelebration] = useState<Celebration | null>(null)
+  const [progressBefore, setProgressBefore] = useState<Progress | null>(null)
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
@@ -134,7 +137,7 @@ export default function App() {
     completePrologue()
     setWorld(INITIATION)
     setBrowsed(true)
-    setFocusLevel(null)
+    setCelebration(null)
     setBoss(false)
     if (screen !== 'world') go('world')
     setPrologue(null)
@@ -173,11 +176,10 @@ export default function App() {
           go: () => {
             setWorld(slotWorld)
             setBrowsed(true)
-            keepPage(
-              slotWorld,
-              upcoming ? stageIndexOf(upcoming.levelIndex) : slotWorld.stages.length,
-            )
-            setFocusLevel(upcoming?.levelIndex ?? null)
+            // L'écran s'ouvre sur l'étape du niveau gagné ; la mise en scène
+            // tourne ensuite la page vers la prochaine partie s'il le faut.
+            keepPage(slotWorld, stageIndexOf(slot.levelIndex))
+            setCelebration({ before: progressBefore ?? progress, won: slot, next: upcoming })
             go('world', { up: true })
           },
         }
@@ -188,6 +190,8 @@ export default function App() {
     setWorld(targetWorld)
     setBrowsed(true)
     keepPage(targetWorld, stageIndexOf(target.levelIndex))
+    setCelebration(null)
+    setProgressBefore(readProgress())
     setBoss(false)
     go('play', options)
   }
@@ -202,7 +206,7 @@ export default function App() {
               // Première visite : le monde en cours ; ensuite, le dernier ouvert.
               if (!browsed) setWorld(currentWorld(readProgress()))
               setBrowsed(true)
-              setFocusLevel(null)
+              setCelebration(null)
               go('world')
             }}
             onTraining={openPrologue}
@@ -214,7 +218,10 @@ export default function App() {
           <WorldScreen
             key={world.id}
             world={world}
-            onWorldChange={setWorld}
+            onWorldChange={(next) => {
+              setCelebration(null)
+              setWorld(next)
+            }}
             onBack={goHome}
             onPlay={(target) => playClassic(target)}
             onBoss={() => {
@@ -225,7 +232,7 @@ export default function App() {
             onPrologue={openPrologue}
             initialPage={pages[world.id]}
             onPageChange={(page) => keepPage(world, page)}
-            focusLevel={focusLevel}
+            celebration={celebration}
           />
         ) : screen === 'settings' ? (
           <SettingsScreen onBack={goHome} />

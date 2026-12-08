@@ -1,9 +1,11 @@
-import type { ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { motion, useReducedMotion } from 'motion/react'
 import { Lock, Skull, Star, type LucideIcon } from 'lucide-react'
 
 import { MAX_STARS, type ProgressStatus } from '@/game/progress'
 import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
+import { ease, spring } from '@/theme/motion'
 
 const STATUS_LABEL: Record<ProgressStatus, string> = {
   complete: 'maîtrisé',
@@ -33,8 +35,18 @@ export interface LevelCardProps {
    * lancent tout de même le niveau.
    */
   onForceSelect?: () => void
-  /** La carte prend le focus à l'ouverture de l'écran (suite d'une victoire) : Entrée la lance. */
-  autoFocus?: boolean
+  /**
+   * Victoire tout juste remportée sur ce niveau : le bloc bondit et s'éclaire
+   * en prenant son nouvel état, ses étoiles s'y posent une à une.
+   */
+  celebrate?: boolean
+  /** Partie gagnée (rang dans le niveau) dont le segment s'allume dans la barre des parties. */
+  celebrateGame?: number | null
+  /**
+   * Prochaine partie à jouer : son contour s'anime pour l'annoncer, et la
+   * carte prend le focus (Entrée la lance).
+   */
+  announce?: boolean
   className?: string
   /** Classes du bouton de la carte (sa hauteur, notamment). */
   cardClassName?: string
@@ -57,11 +69,19 @@ export function LevelCard({
   icons = [],
   onSelect,
   onForceSelect,
-  autoFocus = false,
+  celebrate = false,
+  celebrateGame = null,
+  announce = false,
   className,
   cardClassName,
 }: LevelCardProps): ReactNode {
   const locked = status === 'locked'
+  const reduceMotion = useReducedMotion() ?? false
+  const pop = celebrate && !reduceMotion
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (announce) button.current?.focus()
+  }, [announce])
   // Verrouillée, la carte reste inerte en apparence (`aria-disabled` plutôt que
   // `disabled`, qui avalerait les clics) : seul le triple clic l'ouvre.
   const forceSelect = useTapBurst(3, onForceSelect)
@@ -84,12 +104,15 @@ export function LevelCard({
       data-guardian={guardian || undefined}
       className={cn('flex flex-col gap-2', className)}
     >
-      <button
+      <motion.button
+        ref={button}
         type="button"
         aria-disabled={locked || undefined}
         aria-label={summary}
-        autoFocus={autoFocus}
         onClick={locked ? forceSelect : onSelect}
+        initial={false}
+        animate={pop ? { scale: [1, 1.08, 0.97, 1] } : { scale: 1 }}
+        transition={{ duration: 0.6, times: [0, 0.35, 0.7, 1], ease: ease.outQuart }}
         className={cn(
           'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-24 short:gap-1 short:rounded-lg',
           status === 'complete' && 'border-transparent bg-secondary hover:bg-secondary/80',
@@ -100,6 +123,19 @@ export function LevelCard({
           cardClassName,
         )}
       >
+        {/* Victoire : un éclair parcourt le bloc qui change d'état. */}
+        {pop && (
+          <motion.span
+            aria-hidden
+            data-slot="level-card-flash"
+            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-foreground"
+            initial={{ opacity: 0.5 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 0.8, ease: ease.outQuart }}
+          />
+        )}
+        {/* Prête à jouer : le contour se détache du bloc, trois fois. */}
+        {announce && <AnnounceRing className="rounded-2xl short:rounded-xl" />}
         {locked && (
           <Lock aria-hidden className="absolute top-2 right-2 size-3.5 text-muted-foreground/50" />
         )}
@@ -130,35 +166,69 @@ export function LevelCard({
         {caption && (
           <span className="text-xs leading-none font-medium text-muted-foreground">{caption}</span>
         )}
-        {stars !== null && stars > 0 && <StarRow count={stars} />}
-      </button>
+        {stars !== null && stars > 0 && <StarRow count={stars} pop={pop} />}
+      </motion.button>
       {/* Une seule partie : ses étoiles sont celles de la carte, la barre n'apprendrait rien. */}
-      {games && games.length > 1 && !locked && <GameBar games={games} />}
+      {games && games.length > 1 && !locked && (
+        <GameBar games={games} lit={pop ? celebrateGame : null} />
+      )}
     </div>
   )
 }
 
-/** Étoiles obtenues, sur trois. */
-function StarRow({ count }: { count: number }) {
+/**
+ * Annonce d'un élément prêt à être joué (carte, bouton du boss) : son contour
+ * s'en détache et s'évanouit, trois fois. Le parent est positionné (`relative`).
+ */
+export function AnnounceRing({ className }: { className?: string }): ReactNode {
+  const reduceMotion = useReducedMotion() ?? false
+  if (reduceMotion) return null
+  return (
+    <motion.span
+      aria-hidden
+      data-slot="announce-ring"
+      className={cn(
+        'pointer-events-none absolute -inset-1.5 border-2 border-foreground shadow-[0_0_16px_color-mix(in_oklab,var(--foreground)_45%,transparent)]',
+        className,
+      )}
+      initial={{ opacity: 0, scale: 0.94 }}
+      animate={{ opacity: [0, 1, 0], scale: [0.94, 1, 1.1] }}
+      transition={{ duration: 0.9, ease: ease.outQuart, repeat: 2, repeatDelay: 0.12 }}
+    />
+  )
+}
+
+/** Étoiles obtenues, sur trois ; `pop` : celles gagnées se posent une à une. */
+function StarRow({ count, pop = false }: { count: number; pop?: boolean }) {
   return (
     <span aria-hidden className="flex gap-1">
       {Array.from({ length: MAX_STARS }, (_, i) => (
-        <Star
+        <motion.span
           key={i}
-          className={cn(
-            'size-4 short:size-3.5',
-            i < count
-              ? 'fill-rating-star text-rating-star'
-              : 'fill-rating-star-empty text-rating-star-empty',
-          )}
-        />
+          className="flex"
+          initial={pop && i < count ? { scale: 0, rotate: -60 } : false}
+          animate={{ scale: 1, rotate: 0 }}
+          transition={{ ...spring.bouncy, delay: 0.2 + i * 0.14 }}
+        >
+          <Star
+            className={cn(
+              'size-4 short:size-3.5',
+              i < count
+                ? 'fill-rating-star text-rating-star'
+                : 'fill-rating-star-empty text-rating-star-empty',
+            )}
+          />
+        </motion.span>
       ))}
     </span>
   )
 }
 
-/** Barre des parties d'un niveau : un segment par partie, garni d'autant de points que d'étoiles. */
-function GameBar({ games }: { games: readonly number[] }) {
+/**
+ * Barre des parties d'un niveau : un segment par partie, garni d'autant de
+ * points que d'étoiles ; `lit` : celui de la partie tout juste gagnée s'allume.
+ */
+function GameBar({ games, lit = null }: { games: readonly number[]; lit?: number | null }) {
   return (
     <div
       data-slot="level-card-games"
@@ -170,12 +240,20 @@ function GameBar({ games }: { games: readonly number[] }) {
           key={i}
           data-won={count > 0 || undefined}
           className={cn(
-            'flex flex-1 items-center justify-center gap-[2px]',
+            'relative flex flex-1 items-center justify-center gap-[2px]',
             count > 0 ? 'bg-rating-star/25' : 'bg-muted',
           )}
         >
+          {i === lit && (
+            <motion.span
+              className="absolute inset-0 bg-rating-star"
+              initial={{ opacity: 1 }}
+              animate={{ opacity: 0 }}
+              transition={{ duration: 0.9, delay: 0.15, ease: ease.outQuart }}
+            />
+          )}
           {Array.from({ length: count }, (_, k) => (
-            <span key={k} className="size-[3px] rounded-full bg-rating-star" />
+            <span key={k} className="relative size-[3px] rounded-full bg-rating-star" />
           ))}
         </span>
       ))}
