@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { WORLD, WORLD_LEVELS, WORLD_OFFSETS, WORLDS, worldLevels } from '@/game/levels/levels'
 
-/** Monde d'entrée du jeu : le palier 1. */
+/** Monde d'entrée du jeu : l'initiation, avant le palier 1. */
 const FIRST = WORLDS[0]
 import {
   bossUnlocked,
@@ -35,7 +35,7 @@ const unlockUpTo = (levelIndex: number) =>
     EMPTY_PROGRESS,
   )
 /** Premier niveau de plusieurs parties : la 1re position. */
-const POSITION = WORLD_LEVELS.findIndex(({ level }) => level.id === 't1-position-1')
+const POSITION = WORLD_LEVELS.findIndex(({ level }) => level.id === 't0-position-1')
 
 describe('parties gagnées', () => {
   it('retiennent leur meilleure note, d’une à trois étoiles', () => {
@@ -87,7 +87,7 @@ describe('progression dans le monde', () => {
   })
 
   it('enchaîne les quinze niveaux de tout le manche, puis ouvre le boss', () => {
-    const first = WORLD_LEVELS.findIndex(({ level }) => level.id === 't1-neck-1')
+    const first = WORLD_LEVELS.findIndex(({ level }) => level.id === 't0-neck-1')
     const progress = winAll(unlockUpTo(first), first, [2])
     expect(
       worldProgress(progress, FIRST)
@@ -106,8 +106,8 @@ describe('progression d’un palier à l’autre', () => {
   const NAILS = WORLDS.indexOf(WORLD)
   const [rot, crawler] = WORLDS
 
-  it('ouvre le jeu au palier 1, les suivants verrouillés', () => {
-    expect(FIRST.tier).toBe(1)
+  it('ouvre le jeu sur l’initiation, les paliers suivants verrouillés', () => {
+    expect(FIRST.initiation).toBe(true)
     expect(nextSlot(EMPTY_PROGRESS)).toEqual({ levelIndex: 0, game: 0 })
     expect(currentWorld(EMPTY_PROGRESS)).toBe(rot)
     for (const world of WORLDS.slice(1)) {

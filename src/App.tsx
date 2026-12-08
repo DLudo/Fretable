@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
+import { AnimatePresence } from 'motion/react'
 
 import { GrainOverlay } from '@/effects/GrainOverlay'
 import { BossScreen } from '@/components/game/boss'
@@ -8,10 +9,12 @@ import { ModeSwitch } from '@/components/game/ModeSwitch'
 import { RotateGuard } from '@/components/game/orientation'
 import { HomeScreen } from '@/components/home'
 import { InventoryScreen } from '@/components/inventory'
+import { PrologueScreen } from '@/components/prologue'
 import { SettingsScreen } from '@/components/settings'
 import { StatsScreen } from '@/components/stats'
 import { WorldScreen } from '@/components/world'
-import { WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
+import { completePrologue, isNewcomer } from '@/game/initiation'
+import { INITIATION, WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
 import {
   bossUnlocked,
   currentWorld,
@@ -29,6 +32,10 @@ const isLab =
 // `?boss` / `#boss` : ouvre directement le boss final (testeurs).
 const startsInBoss =
   new URLSearchParams(window.location.search).has('boss') || window.location.hash === '#boss'
+// `?prologue` / `#prologue` : ouvre directement le prologue de l'initiation (testeurs).
+const startsInPrologue =
+  new URLSearchParams(window.location.search).has('prologue') ||
+  window.location.hash === '#prologue'
 
 /** Écrans de l'application : accueil, monde (choix du niveau), jeu (classique ou boss), inventaire, statistiques, réglages. */
 type Screen = 'home' | 'world' | 'play' | 'inventory' | 'stats' | 'settings'
@@ -93,6 +100,21 @@ export default function App() {
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
+  // Prologue de l'initiation (« Entraînement »), posé par-dessus l'écran en
+  // cours ; achevé ou passé, il s'efface sur l'écran du monde d'initiation. Au
+  // tout premier lancement, il s'ouvre d'emblée, parti du noir : le joueur ne
+  // voit pas l'accueil avant lui.
+  const [prologue, setPrologue] = useState<'fade' | 'black' | null>(() =>
+    startsInBoss ? null : startsInPrologue ? 'fade' : isNewcomer() ? 'black' : null,
+  )
+  const openPrologue = () => setPrologue('fade')
+  const finishPrologue = () => {
+    completePrologue()
+    setWorld(INITIATION)
+    setBoss(false)
+    if (screen !== 'world') go('world')
+    setPrologue(null)
+  }
   if (isLab) {
     return (
       <Suspense fallback={null}>
@@ -144,52 +166,61 @@ export default function App() {
   return (
     <RotateGuard>
       <GrainOverlay />
-      {screen === 'home' ? (
-        <HomeScreen
-          onPlay={() => {
-            setWorld(currentWorld(readProgress()))
-            go('world')
-          }}
-          onInventory={() => go('inventory')}
-          onStats={() => go('stats')}
-          onSettings={() => go('settings')}
-        />
-      ) : screen === 'world' ? (
-        <WorldScreen
-          key={world.id}
-          world={world}
-          onWorldChange={setWorld}
-          onBack={goHome}
-          onPlay={(target) => playClassic(target)}
-          onBoss={() => {
-            setBoss(true)
-            go('play')
-          }}
-        />
-      ) : screen === 'settings' ? (
-        <SettingsScreen onBack={goHome} />
-      ) : screen === 'inventory' ? (
-        <InventoryScreen onBack={goHome} />
-      ) : screen === 'stats' ? (
-        <StatsScreen
-          onBack={goHome}
-          // Seules les parties classiques nourrissent la carte du manche.
-          onPlay={() => playClassic(firstSlot(), { replace: true })}
-        />
-      ) : boss ? (
-        <BossScreen key={world.id} world={world} modeSwitch={leading} onHome={goHome} />
-      ) : (
-        // Un autre niveau remonte l'écran (et son moteur) ; une autre partie du même niveau, non.
-        <GameScreen
-          key={slot.levelIndex}
-          levelIndex={slot.levelIndex}
-          game={slot.game}
-          games={WORLD_LEVELS[slot.levelIndex].games}
-          next={next}
-          modeSwitch={leading}
-          onHome={goHome}
-        />
-      )}
+      <div data-slot="app-screen" className="contents" inert={prologue !== null}>
+        {screen === 'home' ? (
+          <HomeScreen
+            onPlay={() => {
+              setWorld(currentWorld(readProgress()))
+              go('world')
+            }}
+            onTraining={openPrologue}
+            onInventory={() => go('inventory')}
+            onStats={() => go('stats')}
+            onSettings={() => go('settings')}
+          />
+        ) : screen === 'world' ? (
+          <WorldScreen
+            key={world.id}
+            world={world}
+            onWorldChange={setWorld}
+            onBack={goHome}
+            onPlay={(target) => playClassic(target)}
+            onBoss={() => {
+              setBoss(true)
+              go('play')
+            }}
+            onPrologue={openPrologue}
+          />
+        ) : screen === 'settings' ? (
+          <SettingsScreen onBack={goHome} />
+        ) : screen === 'inventory' ? (
+          <InventoryScreen onBack={goHome} />
+        ) : screen === 'stats' ? (
+          <StatsScreen
+            onBack={goHome}
+            // Seules les parties classiques nourrissent la carte du manche.
+            onPlay={() => playClassic(firstSlot(), { replace: true })}
+          />
+        ) : boss ? (
+          <BossScreen key={world.id} world={world} modeSwitch={leading} onHome={goHome} />
+        ) : (
+          // Un autre niveau remonte l'écran (et son moteur) ; une autre partie du même niveau, non.
+          <GameScreen
+            key={slot.levelIndex}
+            levelIndex={slot.levelIndex}
+            game={slot.game}
+            games={WORLD_LEVELS[slot.levelIndex].games}
+            next={next}
+            modeSwitch={leading}
+            onHome={goHome}
+          />
+        )}
+      </div>
+      <AnimatePresence>
+        {prologue !== null && (
+          <PrologueScreen key="prologue" fromBlack={prologue === 'black'} onDone={finishPrologue} />
+        )}
+      </AnimatePresence>
     </RotateGuard>
   )
 }

@@ -5,8 +5,9 @@ import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { worldOfLevel } from '@/game/levels/levels'
+import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
 import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
@@ -143,6 +144,8 @@ export function GameScreen({
     guardian: state.phase === 'won' ? guardianBonus : 0,
     // Répit : les pièces du score sont multipliées.
     multiplier: level.modifiers?.coinMultiplier ?? 1,
+    // Initiation : la moitié seulement.
+    share: coinShareOf(worldOfLevel(state.levelIndex)),
   })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
@@ -379,6 +382,20 @@ export function GameScreen({
     [game.events, gameKey],
   )
 
+  // Initiation : chaque réponse règle le nom de sa case, qui s'estompe à mesure
+  // des réussites et revient après deux erreurs.
+  const nameHints = level.nameHints === true
+  useEffect(
+    () =>
+      nameHints
+        ? game.events.on('guess', ({ challenge, correct }) =>
+            rememberHint(challenge.stringIndex, challenge.fret, correct),
+          )
+        : undefined,
+    [game.events, nameHints],
+  )
+  const hints = useHints()
+
   // Impact physique du manche, à chaque tentative.
   const { ref: boardRef, impact } = useBoardImpact()
   useEffect(
@@ -407,6 +424,8 @@ export function GameScreen({
   const auraConfig = auraTier === 'fire' ? auraTuning.fire : auraTuning.combo
   const markerKey = marker && `${marker.stringIndex}:${marker.fret}`
   const hinted = marker !== null && state.challenge?.hint === true
+  // Initiation : le nom de la note à trouver, à l'opacité que lui laissent les réussites.
+  const nameHint = nameHints && markerKey !== null ? hintOpacityAt(hints, markerKey) : 0
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -430,6 +449,15 @@ export function GameScreen({
           highlight={markerKey}
           only={markerKey}
         />
+        {/* Initiation : le nom de la note à trouver, qui s'estompe case après case. */}
+        <NoteNamesLayer
+          visible={!revealing && !hinted && nameHint > 0}
+          layout={layout}
+          projection={projection}
+          highlight={markerKey}
+          only={markerKey}
+          opacity={nameHint}
+        />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
@@ -439,7 +467,17 @@ export function GameScreen({
         />
       </>
     ),
-    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, revealing, markerKey, hinted],
+    [
+      comboActive,
+      auraConfig,
+      state.lastResult,
+      layout,
+      scoreBoost,
+      revealing,
+      markerKey,
+      hinted,
+      nameHint,
+    ],
   )
 
   return (

@@ -25,6 +25,7 @@ import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
 import { HEROES } from '@/game/heroes'
 import { bossBeaten, readProgress, rememberBossWin } from '@/game/progress'
+import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
   bossComboTier,
@@ -37,7 +38,7 @@ import {
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
-import { WORLD, type World } from '@/game/levels/levels'
+import { coinShareOf, WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -168,6 +169,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     {
       score: state.score * scoreBoost,
       stars: rateBossFight(state).stars,
+      // Initiation : la moitié seulement.
+      share: coinShareOf(world ?? WORLD),
     },
   )
 
@@ -184,7 +187,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   const [unlockSeenFor, setUnlockSeenFor] = useState<number | null>(null)
   const unlockedHero =
     firstWin && bossStars !== null && overlayVisible && unlockSeenFor !== state.endedAt
-      ? (HEROES.find((hero) => hero.tier === worldTier) ?? null)
+      ? (HEROES.find((hero) => hero.tier === worldTier && hero.id !== 'none') ?? null)
       : null
   const closeUnlock = () => setUnlockSeenFor(state.endedAt)
 
@@ -314,6 +317,17 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     })
   }
   const reveal = revealed.result
+  // Initiation : chaque jugement règle le nom de sa case, comme en partie classique.
+  const nameHints = world?.initiation === true
+  const hintedFor = useRef<number | null>(null)
+  useEffect(() => {
+    if (!nameHints || !reveal || hintedFor.current === reveal.id) return
+    hintedFor.current = reveal.id
+    rememberHint(reveal.challenge.stringIndex, reveal.challenge.fret, reveal.correct)
+  }, [nameHints, reveal])
+  const hints = useHints()
+  const nameHint =
+    nameHints && playing && targetKey !== null && !revealing ? hintOpacityAt(hints, targetKey) : 0
   // Points jaillis d'une note bonus : ambrés, comme elle a volé (sauf coup critique).
   const popToneOf = useCallback(
     (result: GuessResult): ScorePopTone => {
@@ -378,6 +392,15 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           projection={projection}
           highlight={targetKey}
         />
+        {/* Initiation : le nom de la note à jouer, qui s'estompe case après case. */}
+        <NoteNamesLayer
+          visible={nameHint > 0}
+          layout={layout}
+          projection={projection}
+          highlight={targetKey}
+          only={targetKey}
+          opacity={nameHint}
+        />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
         <ScorePopLayer
           result={reveal}
@@ -400,6 +423,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       revealing,
       targetKey,
       scoreBoost,
+      nameHint,
     ],
   )
 

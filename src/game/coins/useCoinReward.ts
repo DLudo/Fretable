@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { coinReward } from './reward'
+import { coinReward, type CoinGains } from './reward'
 import { creditWallet, receiptFor, useWallet, type CoinReceipt } from './wallet'
 
 /**
@@ -12,16 +12,11 @@ import { creditWallet, receiptFor, useWallet, type CoinReceipt } from './wallet'
  */
 export function useCoinReward(
   key: string | null,
-  {
-    score,
-    stars,
-    guardian = 0,
-    multiplier = 1,
-  }: { score: number; stars: number; guardian?: number; multiplier?: number },
+  { score, stars, guardian = 0, multiplier = 1, share = 1 }: CoinGains,
 ): CoinReceipt | null {
   const wallet = useWallet()
   useEffect(() => {
-    if (key !== null) creditWallet(key, coinReward({ score, stars, guardian, multiplier }))
-  }, [key, score, stars, guardian, multiplier])
+    if (key !== null) creditWallet(key, coinReward({ score, stars, guardian, multiplier, share }))
+  }, [key, score, stars, guardian, multiplier, share])
   return key !== null ? receiptFor(wallet, key) : null
 }
