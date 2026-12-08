@@ -181,7 +181,7 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
           {mode === 'intro' ? (
             <motion.div
               key="intro"
-              className="flex max-w-xl flex-col items-center gap-2.5 short:gap-1"
+              className="flex max-w-2xl flex-col items-center gap-2.5 short:gap-1"
               initial={{ opacity: 0, y: 8 }}
               animate={{
                 opacity: 1,
@@ -193,13 +193,10 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
               <p className="text-xs font-medium tracking-[0.2em] text-muted-foreground uppercase">
                 Initiation
               </p>
-              <h1 className="text-3xl font-bold tracking-tight text-balance sm:text-4xl short:text-xl">
-                Un point s’allume sur le manche&nbsp;: trouve sa note.
-              </h1>
-              <p className="text-sm text-balance text-muted-foreground short:text-xs">
+              <h1 className="text-2xl font-bold tracking-tight text-balance sm:text-3xl short:text-lg">
                 Chaque note a sa touche. Pose tes doigts sur la rangée du milieu&nbsp;: sept
                 touches, sept notes, de Do à Si.
-              </p>
+              </h1>
             </motion.div>
           ) : (
             <motion.h1
