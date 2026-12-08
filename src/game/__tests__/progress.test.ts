@@ -13,6 +13,7 @@ import {
   recordWin,
   rememberWin,
   resetProgress,
+  slotAfter,
   worldProgress,
   type Progress,
 } from '@/game/progress'
@@ -144,6 +145,88 @@ describe('progression d’un palier à l’autre', () => {
     expect(worldProgress(legacy, rot)[0]).toMatchObject({ status: 'current' })
     expect(worldProgress(legacy, crawler)[0]).toMatchObject({ status: 'current' })
     expect(worldProgress(legacy, WORLDS[NAILS + 1])[0]).toMatchObject({ status: 'locked' })
+  })
+})
+
+describe('enchaînements de fin de partie', () => {
+  const at = (id: string) => WORLD_LEVELS.findIndex(({ level }) => level.id === id)
+  const win = (progress: Progress, levelIndex: number, game: number) =>
+    recordWin(progress, WORLD_LEVELS[levelIndex].level.id, game, 2)
+
+  it('mène un joueur partie après partie, niveau après niveau, de l’initiation au palier 8', () => {
+    let progress = EMPTY_PROGRESS
+    let slot = nextSlot(progress)
+    const played: string[] = []
+    for (const world of WORLDS) {
+      // Chaque monde s'ouvre sur sa première corde, et le parcourt dans l'ordre.
+      expect(slot).toEqual({ levelIndex: WORLD_OFFSETS[WORLDS.indexOf(world)], game: 0 })
+      const expected = worldLevels(world).flatMap(({ level, games }) =>
+        Array.from({ length: games }, (_, game) => `${level.id}:${game}`),
+      )
+      const start = played.length
+      while (
+        slot &&
+        WORLD_LEVELS[slot.levelIndex] &&
+        worldLevels(world).includes(WORLD_LEVELS[slot.levelIndex])
+      ) {
+        played.push(`${WORLD_LEVELS[slot.levelIndex].level.id}:${slot.game}`)
+        progress = win(progress, slot.levelIndex, slot.game)
+        slot = slotAfter(progress, slot)
+      }
+      expect(played.slice(start)).toEqual(expected)
+      // Tout maîtrisé : place au boss, puis au monde suivant.
+      expect(slot).toBeNull()
+      expect(bossUnlocked(progress, world)).toBe(true)
+      slot = nextSlot(progress)
+    }
+    expect(slot).toBeNull()
+  })
+
+  it('après la 3e position, mène au tout-le-manche, même avec des cordes laissées en arrière', () => {
+    // Palier 6 ouvert par le raccourci de test : positions jouées, cordes jamais.
+    const positions = ['t6-position-1', 't6-position-2', 't6-position-3'].map(at)
+    const progress = positions.reduce(
+      (current, levelIndex) =>
+        Array.from({ length: WORLD_LEVELS[levelIndex].games }, (_, game) => game).reduce(
+          (inner, game) => win(inner, levelIndex, game),
+          current,
+        ),
+      EMPTY_PROGRESS,
+    )
+    const third = positions[2]
+    const last = WORLD_LEVELS[third].games - 1
+    expect(slotAfter(progress, { levelIndex: third, game: last })).toEqual({
+      levelIndex: at('t6-neck-1'),
+      game: 0,
+    })
+    // En cours de niveau : la partie suivante du même niveau.
+    const partial = win(EMPTY_PROGRESS, third, 0)
+    expect(slotAfter(partial, { levelIndex: third, game: 0 })).toEqual({
+      levelIndex: third,
+      game: 1,
+    })
+  })
+
+  it('revient en dernier recours au premier niveau inachevé du monde, avant le boss', () => {
+    const neck = WORLDS[6].stages[2].levels.map(({ level }) => at(level.id))
+    const progress = neck.reduce(
+      (current, levelIndex) => win(current, levelIndex, 0),
+      EMPTY_PROGRESS,
+    )
+    const end = neck[neck.length - 1]
+    expect(slotAfter(progress, { levelIndex: end, game: 0 })).toEqual({
+      levelIndex: at('t6-string-0'),
+      game: 0,
+    })
+    expect(bossUnlocked(progress, WORLDS[6])).toBe(false)
+  })
+
+  it('après une partie rejouée, reprend là où le joueur en était', () => {
+    const progress = unlockUpTo(POSITION + 1)
+    expect(slotAfter(progress, { levelIndex: 0, game: 0 })).toEqual({
+      levelIndex: POSITION + 1,
+      game: 0,
+    })
   })
 })
 

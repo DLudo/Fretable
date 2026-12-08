@@ -135,6 +135,24 @@ export function nextSlot(progress: Progress, world?: World): Slot | null {
   return null
 }
 
+/**
+ * Suite d'une partie gagnée, dans son monde : la première partie encore à
+ * gagner du même niveau, sinon celle du premier niveau inachevé qui le suit,
+ * sinon, en dernier recours, celle du premier niveau inachevé du monde ;
+ * `null` quand tout y est maîtrisé (place au boss). Le chemin part du niveau
+ * joué : un niveau resté en arrière (ouvert par le raccourci de test des
+ * cartes verrouillées, par exemple) ne ramène pas le joueur en arrière.
+ */
+export function slotAfter(progress: Progress, played: Slot): Slot | null {
+  const levels = worldProgress(progress, worldOfLevel(played.levelIndex))
+  const pending = (level: LevelProgress) => level.won < level.stars.length
+  const target =
+    levels.find((level) => level.levelIndex === played.levelIndex && pending(level)) ??
+    levels.find((level) => level.levelIndex > played.levelIndex && pending(level)) ??
+    levels.find(pending)
+  return target ? { levelIndex: target.levelIndex, game: target.stars.indexOf(0) } : null
+}
+
 /** Monde en cours : celui de la prochaine partie, ou, tout maîtrisé, le dernier. */
 export function currentWorld(progress: Progress): World {
   const slot = nextSlot(progress)
