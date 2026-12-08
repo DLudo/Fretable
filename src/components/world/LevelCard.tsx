@@ -6,6 +6,8 @@ import { MAX_STARS, type ProgressStatus } from '@/game/progress'
 import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 import { ease, spring } from '@/theme/motion'
+import { CardBurst } from './CardBurst'
+import { PlayOnMount } from './PlayOnMount'
 
 const STATUS_LABEL: Record<ProgressStatus, string> = {
   complete: 'maîtrisé',
@@ -111,8 +113,8 @@ export function LevelCard({
         aria-label={summary}
         onClick={locked ? forceSelect : onSelect}
         initial={false}
-        animate={pop ? { scale: [1, 1.08, 0.97, 1] } : { scale: 1 }}
-        transition={{ duration: 0.6, times: [0, 0.35, 0.7, 1], ease: ease.outQuart }}
+        animate={pop ? { scale: [1, 1.13, 0.96, 1] } : { scale: 1 }}
+        transition={{ duration: 0.55, times: [0, 0.22, 0.6, 1], ease: ease.outExpo }}
         className={cn(
           'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-24 short:gap-1 short:rounded-lg',
           status === 'complete' && 'border-transparent bg-secondary hover:bg-secondary/80',
@@ -123,16 +125,19 @@ export function LevelCard({
           cardClassName,
         )}
       >
-        {/* Victoire : un éclair parcourt le bloc qui change d'état. */}
+        {/* Victoire : le bloc s'embrase d'un éclat jaune, et une gerbe de feu en jaillit. */}
         {pop && (
-          <motion.span
-            aria-hidden
-            data-slot="level-card-flash"
-            className="pointer-events-none absolute inset-0 rounded-[inherit] bg-foreground"
-            initial={{ opacity: 0.5 }}
-            animate={{ opacity: 0 }}
-            transition={{ duration: 0.8, ease: ease.outQuart }}
-          />
+          <PlayOnMount>
+            <motion.span
+              aria-hidden
+              data-slot="level-card-flash"
+              className="pointer-events-none absolute inset-0 rounded-[inherit] bg-[radial-gradient(circle,color-mix(in_oklab,var(--rating-star)_55%,white)_0%,var(--rating-star)_45%,color-mix(in_oklab,var(--combo-fire)_70%,transparent)_100%)]"
+              initial={{ opacity: 0.85 }}
+              animate={{ opacity: 0 }}
+              transition={{ duration: 0.7, ease: ease.outExpo }}
+            />
+            <CardBurst />
+          </PlayOnMount>
         )}
         {/* Prête à jouer : le contour se détache du bloc, trois fois. */}
         {announce && <AnnounceRing className="rounded-2xl short:rounded-xl" />}
@@ -166,7 +171,11 @@ export function LevelCard({
         {caption && (
           <span className="text-xs leading-none font-medium text-muted-foreground">{caption}</span>
         )}
-        {stars !== null && stars > 0 && <StarRow count={stars} pop={pop} />}
+        {stars !== null && stars > 0 && (
+          <PlayOnMount>
+            <StarRow count={stars} pop={pop} />
+          </PlayOnMount>
+        )}
       </motion.button>
       {/* Une seule partie : ses étoiles sont celles de la carte, la barre n'apprendrait rien. */}
       {games && games.length > 1 && !locked && (
