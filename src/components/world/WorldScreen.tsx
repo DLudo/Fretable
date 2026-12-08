@@ -26,7 +26,7 @@ export interface WorldScreenProps {
   onPlay: (slot: Slot) => void
   /** Lance le combat contre le boss du monde. */
   onBoss: () => void
-  /** Initiation : rejoue le prologue (clavier, puis notes naturelles corde par corde). */
+  /** Initiation : rejoue l'entraînement, le prologue (clavier, puis notes naturelles corde par corde). */
   onPrologue?: () => void
 }
 
@@ -111,7 +111,7 @@ export function WorldScreen({
               onClick={onPrologue}
             >
               <GraduationCap aria-hidden />
-              Prologue
+              Entraînement
             </Button>
           )}
           <TierArrow

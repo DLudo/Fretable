@@ -13,7 +13,7 @@ import { PrologueScreen } from '@/components/prologue'
 import { SettingsScreen } from '@/components/settings'
 import { StatsScreen } from '@/components/stats'
 import { WorldScreen } from '@/components/world'
-import { completePrologue, prologueDone } from '@/game/initiation'
+import { completePrologue, isNewcomer } from '@/game/initiation'
 import { INITIATION, WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
 import {
   bossUnlocked,
@@ -100,15 +100,20 @@ export default function App() {
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
-  // Prologue de l'initiation, posé par-dessus l'écran en cours ; achevé ou
-  // passé, il s'efface sur l'écran du monde d'initiation.
-  const [prologue, setPrologue] = useState(startsInPrologue && !startsInBoss)
+  // Prologue de l'initiation (« Entraînement »), posé par-dessus l'écran en
+  // cours ; achevé ou passé, il s'efface sur l'écran du monde d'initiation. Au
+  // tout premier lancement, il s'ouvre d'emblée, parti du noir : le joueur ne
+  // voit pas l'accueil avant lui.
+  const [prologue, setPrologue] = useState<'fade' | 'black' | null>(() =>
+    startsInBoss ? null : startsInPrologue ? 'fade' : isNewcomer() ? 'black' : null,
+  )
+  const openPrologue = () => setPrologue('fade')
   const finishPrologue = () => {
     completePrologue()
     setWorld(INITIATION)
     setBoss(false)
     if (screen !== 'world') go('world')
-    setPrologue(false)
+    setPrologue(null)
   }
   if (isLab) {
     return (
@@ -161,16 +166,14 @@ export default function App() {
   return (
     <RotateGuard>
       <GrainOverlay />
-      <div data-slot="app-screen" className="contents" inert={prologue}>
+      <div data-slot="app-screen" className="contents" inert={prologue !== null}>
         {screen === 'home' ? (
           <HomeScreen
             onPlay={() => {
-              const target = currentWorld(readProgress())
-              setWorld(target)
-              // Premier pas dans l'initiation : le prologue d'abord.
-              if (target.initiation && !prologueDone()) setPrologue(true)
-              else go('world')
+              setWorld(currentWorld(readProgress()))
+              go('world')
             }}
+            onTraining={openPrologue}
             onInventory={() => go('inventory')}
             onStats={() => go('stats')}
             onSettings={() => go('settings')}
@@ -186,7 +189,7 @@ export default function App() {
               setBoss(true)
               go('play')
             }}
-            onPrologue={() => setPrologue(true)}
+            onPrologue={openPrologue}
           />
         ) : screen === 'settings' ? (
           <SettingsScreen onBack={goHome} />
@@ -214,7 +217,9 @@ export default function App() {
         )}
       </div>
       <AnimatePresence>
-        {prologue && <PrologueScreen key="prologue" onDone={finishPrologue} />}
+        {prologue !== null && (
+          <PrologueScreen key="prologue" fromBlack={prologue === 'black'} onDone={finishPrologue} />
+        )}
       </AnimatePresence>
     </RotateGuard>
   )

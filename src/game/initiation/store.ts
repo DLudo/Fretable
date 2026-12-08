@@ -1,3 +1,5 @@
+import { readWallet } from '@/game/coins/wallet'
+import { readProgress } from '@/game/progress/store'
 import { createStoredState, useStoredState } from '@/lib/stored-state'
 import { parseHints, recordHint, EMPTY_HINTS, hintKey, type HintMemory } from './hints'
 
@@ -18,7 +20,7 @@ export function rememberHint(stringIndex: number, fret: number, correct: boolean
 
 export const resetHints = () => hints.reset()
 
-/** Prologue de l'initiation achevé (ou passé) : « Jouer » mène alors droit au monde. */
+/** Prologue de l'initiation (l'« entraînement » de l'accueil) achevé, ou passé. */
 const prologue = createStoredState<boolean>(
   'fretslayer.prologue.v1',
   (raw) => raw === 'true',
@@ -29,3 +31,13 @@ export const prologueDone = (): boolean => prologue.read()
 export const usePrologueDone = (): boolean => useStoredState(prologue)
 export const completePrologue = () => prologue.update((done) => (done ? null : true))
 export const resetPrologue = () => prologue.reset()
+
+/**
+ * Tout premier lancement : ni prologue achevé, ni partie gagnée, ni pièce
+ * jamais créditée. Le jeu s'ouvre alors sur l'entraînement, sans passer par
+ * l'accueil ; un joueur d'avant l'initiation n'y est pas renvoyé.
+ */
+export const isNewcomer = (): boolean =>
+  !prologueDone() &&
+  Object.keys(readProgress().games).length === 0 &&
+  readWallet().receipts.length === 0
