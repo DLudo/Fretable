@@ -135,6 +135,8 @@ export function CoinConversion({
     }
   }, [reduceMotion, delay, seconds, reward, bonus, before, after, coins, balance])
 
+  // Initiation : une part seulement des pièces est versée (« ÷2 »).
+  const divisor = reward.share ? Math.round(1 / reward.share) : null
   const summary =
     `${formatScore(reward.fromScore)} ${coinsWord(reward.fromScore)} pour le score` +
     (reward.scoreMultiplier ? ` (multipliées par ${reward.scoreMultiplier})` : '') +
@@ -142,6 +144,7 @@ export function CoinConversion({
       ? `, ${formatScore(reward.completion)} de prime pour ${reward.stars} étoile${reward.stars > 1 ? 's' : ''}`
       : '') +
     (guardian > 0 ? `, ${formatScore(guardian)} de prime de gardien` : '') +
+    (divisor ? `, divisées par ${divisor} pendant l’initiation` : '') +
     `. Solde : ${formatScore(after)} ${coinsWord(after)}.`
   // Prime de gardien : le crâne des gardiens de l'écran du monde.
   const guardianMark = <Skull className="size-3.5" strokeWidth={2.25} aria-label="gardien" />
@@ -211,6 +214,15 @@ export function CoinConversion({
               className="rounded-full border border-coin/50 px-1.5 text-xs font-semibold text-coin"
             >
               ×{reward.scoreMultiplier}
+            </span>
+          )}
+          {divisor && (
+            <span
+              data-slot="coin-conversion-share"
+              title={`Initiation : pièces divisées par ${divisor}`}
+              className="rounded-full border border-border px-1.5 text-xs font-semibold text-muted-foreground"
+            >
+              ÷{divisor}
             </span>
           )}
         </span>

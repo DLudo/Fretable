@@ -1,4 +1,11 @@
-import { GAME_FEEL, MODIFIER_RULES, NOTATION, RATING_RULES, type RatingRules } from '@/game/config'
+import {
+  COIN_RULES,
+  GAME_FEEL,
+  MODIFIER_RULES,
+  NOTATION,
+  RATING_RULES,
+  type RatingRules,
+} from '@/game/config'
 import { isSharp, noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 
@@ -478,6 +485,10 @@ export const INITIATION: World = WORLDS.find((world) => world.initiation)!
 /** Libellé du palier d'un monde (« Palier 4 / 8 », « Initiation »). */
 export const tierLabel = (world: World): string =>
   world.initiation ? 'Initiation' : `Palier ${world.tier} / ${world.tiers}`
+
+/** Part des pièces que verse un monde : la moitié pour l'initiation, tout ailleurs. */
+export const coinShareOf = (world: World): number =>
+  world.initiation ? COIN_RULES.initiationShare : 1
 
 /** Niveaux d'un monde, dans l'ordre où ils se débloquent. */
 export const worldLevels = (world: World): readonly WorldLevel[] =>

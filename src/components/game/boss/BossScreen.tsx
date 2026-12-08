@@ -38,7 +38,7 @@ import {
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
-import { WORLD, type World } from '@/game/levels/levels'
+import { coinShareOf, WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -169,6 +169,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     {
       score: state.score * scoreBoost,
       stars: rateBossFight(state).stars,
+      // Initiation : la moitié seulement.
+      share: coinShareOf(world ?? WORLD),
     },
   )
 

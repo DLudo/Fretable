@@ -514,13 +514,15 @@ export const ITEM_RULES = {
  * Pièces : la monnaie du jeu, gagnée à la fin de chaque partie, victoire ou
  * non. Le score s'y convertit (1 000 points = 100 pièces) ; une victoire, en
  * mode classique comme contre le boss, rapporte en plus une prime selon les
- * étoiles obtenues.
+ * étoiles obtenues. L'initiation n'en verse que la moitié.
  */
 export const COIN_RULES = {
   /** Points pour une pièce : 1 000 points = 100 pièces (arrondi à la pièce inférieure). */
   pointsPerCoin: 10,
   /** Prime de victoire selon les étoiles : rang 0 (aucune étoile) à 3. */
   starBonus: [0, 100, 300, 700],
+  /** Part des pièces versée par l'initiation (palier 0) : score, étoiles et gardien, boss compris. */
+  initiationShare: 0.5,
 } as const
 
 /**

@@ -11,6 +11,7 @@ import {
   receiptFor,
   resetWallet,
 } from '@/game/coins'
+import { coinShareOf, INITIATION, WORLDS } from '@/game/levels/levels'
 
 describe('conversion en pièces', () => {
   it('convertit 1 000 points en 100 pièces, arrondi à la pièce inférieure', () => {
@@ -42,6 +43,34 @@ describe('conversion en pièces', () => {
       stars: 0,
       total: 500,
     })
+  })
+
+  it("ne verse que la moitié pendant l'initiation, ligne à ligne", () => {
+    expect(COIN_RULES.initiationShare).toBe(0.5)
+    expect(coinReward({ score: 18_430, stars: 3, guardian: 5000, share: 0.5 })).toEqual({
+      fromScore: 921,
+      completion: 350,
+      stars: 3,
+      guardian: 2500,
+      share: 0.5,
+      total: 3771,
+    })
+    // Répit : le multiplicateur s'applique avant la part.
+    expect(coinReward({ score: 1000, stars: 1, multiplier: 2, share: 0.5 })).toMatchObject({
+      fromScore: 100,
+      scoreMultiplier: 2,
+      completion: 50,
+      total: 150,
+    })
+    // Hors initiation, la part entière ne laisse pas de trace.
+    expect(coinReward({ score: 1000, stars: 1, share: 1 })).not.toHaveProperty('share')
+  })
+
+  it("divise par deux les pièces de l'initiation seulement, boss compris", () => {
+    expect(coinShareOf(INITIATION)).toBe(0.5)
+    expect(WORLDS.filter((world) => !world.initiation).map(coinShareOf)).toEqual(
+      WORLDS.filter((world) => !world.initiation).map(() => 1),
+    )
   })
 })
 

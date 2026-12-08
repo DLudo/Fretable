@@ -5,7 +5,7 @@ import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { worldOfLevel } from '@/game/levels/levels'
+import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
@@ -144,6 +144,8 @@ export function GameScreen({
     guardian: state.phase === 'won' ? guardianBonus : 0,
     // Répit : les pièces du score sont multipliées.
     multiplier: level.modifiers?.coinMultiplier ?? 1,
+    // Initiation : la moitié seulement.
+    share: coinShareOf(worldOfLevel(state.levelIndex)),
   })
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
