@@ -19,6 +19,7 @@ import {
   bossUnlocked,
   currentWorld,
   nextSlot,
+  slotAfter,
   readProgress,
   useProgress,
   type Slot,
@@ -139,9 +140,10 @@ export default function App() {
     </>
   )
   // Après une victoire : la prochaine partie du monde (dans le même niveau, ou
-  // le suivant), ou son boss quand tout y est maîtrisé.
+  // le suivant, à partir de celui qui vient d'être joué), ou son boss quand
+  // tout y est maîtrisé.
   const slotWorld = worldOfLevel(slot.levelIndex)
-  const upcoming = nextSlot(progress, slotWorld)
+  const upcoming = slotAfter(progress, slot)
   const next: NextGame | null = upcoming
     ? {
         kind: upcoming.levelIndex === slot.levelIndex ? 'game' : 'level',

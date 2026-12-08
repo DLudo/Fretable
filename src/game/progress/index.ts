@@ -9,6 +9,7 @@ export {
   MAX_STARS,
   nextSlot,
   recordWin,
+  slotAfter,
   worldProgress,
   type LevelProgress,
   type Progress,
