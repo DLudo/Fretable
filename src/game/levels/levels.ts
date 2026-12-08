@@ -510,6 +510,19 @@ export function worldOfLevel(levelIndex: number): World {
   return WORLDS[WORLD_OFFSETS.findLastIndex((offset) => offset <= levelIndex)] ?? WORLDS[0]
 }
 
+/**
+ * Étape d'un niveau (rang dans son monde, à partir de 0) : la page de l'écran
+ * du monde qui porte sa carte.
+ */
+export function stageIndexOf(levelIndex: number): number {
+  const world = worldOfLevel(levelIndex)
+  let end = WORLD_OFFSETS[WORLDS.indexOf(world)]
+  return Math.max(
+    0,
+    world.stages.findIndex((stage) => (end += stage.levels.length) > levelIndex),
+  )
+}
+
 export function getLevel(index: number): LevelConfig {
   const level = LEVELS[index]
   if (!level) throw new RangeError(`Niveau inexistant : ${index}`)

@@ -14,7 +14,13 @@ import { SettingsScreen } from '@/components/settings'
 import { StatsScreen } from '@/components/stats'
 import { WorldScreen } from '@/components/world'
 import { completePrologue, isNewcomer } from '@/game/initiation'
-import { INITIATION, WORLD_LEVELS, worldOfLevel, type World } from '@/game/levels/levels'
+import {
+  INITIATION,
+  stageIndexOf,
+  WORLD_LEVELS,
+  worldOfLevel,
+  type World,
+} from '@/game/levels/levels'
 import {
   bossUnlocked,
   currentWorld,
@@ -59,7 +65,7 @@ const depthOf = (entry: HistoryEntry | null) =>
  */
 function useScreen(
   initial: Screen,
-): [Screen, (next: Screen, options?: { replace?: boolean }) => void] {
+): [Screen, (next: Screen, options?: { replace?: boolean; up?: boolean }) => void] {
   const [screen, setScreen] = useState<Screen>(initial)
   useEffect(() => {
     const onPop = (event: PopStateEvent) => {
@@ -71,19 +77,26 @@ function useScreen(
   }, [])
   // `replace` : l'écran remplace le courant dans l'historique (des statistiques
   // vers une partie, « retour » ramène à l'accueil, pas aux statistiques).
-  const go = useCallback((next: Screen, { replace = false }: { replace?: boolean } = {}) => {
-    const state = window.history.state as HistoryEntry | null
-    const depth = depthOf(state)
-    if (next === 'home') {
-      // Revenir sur l'entrée de l'accueil plutôt qu'en empiler une nouvelle.
-      if (depth > 0) window.history.go(-depth)
-      else setScreen('home')
-      return
-    }
-    if (replace) window.history.replaceState({ screen: next, depth: Math.max(1, depth) }, '')
-    else window.history.pushState({ screen: next, depth: depth + 1 }, '')
-    setScreen(next)
-  }, [])
+  // `up` : l'écran est celui d'où l'on vient (de la partie au monde) ; on
+  // revient sur son entrée plutôt que d'en empiler une seconde.
+  const go = useCallback(
+    (next: Screen, { replace = false, up = false }: { replace?: boolean; up?: boolean } = {}) => {
+      const state = window.history.state as HistoryEntry | null
+      const depth = depthOf(state)
+      if (next === 'home') {
+        // Revenir sur l'entrée de l'accueil plutôt qu'en empiler une nouvelle.
+        if (depth > 0) window.history.go(-depth)
+        else setScreen('home')
+        return
+      }
+      if (up && depth >= 2) window.history.back()
+      else if (replace || up)
+        window.history.replaceState({ screen: next, depth: Math.max(1, depth) }, '')
+      else window.history.pushState({ screen: next, depth: depth + 1 }, '')
+      setScreen(next)
+    },
+    [],
+  )
   return [screen, go]
 }
 
@@ -98,6 +111,14 @@ export default function App() {
   const progress = useProgress()
   // Monde ouvert à l'écran du monde, et dont on affronte le boss.
   const [world, setWorld] = useState<World>(() => currentWorld(readProgress()))
+  // Écrans de sélection : « Jouer » ramène au dernier monde ouvert, chacun sur
+  // la page où le joueur l'avait laissé (ou celle du niveau qu'il jouait).
+  const [browsed, setBrowsed] = useState(false)
+  const [pages, setPages] = useState<Readonly<Record<string, number>>>({})
+  const keepPage = (target: World, page: number) =>
+    setPages((current) => ({ ...current, [target.id]: page }))
+  // Suite d'une victoire : la carte de la prochaine partie prend le focus.
+  const [focusLevel, setFocusLevel] = useState<number | null>(null)
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
@@ -112,6 +133,8 @@ export default function App() {
   const finishPrologue = () => {
     completePrologue()
     setWorld(INITIATION)
+    setBrowsed(true)
+    setFocusLevel(null)
     setBoss(false)
     if (screen !== 'world') go('world')
     setPrologue(null)
@@ -139,28 +162,32 @@ export default function App() {
       />
     </>
   )
-  // Après une victoire : la prochaine partie du monde (dans le même niveau, ou
-  // le suivant, à partir de celui qui vient d'être joué), ou son boss quand
-  // tout y est maîtrisé.
+  // Après une victoire, « Suivant » revient à l'écran du monde, sur l'étape de
+  // la prochaine partie (dans le même niveau, ou le suivant, à partir de celui
+  // qui vient d'être joué), ou sur son boss quand tout y est maîtrisé.
   const slotWorld = worldOfLevel(slot.levelIndex)
   const upcoming = slotAfter(progress, slot)
-  const next: NextGame | null = upcoming
-    ? {
-        kind: upcoming.levelIndex === slot.levelIndex ? 'game' : 'level',
-        go: () => setSlot(upcoming),
-      }
-    : bossUnlocked(progress, slotWorld)
+  const next: NextGame | null =
+    upcoming || bossUnlocked(progress, slotWorld)
       ? {
-          kind: 'boss',
           go: () => {
             setWorld(slotWorld)
-            setBoss(true)
+            setBrowsed(true)
+            keepPage(
+              slotWorld,
+              upcoming ? stageIndexOf(upcoming.levelIndex) : slotWorld.stages.length,
+            )
+            setFocusLevel(upcoming?.levelIndex ?? null)
+            go('world', { up: true })
           },
         }
       : null
   const playClassic = (target: Slot, options?: { replace?: boolean }) => {
+    const targetWorld = worldOfLevel(target.levelIndex)
     setSlot(target)
-    setWorld(worldOfLevel(target.levelIndex))
+    setWorld(targetWorld)
+    setBrowsed(true)
+    keepPage(targetWorld, stageIndexOf(target.levelIndex))
     setBoss(false)
     go('play', options)
   }
@@ -172,7 +199,10 @@ export default function App() {
         {screen === 'home' ? (
           <HomeScreen
             onPlay={() => {
-              setWorld(currentWorld(readProgress()))
+              // Première visite : le monde en cours ; ensuite, le dernier ouvert.
+              if (!browsed) setWorld(currentWorld(readProgress()))
+              setBrowsed(true)
+              setFocusLevel(null)
               go('world')
             }}
             onTraining={openPrologue}
@@ -188,10 +218,14 @@ export default function App() {
             onBack={goHome}
             onPlay={(target) => playClassic(target)}
             onBoss={() => {
+              keepPage(world, world.stages.length)
               setBoss(true)
               go('play')
             }}
             onPrologue={openPrologue}
+            initialPage={pages[world.id]}
+            onPageChange={(page) => keepPage(world, page)}
+            focusLevel={focusLevel}
           />
         ) : screen === 'settings' ? (
           <SettingsScreen onBack={goHome} />
