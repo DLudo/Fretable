@@ -32,6 +32,8 @@ export interface LevelOverlayProps {
   visible: boolean
   /** Pièces créditées pour la partie finie (conversion du score, prime d'étoiles). */
   coins?: CoinReceipt | null
+  /** Gardien déjà vaincu : le panneau de départ dit que son butin est remporté. */
+  looted?: boolean
   /** Lampes en surchauffe : le score affiché de la partie est multiplié (1 : aucun effet). */
   scoreBoost?: number
   /** Titre de la partie (niveau et rang de la partie) ; par défaut, celui du niveau. */
@@ -59,6 +61,7 @@ export function LevelOverlay({
   state,
   visible,
   coins = null,
+  looted = false,
   scoreBoost = 1,
   title,
   next = null,
@@ -119,7 +122,12 @@ export function LevelOverlay({
                   onHome={onHome}
                 />
               ) : (
-                <ReadyPanel state={state} title={title ?? state.level.title} onStart={onStart} />
+                <ReadyPanel
+                  state={state}
+                  title={title ?? state.level.title}
+                  looted={looted}
+                  onStart={onStart}
+                />
               )}
             </PresenceLayer>
           </AnimatePresence>
@@ -144,7 +152,12 @@ interface EndPanelProps extends PanelProps {
 const COINS_AFTER_STARS = 1
 const COINS_AFTER_PANEL = 0.45
 
-function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
+function ReadyPanel({
+  state,
+  title,
+  looted,
+  onStart,
+}: PanelProps & { title: string; looted: boolean }) {
   const { level } = state
   return (
     <Panel
@@ -170,7 +183,7 @@ function ReadyPanel({ state, title, onStart }: PanelProps & { title: string }) {
         data-slot="level-overlay-controls"
         className="flex flex-col gap-3 text-sm text-muted-foreground"
       >
-        <LevelRulesList rules={levelRules(level)} />
+        <LevelRulesList rules={levelRules(level, { looted })} />
         <p className="pointer-coarse:hidden short:hidden">
           Clique sur le piano ou joue au clavier :
         </p>

@@ -6,6 +6,7 @@ export {
   currentWorld,
   EMPTY_PROGRESS,
   gameKey,
+  guardianBeaten,
   MAX_STARS,
   nextSlot,
   recordWin,

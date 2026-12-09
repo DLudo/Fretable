@@ -12,11 +12,13 @@ import { creditWallet, receiptFor, useWallet, type CoinReceipt } from './wallet'
  */
 export function useCoinReward(
   key: string | null,
-  { score, stars, guardian = 0, multiplier = 1, share = 1 }: CoinGains,
+  { score, stars, guardian = 0, multiplier = 1, share = 1, claimed = false }: CoinGains,
 ): CoinReceipt | null {
   const wallet = useWallet()
   useEffect(() => {
-    if (key !== null) creditWallet(key, coinReward({ score, stars, guardian, multiplier, share }))
-  }, [key, score, stars, guardian, multiplier, share])
+    if (key !== null) {
+      creditWallet(key, coinReward({ score, stars, guardian, multiplier, share, claimed }))
+    }
+  }, [key, score, stars, guardian, multiplier, share, claimed])
   return key !== null ? receiptFor(wallet, key) : null
 }
