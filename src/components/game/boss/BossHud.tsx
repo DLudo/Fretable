@@ -13,7 +13,8 @@ import {
 import { ItemChip } from '@/components/game/hud/ItemChip'
 import { ScoreCounter } from '@/components/game/hud/ScoreCounter'
 import { DangerGlow } from '@/components/game/hud/DangerGlow'
-import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import { BOSS_RULES, HERO_RULES, ITEM_RULES } from '@/game/config'
+import { heroInfo } from '@/game/heroes/catalog'
 import {
   bossComboTier,
   bossInCriticalDanger,
@@ -35,6 +36,14 @@ export interface BossHudProps {
   /** Bière active : multiplicateur de la chance des notes bonus (1 : aucun effet). */
   bonusChance?: number
   className?: string
+}
+
+/** Gain de points du héros à garder à l'œil, comme en partie classique ; rien s'il ne vaut que pour certaines notes. */
+function heroValue(hero: BossState['perks']['hero']): string {
+  if (hero === 'eater-of-sanity')
+    return `+${Math.round((HERO_RULES.eaterOfSanity.scoreFactor - 1) * 100)} %`
+  if (hero === 'mentor-of-satan') return `×${HERO_RULES.mentorOfSatan.scoreFactor}`
+  return ''
 }
 
 /**
@@ -136,6 +145,16 @@ export function BossHud({
             }
             tone="bg-combo text-combo-foreground"
             slot="boss-echo"
+            className="short:shrink-0"
+          />
+          {/* Héros du combat, s'il agit contre le boss : la pastille violette du mode classique. */}
+          <ItemChip
+            active={state.phase === 'playing' && state.perks.hero !== 'none'}
+            icon={Skull}
+            value={heroValue(state.perks.hero)}
+            label={`Héros ${heroInfo(state.perks.hero).name}, ${heroInfo(state.perks.hero).boss ?? ''}`}
+            tone="bg-boss-violet text-background"
+            slot="boss-hero"
             className="short:shrink-0"
           />
           <span

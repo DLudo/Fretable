@@ -50,9 +50,11 @@ export function ActiveItems({
   const tuner = !boss && hasUpgrade(inventory, 'tuner')
   // Le boss se combat sur une barre de vie : la Passion n'y ajoute rien.
   const passion = !boss && hasUpgrade(inventory, 'passion')
-  // Le héros choisi joue les parties classiques ; le boss se combat sans lui.
+  // Le héros choisi joue les parties classiques ; contre le boss, il agit
+  // aussi, ou reste en retrait faute d'équivalent (voir `BOSS_HEROES`).
   const { selected } = useHeroes()
-  const hero = boss || selected === 'none' ? null : heroInfo(selected)
+  const hero = selected === 'none' ? null : heroInfo(selected)
+  const heroIdle = boss && hero?.boss === null
   if (
     !lamps &&
     !partition &&
@@ -73,9 +75,18 @@ export function ActiveItems({
       className={cn('flex flex-wrap gap-1.5 text-xs', className)}
     >
       {hero && (
-        <li className="inline-flex items-center gap-1 rounded-full bg-boss-violet px-2 py-0.5 font-medium text-background">
+        <li
+          data-slot="active-hero"
+          data-idle={heroIdle || undefined}
+          className={cn(
+            'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium',
+            heroIdle
+              ? 'border border-dashed border-boss-violet text-muted-foreground'
+              : 'bg-boss-violet text-background',
+          )}
+        >
           <Skull aria-hidden className="size-3.5" />
-          {hero.name} : {hero.power.toLowerCase()}
+          {hero.name} : {heroIdle ? 'sans effet contre le boss' : hero.power.toLowerCase()}
         </li>
       )}
       {lamps && (

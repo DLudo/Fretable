@@ -1,4 +1,5 @@
 import type { FretPosition } from '@/game/engine/types'
+import type { HeroId } from '@/game/heroes/catalog'
 import type { ConsumableId } from '@/game/items/catalog'
 import type { PitchClass } from '@/game/music/notes'
 
@@ -33,6 +34,16 @@ export interface BossNote {
    * joueur ; frappée, elle vaut au moins double.
    */
   partition?: true
+  /**
+   * Hope Smasher : note tirée sur une case fragile du joueur, révélée (son nom
+   * s'inscrit sur sa case quand vient son tour) ; elle rapporte moins.
+   */
+  hinted?: true
+  /**
+   * Nightmares Bearer : note tirée sur une case fragile du joueur, nimbée de
+   * violet ; elle rapporte plus.
+   */
+  nightmare?: true
   /**
    * Butin : ce consommable gravite autour du fantôme. Frappée à temps, la note
    * l'applique aussitôt, pour le reste du combat ; manquée ou fausse, il est
@@ -72,6 +83,13 @@ export interface BossPerks {
   partition: readonly FretPosition[]
   /** Butin : ce qu'apporteraient partoche et cordes neuves, si elles tombent. */
   loot: BossLootStock
+  /**
+   * Héros choisi dans l'inventaire, s'il agit contre le boss (`none` sinon,
+   * voir `BOSS_HEROES`) ; il en tire ses règles (`bossHeroFactor`).
+   */
+  hero: HeroId
+  /** Cases fragiles du joueur sur le manche du boss (Hope Smasher, Nightmares Bearer, Mentor of Satan). */
+  heroFocus: readonly FretPosition[]
 }
 
 export const NO_BOSS_PERKS: BossPerks = {
@@ -82,6 +100,8 @@ export const NO_BOSS_PERKS: BossPerks = {
   bonusChance: 1,
   partition: [],
   loot: NO_BOSS_LOOT,
+  hero: 'none',
+  heroFocus: [],
 }
 
 /** Issue du maintien d'une note tenue : tenue jusqu'au bout, ou lâchée trop tôt. */

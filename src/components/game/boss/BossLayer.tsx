@@ -304,6 +304,9 @@ function BossNoteView({
   const success = hit !== null && isSuccess(hit.judgement)
   const bonus = note.bonus === true
   const tint = bonus ? BONUS_COLOR : 'var(--boss-ghost)'
+  // Nightmares Bearer : une case fragile, nimbée de violet (halo du fantôme, anneau d'arrivée).
+  const nightmare = note.nightmare === true && !bonus
+  const ring = bonus ? BONUS_COLOR : nightmare ? 'var(--boss-violet-vivid)' : 'var(--marker)'
 
   // Le fantôme : consommé par une frappe ; manqué, il poursuit sa course au-delà
   // de la cible en s'effaçant. Passé sa cible, il file à l'allure d'une note
@@ -364,6 +367,8 @@ function BossNoteView({
       data-string={note.stringIndex}
       data-fret={note.fret}
       data-bonus={bonus || undefined}
+      data-nightmare={nightmare || undefined}
+      data-hinted={note.hinted || undefined}
     >
       <line
         data-slot="boss-lane"
@@ -425,17 +430,9 @@ function BossNoteView({
               ? clamp01(sinceOutcome / LABEL_MS) * 0.9
               : 0))
         }
-        fill={bonus ? BONUS_COLOR : 'var(--marker)'}
-        fillOpacity={0.14 * appear * fade * ringRank}
-        stroke={
-          hit
-            ? bonus && success
-              ? BONUS_COLOR
-              : COLOR[hit.judgement]
-            : bonus
-              ? BONUS_COLOR
-              : 'var(--marker)'
-        }
+        fill={ring}
+        fillOpacity={(nightmare ? 0.22 : 0.14) * appear * fade * ringRank}
+        stroke={hit ? (bonus && success ? BONUS_COLOR : COLOR[hit.judgement]) : ring}
         strokeWidth={r * (current ? 0.26 : 0.2)}
         strokeOpacity={
           appear * ringRank * (success && !holdMs ? clamp01(1 - since / LABEL_MS) : fade)
@@ -450,8 +447,10 @@ function BossNoteView({
             cx={ghostPx.x}
             cy={ghostPx.y}
             r={r * GHOST_HALO}
-            fill={bonus ? BONUS_COLOR : 'var(--marker-halo)'}
-            opacity={bonus ? 0.3 : 0.45}
+            fill={
+              bonus ? BONUS_COLOR : nightmare ? 'var(--boss-violet-glow)' : 'var(--marker-halo)'
+            }
+            opacity={bonus ? 0.3 : nightmare ? 0.6 : 0.45}
           />
           <circle
             cx={ghostPx.x}

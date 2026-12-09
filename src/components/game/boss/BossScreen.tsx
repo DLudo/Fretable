@@ -24,7 +24,7 @@ import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { CONSUMABLES, consumeArmed, isArmed, itemInfo, revealMsFor, spendArmed } from '@/game/items'
-import { HEROES } from '@/game/heroes'
+import { bossHeroPerksFor, HEROES, selectedHero } from '@/game/heroes'
 import { bossBeaten, readProgress, rememberBossWin, useProgress } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
@@ -260,6 +260,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     start({
       perks: {
         ...NO_BOSS_PERKS,
+        // Héros choisi dans l'inventaire, s'il agit contre le boss (voir `BOSS_HEROES`).
+        ...bossHeroPerksFor(selectedHero(readProgress()), boss.level, readStats()),
         // Le médiator veille sans se consumer : il ne part que s'il sert.
         revive: isArmed(inventory, 'pick'),
         echo: used.includes('echo'),
@@ -347,9 +349,12 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   }, [nameHints, reveal])
   const hints = useHints()
   const nameHint = nameHints && playing && targetKey !== null ? hintOpacityAt(hints, targetKey) : 0
-  // Nom de la note à jouer, sur sa case : en entier pendant les cordes neuves,
-  // estompé selon l'initiation sinon.
-  const nameOpacity = revealing ? 1 : nameHint
+  // Hope Smasher : la note à jouer, révélée, se nomme en violet.
+  const heroHinted = playing && !suspended && target?.hinted === true
+  // Nom de la note à jouer, sur sa case : en entier pendant les cordes neuves
+  // et sur une note révélée par Hope Smasher, estompé selon l'initiation sinon.
+  const nameOpacity = revealing || heroHinted ? 1 : nameHint
+  const nameTone = heroHinted && !revealing
   // Points jaillis d'une note bonus : ambrés, comme elle a volé (sauf coup critique).
   const popToneOf = useCallback(
     (result: GuessResult): ScorePopTone => {
@@ -408,13 +413,14 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           projection={projection}
           floorRef={touch ? pianoRef : undefined}
         />
-        {/* Cordes neuves, initiation : le nom de la note à jouer. */}
+        {/* Cordes neuves, note révélée d'Hope Smasher (en violet), initiation : le nom de la note à jouer. */}
         <NoteNamesLayer
           visible={nameOpacity > 0}
           layout={layout}
           projection={projection}
           target={target ?? null}
           opacity={nameOpacity}
+          {...(nameTone ? { color: 'var(--boss-violet)', ink: 'var(--boss-violet-ink)' } : {})}
         />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
         <ScorePopLayer
@@ -438,6 +444,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       target,
       scoreBoost,
       nameOpacity,
+      nameTone,
     ],
   )
 

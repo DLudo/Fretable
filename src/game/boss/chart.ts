@@ -1,6 +1,7 @@
-import { BOSS_RULES } from '@/game/config'
+import { BOSS_RULES, HERO_RULES } from '@/game/config'
 import { pick, type Random } from '@/game/engine/challenge'
 import type { FretPosition } from '@/game/engine/types'
+import type { HeroId } from '@/game/heroes/catalog'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import { isSharp, NOTES, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
@@ -66,6 +67,13 @@ export function bossChartLength(
  * encore en vol comprises. Le butin (`options.loot`) se pose en dernier
  * (`placeBossLoot`).
  *
+ * Le héros (`options.hero`) façonne aussi la partition : faute de partoche,
+ * Mentor of Satan ne tire les notes du boss que des cases fragiles du joueur ;
+ * Nightmares Bearer les y tire `HERO_RULES.nightmaresBearer.weight` fois plus
+ * souvent et nimbe celles qui y tombent (`nightmare`) ; Hope Smasher en révèle
+ * une part (`hinted`, `HERO_RULES.hopeSmasher.chance`). Les notes bonus restent
+ * libres.
+ *
  * Retaillée (`options.from`), une partition en cours garde ses notes déjà
  * parties, et tout ce qui les précède ; les suivantes sont tirées à nouveau
  * selon les autres options, au même calendrier, dans le prolongement des
@@ -95,6 +103,17 @@ export function createBossChart(
   const positions = options.positions ?? []
   const inPartition = (note: Pick<BossNote, 'stringIndex' | 'fret'>) =>
     positions.some((p) => p.stringIndex === note.stringIndex && p.fret === note.fret)
+  const hero = options.hero ?? { id: 'none', focus: [] }
+  const onFocus = (note: Pick<BossNote, 'stringIndex' | 'fret'>) =>
+    hero.focus.some((p) => p.stringIndex === note.stringIndex && p.fret === note.fret)
+  // Cases d'où tirer les notes du boss : celles de la partoche, sinon les cases
+  // fragiles de Mentor of Satan, sinon tout le manche.
+  const pool = positions.length > 0 ? positions : hero.id === 'mentor-of-satan' ? hero.focus : []
+  // Nightmares Bearer : ses cases fragiles pèsent plus lourd au tirage.
+  const weightOf =
+    hero.id === 'nightmares-bearer' && hero.focus.length > 0
+      ? (p: FretPosition) => (onFocus(p) ? HERO_RULES.nightmaresBearer.weight : 1)
+      : undefined
   const onBeat = rules.bonus.onBeat === true
   // Les notes du boss d'abord, chacune différente de la précédente et proche
   // d'elle ; avec la partoche, tirées parmi ses cases. Sur le temps, une note
@@ -106,7 +125,15 @@ export function createBossChart(
   const firstLaunchAt = cut ? cut.next.launchAt : startAt + rules.startDelayMs
   for (let slot = 0, bossNotes = 0; bossNotes < count; slot++) {
     const bonus = onBeat && (slot > 0 || first > 0) && random() < rules.bonus.chance
-    previous = nearPosition(previous, level, tuning, random, rules, bonus ? [] : positions)
+    previous = nearPosition(
+      previous,
+      level,
+      tuning,
+      random,
+      rules,
+      bonus ? [] : pool,
+      bonus ? undefined : weightOf,
+    )
     const launchAt = firstLaunchAt + slot * rules.intervalMs
     regular.push({
       id: 0,
@@ -155,7 +182,7 @@ export function createBossChart(
     const seam = i === first && before?.bonus && !before.onBeat ? before : null
     if (note.holdMs || (!clashes(note, obstacles, rules) && note.pc !== seam?.pc)) continue
     const neighbours = [regular[i - 1], seam, regular[i + 1]].filter((n): n is BossNote => !!n)
-    const preferred = note.bonus ? [] : positions
+    const preferred = note.bonus ? [] : pool
     // Le couloir d'une note bonus déjà posée n'appartient qu'à elle : tant
     // qu'elle est à l'écran, plutôt s'écarter un peu des voisines que d'y monter.
     const strict = keptLanes.some((lane) => overlaps(onScreen(lane, rules), onScreen(note, rules)))
@@ -171,6 +198,16 @@ export function createBossChart(
       strict,
     )
     if (position) regular[i] = { ...note, ...position }
+  }
+  // Héros : sur les cases fragiles, Nightmares Bearer nimbe les notes du boss,
+  // Hope Smasher en révèle une part (un tirage par note, pour lui seul).
+  if (hero.id === 'nightmares-bearer' || hero.id === 'hope-smasher') {
+    for (let i = first; i < total; i++) {
+      const note = regular[i]
+      if (note.bonus || !onFocus(note)) continue
+      if (hero.id === 'nightmares-bearer') regular[i] = { ...note, nightmare: true }
+      else if (random() < HERO_RULES.hopeSmasher.chance) regular[i] = { ...note, hinted: true }
+    }
   }
   // Partoche : les notes restées sur ses cases valent double.
   if (positions.length > 0) {
@@ -234,6 +271,8 @@ export interface BossChartOptions {
    * restent, les suivantes sont tirées à nouveau (voir `createBossChart`).
    */
   from?: { notes: readonly BossNote[]; at: number }
+  /** Héros du combat (voir `BossPerks.hero`) et cases fragiles du joueur. */
+  hero?: { id: HeroId; focus: readonly FretPosition[] }
 }
 
 type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'onBeat' | 'holdMs'>
@@ -274,8 +313,9 @@ function closest<T extends Pick<BossNote, 'fret'>>(
 
 /**
  * Note suivante de la partition : une autre note que `previous`, à `reach`
- * cases d'elle au plus (sinon, au plus près). Avec la partoche (`preferred`),
- * tirée parmi ses cases.
+ * cases d'elle au plus (sinon, au plus près). Avec la partoche ou Mentor of
+ * Satan (`preferred`), tirée parmi leurs cases ; avec des poids (`weightOf`,
+ * Nightmares Bearer), certaines sortent plus souvent que d'autres.
  */
 function nearPosition(
   previous: Placed | null,
@@ -284,6 +324,7 @@ function nearPosition(
   random: Random,
   rules: Pick<ChartRules, 'reachFrets' | 'distinctFret'>,
   preferred: readonly FretPosition[],
+  weightOf?: (position: FretPosition) => number,
 ): Placed {
   const allowed = preferred.filter((p) => allowsPosition(level, p.stringIndex, p.fret, tuning))
   const pool =
@@ -294,7 +335,23 @@ function nearPosition(
   // Derniers paliers : jamais la case de la précédente, si une autre convient.
   const apart = other.filter((c) => !previous || !rules.distinctFret || c.fret !== previous.fret)
   const candidates = apart.length > 0 ? apart : other.length > 0 ? other : pool
-  return pick(previous ? closest(candidates, [previous], rules.reachFrets) : candidates, random)
+  const near = previous ? closest(candidates, [previous], rules.reachFrets) : candidates
+  return weightOf ? weightedPick(near, weightOf, random) : pick(near, random)
+}
+
+/** Tirage pondéré parmi `items` (non vide), chacun selon son poids `weightOf`. */
+function weightedPick<T extends FretPosition>(
+  items: readonly T[],
+  weightOf: (item: T) => number,
+  random: Random,
+): T {
+  const weights = items.map(weightOf)
+  let roll = random() * weights.reduce((sum, w) => sum + w, 0)
+  for (let i = 0; i < items.length; i++) {
+    roll -= weights[i]
+    if (roll < 0) return items[i]
+  }
+  return items[items.length - 1]
 }
 
 /**

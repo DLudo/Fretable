@@ -2,6 +2,7 @@ import { BOSS_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { bossMultiplier } from './combo'
 import { bossInDanger } from './danger'
+import { bossHeroFactor, bossHeroHoldFactor } from './hero'
 import { applyBossLoot, reshapesChart } from './loot'
 import { ITEM_RULES } from '@/game/config'
 import {
@@ -267,7 +268,10 @@ function endHold(
   const { index } = state.holding!
   const held = result === 'held'
   const points = held
-    ? rules.hold.points * bossMultiplier(state.combo, rules) * state.perks.scoreFactor
+    ? rules.hold.points *
+      bossMultiplier(state.combo, rules) *
+      state.perks.scoreFactor *
+      bossHeroHoldFactor(state.perks)
     : 0
   const life = Math.min(
     rules.life.max,
@@ -384,8 +388,14 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
       : note?.partition
         ? Math.max(comboMultiplier, ITEM_RULES.partition.multiplier)
         : comboMultiplier
-  // Lampes tombées en butin : les réussites suivantes rapportent d'autant plus.
-  const points = success ? rules.points[judgement] * multiplier * state.perks.scoreFactor : 0
+  // Lampes tombées en butin : les réussites suivantes rapportent d'autant plus ;
+  // le héros, par-dessus (voir `bossHeroFactor`).
+  const points = success
+    ? rules.points[judgement] *
+      multiplier *
+      state.perks.scoreFactor *
+      bossHeroFactor(state.perks, note, judgement)
+    : 0
   // Butin : la note du boss frappée à temps applique son consommable, sur-le-champ.
   const looted = success && !bonus ? note?.loot : undefined
   const perks = looted ? applyBossLoot(state.perks, looted) : state.perks

@@ -1,6 +1,7 @@
 export { blockedByHold, bossChartLength, createBossChart, type BossChartOptions } from './chart'
 export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { bossInCriticalDanger, bossInDanger } from './danger'
+export { bossHeroFactor, bossHeroHoldFactor } from './hero'
 export { ghostProgress, lerpPoint } from './lanes'
 export {
   applyBossLoot,

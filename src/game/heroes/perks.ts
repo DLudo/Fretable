@@ -1,8 +1,9 @@
+import type { BossPerks } from '@/game/boss/types'
 import { HERO_RULES } from '@/game/config'
 import type { Perks } from '@/game/engine/types'
 import { maxAverageReactionMs, type LevelConfig } from '@/game/levels/levels'
 import { boardPositions, partitionPositions, summarize, type FretboardStats } from '@/game/stats'
-import type { HeroId } from './catalog'
+import { actsOnBoss, type HeroId } from './catalog'
 
 /**
  * Ce que le héros apporte à une partie classique, figé à son départ : son
@@ -45,4 +46,19 @@ export function heroPerksFor(
     default:
       return { hero, heroFocus: [], ringMs: null }
   }
+}
+
+/**
+ * Ce que le héros apporte à un combat de boss, figé à son départ : son
+ * identité s'il y agit (`BOSS_HEROES` ; `none` sinon), et ses cases fragiles
+ * sur le manche du boss (`level`), cases jamais jouées comprises.
+ */
+export function bossHeroPerksFor(
+  hero: HeroId,
+  level: LevelConfig,
+  stats: FretboardStats,
+  random: () => number = Math.random,
+): Pick<BossPerks, 'hero' | 'heroFocus'> {
+  if (!actsOnBoss(hero)) return { hero: 'none', heroFocus: [] }
+  return { hero, heroFocus: heroPerksFor(hero, level, stats, random).heroFocus }
 }
