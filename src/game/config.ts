@@ -487,7 +487,7 @@ export const ITEM_RULES = {
    * le boss, au K.O., il se relève avec `bossLifeShare` de sa vie maximale,
    * sans pause : la partition continue.
    */
-  pick: { price: 20_000, timeShare: 0.5, introMs: 1800, bossLifeShare: 0.5 },
+  pick: { price: 30_000, timeShare: 0.5, introMs: 1800, bossLifeShare: 0.5 },
   /**
    * Cordes neuves, à usage unique : armées à l'achat ou remportées en butin,
    * elles attendent que la partie entre en danger, selon la règle du liseré
@@ -497,7 +497,7 @@ export const ITEM_RULES = {
    * l'initiation. La devinette devient évidente ; les points et le combo
    * comptent comme d'habitude. Une fois par partie.
    */
-  strings: { price: 20_000, revealMs: 5000 },
+  strings: { price: 15_000, revealMs: 5000 },
   /**
    * Bière, à usage unique : la chance qu'une note ouvre une triade
    * (`TRIAD_RULES.chance`) est multipliée par `triadChanceMultiplier` pour la

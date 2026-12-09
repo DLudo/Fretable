@@ -41,7 +41,7 @@ function play(answers: readonly boolean[], perks: Partial<Perks>, guardian = fal
 describe('nouveaux consommables : catalogue', () => {
   it('cordes neuves, bière et pédale d’écho, à leurs prix', () => {
     const price = (id: string) => CONSUMABLES.find((item) => item.id === id)?.price
-    expect(price('strings')).toBe(20_000)
+    expect(price('strings')).toBe(15_000)
     expect(price('beer')).toBe(15_000)
     expect(price('echo')).toBe(10_000)
     expect(ITEM_RULES.strings.revealMs).toBe(5000)
