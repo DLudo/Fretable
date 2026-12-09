@@ -235,12 +235,12 @@ describe('Hope Smasher : dièses révélés', () => {
 })
 
 describe('Eater of Sanity : tout ou rien', () => {
-  it('fait monter le score de 30 %, sauf les notes trouvées en plus de 3 s', () => {
+  it('fait monter le score de 30 %, sauf les notes trouvées en plus de 2 s', () => {
     let s = started({ hero: 'eater-of-sanity' })
     s = answer(s, 900) // 600 points au barème
     expect(s.lastResult!.points).toBe(Math.round(600 * HERO_RULES.eaterOfSanity.scoreFactor))
     s = gameReducer(s, { type: 'next', challenge: note(2, 1, 1), now: 4000 })
-    s = answer(s, 3200)
+    s = answer(s, 2200) // au-delà de 2 s : rien
     expect(s.lastResult!.correct).toBe(true)
     expect(s.lastResult!.points).toBe(0)
     // Les étoiles se jugent sans le +30 % (la note annulée ne vaut rien).

@@ -553,7 +553,7 @@ export const HERO_RULES = {
    */
   hopeSmasher: { averageAboveMs: 4000, minAnswers: 2, chance: 0.33 },
   /** Palier 5 : tout rapporte plus, sauf les notes trouvées en plus de `zeroAboveMs`, qui ne valent rien. */
-  eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 3000 },
+  eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 2000 },
   /**
    * Palier 6 : les `notes` cases les plus fragiles (écran Statistiques, cases
    * jamais jouées comprises) sortent `weight` fois plus souvent que les autres,
