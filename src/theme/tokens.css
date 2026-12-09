@@ -86,6 +86,12 @@
   --triad: #b6f43d;
   --triad-foreground: oklch(0.24 0.07 128);
   --triad-glow: color-mix(in oklab, var(--triad) 70%, transparent);
+  /* — Parcours de gamme — vert acide de la triade qu'il prolonge ; violet des
+     boss avec Nail Butcher (voir `[data-hero='nail-butcher']` plus bas) */
+  --scale-run: var(--triad);
+  --scale-run-foreground: var(--triad-foreground);
+  --scale-run-glow: var(--triad-glow);
+  --scale-run-ink: var(--triad-ink);
   /* — Anneau de gardien — rouge pourpre : délai de chaque note d'un gardien, distinct des anneaux bonus (vert acide) */
   --guardian-ring: oklch(0.56 0.21 0);
   --guardian-ring-foreground: oklch(0.2 0.07 0);
@@ -210,6 +216,10 @@
   --color-triad-foreground: var(--triad-foreground);
   --color-triad-glow: var(--triad-glow);
   --color-triad-ink: var(--triad-ink);
+  --color-scale-run: var(--scale-run);
+  --color-scale-run-foreground: var(--scale-run-foreground);
+  --color-scale-run-glow: var(--scale-run-glow);
+  --color-scale-run-ink: var(--scale-run-ink);
   --color-guardian-ring: var(--guardian-ring);
   --color-guardian-ring-foreground: var(--guardian-ring-foreground);
   --color-revive: var(--revive);
@@ -236,4 +246,16 @@
   --color-key-white-hover: var(--key-white-hover);
   --color-key-black-hover: var(--key-black-hover);
   --color-key-black-sharp: var(--key-black-sharp);
+}
+
+/*
+ * Nail Butcher : ses parcours de gamme passent au violet des boss. L'écran de
+ * jeu pose `data-hero` ; pendant un parcours, le manche y prend aussi ses
+ * couleurs de triade (point à deviner, notes en filigrane).
+ */
+[data-hero='nail-butcher'] {
+  --scale-run: var(--boss-violet);
+  --scale-run-foreground: var(--boss-violet-ink);
+  --scale-run-glow: color-mix(in oklab, var(--boss-violet) 70%, transparent);
+  --scale-run-ink: var(--boss-violet-ink);
 }

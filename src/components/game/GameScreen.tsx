@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 
 import { RevealLayer } from '@/effects'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
@@ -50,6 +58,17 @@ import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
 const NO_QUEUE: GameState['queue'] = []
+
+/**
+ * Parcours de gamme : le manche (point à deviner, notes en filigrane) troque
+ * le vert de la triade contre les couleurs du parcours, violettes avec Nail
+ * Butcher (`--scale-run`, voir `src/theme/tokens.css`).
+ */
+const SCALE_RUN_BOARD = {
+  '--triad': 'var(--scale-run)',
+  '--triad-foreground': 'var(--scale-run-foreground)',
+  '--triad-glow': 'var(--scale-run-glow)',
+} as CSSProperties
 
 /**
  * Suite d'une partie gagnée (« Suivant ») : l'écran du monde, ouvert sur
@@ -280,7 +299,8 @@ export function GameScreen({
           fret: state.challenge.fret,
           heart: state.challenge.heart === true,
           loot: state.challenge.loot,
-          // Triade et parcours de gamme : même langage visuel, vert acide.
+          // Triade et parcours de gamme : même langage visuel, vert acide (le
+          // parcours vire au violet des boss avec Nail Butcher, voir `SCALE_RUN_BOARD`).
           variant: state.challenge.assist
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
@@ -472,7 +492,11 @@ export function GameScreen({
   )
 
   return (
-    <div data-slot="game-screen" className={cn('flex h-dvh flex-col overflow-hidden', className)}>
+    <div
+      data-slot="game-screen"
+      data-hero={state.perks.hero === 'none' ? undefined : state.perks.hero}
+      className={cn('flex h-dvh flex-col overflow-hidden', className)}
+    >
       <LevelHud
         state={state}
         triadBoost={ringRunning}
@@ -491,7 +515,9 @@ export function GameScreen({
           data-slot="game-board"
           data-combo={tier ?? undefined}
           className="relative w-full"
-          style={{ maxWidth: boardMaxWidth }}
+          style={
+            run ? { maxWidth: boardMaxWidth, ...SCALE_RUN_BOARD } : { maxWidth: boardMaxWidth }
+          }
         >
           <Fretboard layout={layout} marker={marker} ghosts={ghosts} overlay={overlay} />
           <StartCountdown state={state} />

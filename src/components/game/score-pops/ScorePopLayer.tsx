@@ -69,7 +69,7 @@ const TONE_STYLE: Record<ScorePopTone, CSSProperties> = {
   fire: { color: 'var(--combo-fire)' },
   combo: { color: 'color-mix(in oklab, var(--combo) 78%, white)' },
   triad: { color: 'var(--triad)' },
-  scale: { color: 'var(--triad)' },
+  scale: { color: 'var(--scale-run)' },
   assist: { color: 'var(--assist)' },
   normal: { color: 'var(--foreground)' },
 }

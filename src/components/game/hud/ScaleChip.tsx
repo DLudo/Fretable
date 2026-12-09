@@ -25,7 +25,7 @@ export function ScaleChip({ run, className }: ScaleChipProps): ReactNode {
           data-slot="level-scale"
           role="status"
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full bg-triad py-0.5 pr-2 pl-1.5 text-[0.7rem] leading-none font-semibold whitespace-nowrap text-triad-foreground tabular-nums',
+            'inline-flex items-center gap-1.5 rounded-full bg-scale-run py-0.5 pr-2 pl-1.5 text-[0.7rem] leading-none font-semibold whitespace-nowrap text-scale-run-foreground tabular-nums',
             className,
           )}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}

@@ -355,6 +355,24 @@
         "$value": "#080d02"
       }
     },
+    "scale-run": {
+      "scale-run": {
+        "$type": "color",
+        "$value": "{color.triad.triad}"
+      },
+      "scale-run-foreground": {
+        "$type": "color",
+        "$value": "{color.triad.triad-foreground}"
+      },
+      "scale-run-glow": {
+        "$type": "color",
+        "$value": "{color.triad.triad-glow}"
+      },
+      "scale-run-ink": {
+        "$type": "color",
+        "$value": "{color.triad.triad-ink}"
+      }
+    },
     "guardian-ring": {
       "guardian-ring": {
         "$type": "color",

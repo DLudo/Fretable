@@ -105,7 +105,7 @@ export function ScaleReward({
           >
             {/* Halo qui embrase le manche derrière le chiffre. */}
             <motion.span
-              className="absolute -inset-x-24 -inset-y-16 rounded-full bg-[radial-gradient(closest-side,var(--triad-glow),transparent)]"
+              className="absolute -inset-x-24 -inset-y-16 rounded-full bg-[radial-gradient(closest-side,var(--scale-run-glow),transparent)]"
               initial={{ opacity: 0 }}
               animate={{ opacity: reduceMotion ? 0.55 : [0, 1, 0.6] }}
               transition={{ duration: 0.45, delay: reduceMotion ? 0 : IMPACT }}
@@ -113,7 +113,7 @@ export function ScaleReward({
             {!reduceMotion && (
               <motion.span
                 data-slot="scale-reward-shockwave"
-                className="absolute inset-0 rounded-full border-[3px] border-triad"
+                className="absolute inset-0 rounded-full border-[3px] border-scale-run"
                 initial={{ opacity: 0, scale: 0.6 }}
                 animate={{ opacity: [0, 0.9, 0], scale: 1.7 }}
                 transition={{
@@ -129,8 +129,8 @@ export function ScaleReward({
                 <motion.span
                   key={i}
                   className={cn(
-                    'absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-[0_0_10px_2px_var(--triad-glow)]',
-                    spark.light ? 'bg-reveal-highlight' : 'bg-triad',
+                    'absolute top-1/2 left-1/2 -translate-1/2 rounded-full shadow-[0_0_10px_2px_var(--scale-run-glow)]',
+                    spark.light ? 'bg-reveal-highlight' : 'bg-scale-run',
                   )}
                   style={{ width: spark.size, height: spark.size }}
                   initial={{ x: 0, y: 0, opacity: 0, scale: 1 }}
@@ -154,12 +154,12 @@ export function ScaleReward({
                   }}
                 />
               ))}
-            <span className="relative rounded-full bg-triad-ink px-3 py-0.5 text-[clamp(0.7rem,2.2vw,0.95rem)] font-bold tracking-[0.35em] text-triad uppercase">
+            <span className="relative rounded-full bg-scale-run-ink px-3 py-0.5 text-[clamp(0.7rem,2.2vw,0.95rem)] font-bold tracking-[0.35em] text-scale-run uppercase">
               Sans faute
             </span>
             <span
               data-slot="scale-reward-amount"
-              className="relative -mt-1 text-[clamp(3.25rem,min(15vw,22vh),8rem)] leading-none font-black tracking-tight whitespace-nowrap text-triad tabular-nums [-webkit-text-stroke:0.06em_var(--triad-ink)] [paint-order:stroke_fill] drop-shadow-[0_6px_24px_var(--triad-glow)]"
+              className="relative -mt-1 text-[clamp(3.25rem,min(15vw,22vh),8rem)] leading-none font-black tracking-tight whitespace-nowrap text-scale-run tabular-nums [-webkit-text-stroke:0.06em_var(--scale-run-ink)] [paint-order:stroke_fill] drop-shadow-[0_6px_24px_var(--scale-run-glow)]"
             >
               {amount}
             </span>

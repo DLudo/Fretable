@@ -50,8 +50,8 @@ export function ScaleBanner({ outcome, scoreBoost = 1, className }: ScaleBannerP
           data-perfect={shown.perfect || undefined}
           role="status"
           className={cn(
-            'flex items-center gap-2 rounded-full bg-triad py-1.5 pr-4 pl-3 text-sm whitespace-nowrap text-triad-foreground short:py-1 short:text-xs max-sm:text-xs',
-            shown.perfect && 'shadow-[0_6px_28px_-4px_var(--triad)]',
+            'flex items-center gap-2 rounded-full bg-scale-run py-1.5 pr-4 pl-3 text-sm whitespace-nowrap text-scale-run-foreground short:py-1 short:text-xs max-sm:text-xs',
+            shown.perfect && 'shadow-[0_6px_28px_-4px_var(--scale-run)]',
             className,
           )}
           initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.85 }}
