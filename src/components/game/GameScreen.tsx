@@ -11,7 +11,7 @@ import {
 import { RevealLayer } from '@/effects'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
-import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { GUARDIAN_RULES, HERO_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
 import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
 import { guardianBeaten, readProgress, rememberWin, useProgress } from '@/game/progress'
@@ -20,7 +20,7 @@ import { noteWindowFor } from '@/game/engine/modifiers'
 import { isNightmareNote } from '@/game/engine/hero'
 import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
-import type { GameState } from '@/game/engine/types'
+import type { GameState, GuessResult } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { useGameSounds } from '@/audio'
@@ -58,6 +58,15 @@ import { useBoardFit } from './useBoardFit'
 import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
+
+/**
+ * Aura Crusher : la réponse d'une note double, rapportée à sa voisine (même
+ * issue, même temps), pour la révéler et la compter à son tour.
+ */
+function pairOf(result: GuessResult): GuessResult {
+  const { pair, ...challenge } = result.challenge
+  return pair ? { ...result, challenge: { ...challenge, ...pair } } : result
+}
 const NO_QUEUE: GameState['queue'] = []
 
 /**
@@ -307,14 +316,32 @@ export function GameScreen({
           fret: state.challenge.fret,
           heart: state.challenge.heart === true,
           loot: state.challenge.loot,
+          // Aura Crusher : note double, sa voisine reliée ; l'onde d'une touche déjà jouée.
+          ...(state.challenge.pair
+            ? {
+                pair: state.challenge.pair,
+                ...(state.pairHalf
+                  ? {
+                      pairTouch: {
+                        which:
+                          state.pairHalf.pc === state.challenge.pc
+                            ? ('main' as const)
+                            : ('pair' as const),
+                        at: state.pairHalf.at,
+                        windowMs: HERO_RULES.auraCrusher.windowMs,
+                      },
+                    }
+                  : {}),
+              }
+            : {}),
           // Triade et parcours de gamme : même langage visuel, vert acide (le
           // parcours vire au violet des boss avec Nail Butcher, voir `SCALE_RUN_BOARD`).
           variant: state.challenge.assist
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
               ? ('triad' as const)
-              : isNightmareNote(state.perks, state.challenge)
-                ? ('nightmare' as const)
+              : state.challenge.pair || isNightmareNote(state.perks, state.challenge)
+                ? ('boss' as const)
                 : ('default' as const),
           // Chaque note de la triade, à son tour, égrène son délai autour du point ;
           // l'anneau vide passe au gris : le « ×2 » est perdu pour cette note.
@@ -395,6 +422,9 @@ export function GameScreen({
       game.events.on('guess', (result) => {
         const answer = answerOf(result)
         if (answer && gameKey) rememberAnswer(gameKey, answer)
+        // Aura Crusher : la voisine d'une note double compte aussi pour sa case.
+        const partner = result.challenge.pair ? answerOf(pairOf(result)) : null
+        if (partner && gameKey) rememberAnswer(gameKey, partner)
       }),
     [game.events, gameKey],
   )
@@ -449,6 +479,10 @@ export function GameScreen({
   const nameTarget = marker ? state.challenge : null
   const nameOpacity = revealing || hinted ? 1 : nameHint
   const sanity = state.perks.hero === 'eater-of-sanity'
+  const pairResult = useMemo(
+    () => (state.lastResult?.challenge.pair ? pairOf(state.lastResult) : null),
+    [state.lastResult],
+  )
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -468,6 +502,8 @@ export function GameScreen({
           {...(hinted ? { color: 'var(--boss-violet)', ink: 'var(--boss-violet-ink)' } : {})}
         />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
+        {/* Aura Crusher : la voisine d'une note double se révèle avec elle. */}
+        <RevealLayer result={pairResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
           layout={layout}
@@ -487,6 +523,7 @@ export function GameScreen({
       nameOpacity,
       hinted,
       sanity,
+      pairResult,
     ],
   )
 

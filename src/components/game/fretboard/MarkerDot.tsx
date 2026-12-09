@@ -40,9 +40,10 @@ interface MarkerDotProps {
   /**
    * `assist` : note du coup de pouce, cerclée d'un anneau ambré (`--assist`) ;
    * `triad` : note d'une triade, nimbée de vert acide et semée d'étincelles (`--triad`) ;
-   * `nightmare` : case fragile de Nightmares Bearer, nimbée du violet des boss (`--boss-violet-glow`).
+   * `boss` : nimbée du violet des boss (`--boss-violet-glow`) : case fragile de
+   * Nightmares Bearer, note double d'Aura Crusher.
    */
-  variant?: 'default' | 'assist' | 'triad' | 'nightmare'
+  variant?: 'default' | 'assist' | 'triad' | 'boss'
   /**
    * Temps imparti pour répondre (ms) : un anneau vert acide se vide autour du
    * point, depuis midi et dans le sens des aiguilles d'une montre. Il renseigne,
@@ -254,9 +255,9 @@ export function MarkerDot({
         />
       )}
       {variant === 'triad' && !reduceMotion && <TriadSparks cx={cx} cy={cy} r={r} />}
-      {variant === 'nightmare' && violetGlowId && (
+      {variant === 'boss' && violetGlowId && (
         <motion.circle
-          data-slot="fretboard-marker-nightmare-glow"
+          data-slot="fretboard-marker-boss-glow"
           cx={cx}
           cy={cy}
           r={r * 3.2}

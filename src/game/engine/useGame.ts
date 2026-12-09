@@ -29,7 +29,7 @@ import {
   tunerCanRetry,
   type Random,
 } from './challenge'
-import { createCluster, heroDraws, heroHints, heroKeyRoot, heroPool, levelPositions } from './hero'
+import { createCluster, createPair, heroDraws, heroHints, heroPool, levelPositions } from './hero'
 import {
   createGameEventBus,
   diffGameEvents,
@@ -110,7 +110,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
   // Avec une partition (ou sur un niveau qui vise les cases fragiles), les
   // notes ordinaires sont tirées parmi ses cases ; en révision, dans la
   // section de cases en cours.
-  // Un héros peut, lui aussi, changer le tirage (tonalité, cases fragiles).
+  // Un héros peut, lui aussi, changer le tirage (cases fragiles).
   const {
     level,
     startedAt,
@@ -119,8 +119,6 @@ export function useGame(options: UseGameOptions = {}): GameController {
     correctCount: drawnCount,
     perks: currentPerks,
   } = state
-  // Aura Crusher : la tonalité suit la dernière note trouvée.
-  const keyRoot = heroKeyRoot(state)
   const makeChallenge = useCallback(
     (
       previous: Challenge | null,
@@ -145,7 +143,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
       // Les cases permises : celles du héros (pondérées), de la partition, ou du niveau.
       let pool: PositionPool
       if (heroDraws(perks)) {
-        pool = heroPool(drawn, tuning, perks, keyRoot)
+        pool = heroPool(drawn, tuning, perks)
       } else {
         const positions: readonly FretPosition[] =
           perks.partition.length > 0 ? perks.partition : perks.focus
@@ -158,18 +156,7 @@ export function useGame(options: UseGameOptions = {}): GameController {
       events.emit('chord', { root: picked.chord.root, tones: picked.chord.tones })
       return { id: ++nextId.current, ...picked.position, pc: picked.pc }
     },
-    [
-      level,
-      startedAt,
-      pausedMs,
-      pausedAt,
-      drawnCount,
-      tuning,
-      random,
-      currentPerks,
-      keyRoot,
-      events,
-    ],
+    [level, startedAt, pausedMs, pausedAt, drawnCount, tuning, random, currentPerks, events],
   )
 
   // Nail Butcher : la triade ouvrira un mode tiré au sort ; sinon, la règle du niveau.
@@ -351,9 +338,21 @@ export function useGame(options: UseGameOptions = {}): GameController {
             random() < rules.chance
           ) {
             const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt, correctCount }, now())
-            const positions = heroPool(drawn, tuning, currentPerks, null).positions
+            const positions = heroPool(drawn, tuning, currentPerks).positions
             const cluster = createCluster(next, positions, tuning, random)
             if (cluster.length > 0) nextQueue = cluster
+          }
+          // Aura Crusher : la note peut devenir double, sa voisine à jouer en même temps.
+          if (
+            currentPerks.hero === 'aura-crusher' &&
+            !assist &&
+            !next.heart &&
+            !next.loot &&
+            random() < HERO_RULES.auraCrusher.chance
+          ) {
+            const drawn = drawLevel({ level, startedAt, pausedMs, pausedAt, correctCount }, now())
+            const pair = createPair(next, levelPositions(drawn, tuning), tuning, random)
+            if (pair) next = { ...next, pair }
           }
         }
       }

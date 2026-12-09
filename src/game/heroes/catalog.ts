@@ -33,6 +33,7 @@ const seconds = (ms: number) => `${Math.round(ms / 100) / 10}`.replace('.', ',')
 
 const {
   nailButcher,
+  auraCrusher,
   fleshSacrificer,
   hopeSmasher,
   eaterOfSanity,
@@ -63,9 +64,8 @@ export const HEROES: readonly HeroInfo[] = [
     id: 'aura-crusher',
     name: 'Aura Crusher',
     tier: 2,
-    power: 'Bonus de tonalité',
-    effect:
-      'Chaque note suit la tonalité majeure de la dernière note trouvée : trouve un Sol, la suivante sera dans Sol majeur. La tonalité s’affiche dans le bandeau.',
+    power: 'Notes doubles',
+    effect: `Une note peut devenir double (${Math.round(auraCrusher.chance * 100)} % des cas) : sa voisine, sur la corde d’à côté et à ${auraCrusher.maxFretStep} cases au plus, naturelle ou dièse comme elle, s’allume elle aussi en violet. Joue les deux ensemble, à ${seconds(auraCrusher.windowMs)} s d’écart au plus : réussie, la note double vaut ${auraCrusher.pairPoints.toLocaleString('fr-FR')} points.`,
   },
   {
     id: 'flesh-sacrificer',
