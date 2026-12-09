@@ -72,14 +72,14 @@ export const HEROES: readonly HeroInfo[] = [
     name: 'Flesh Sacrificer',
     tier: 3,
     power: 'Notes groupées',
-    effect: `Les notes peuvent arriver en grappe (${Math.round(fleshSacrificer.chance * 100)} % des cas) : ${fleshSacrificer.size} notes proches, à jouer dans l’ordre, les suivantes visibles d’avance.`,
+    effect: `Les notes peuvent arriver en grappe (${Math.round(fleshSacrificer.chance * 100)} % des cas) : ${fleshSacrificer.size} notes proches, chacune sur la même corde ou une voisine et à un ton au plus de la précédente, à jouer dans l’ordre, les suivantes visibles d’avance dans un halo violet.`,
   },
   {
     id: 'hope-smasher',
     name: 'Hope Smasher',
     tier: 4,
-    power: 'Dièses révélés',
-    effect: `Tant que ton temps de réaction moyen dépasse ${seconds(hopeSmasher.averageAboveMs)} s dans la partie, un dièse à trouver affiche son nom une fois sur trois.`,
+    power: 'Faiblesses révélées',
+    effect: `Tes ${hopeSmasher.notes} notes les moins mémorisées ont ${Math.round(hopeSmasher.chance * 100)} % de chances d’apparaître révélées, leur nom inscrit sur le manche ; ainsi révélées, elles ne rapportent que ${Math.round(hopeSmasher.scoreFactor * 100)} % des points.`,
   },
   {
     id: 'eater-of-sanity',
@@ -93,7 +93,7 @@ export const HEROES: readonly HeroInfo[] = [
     name: 'Nightmares Bearer',
     tier: 6,
     power: 'Cauchemars récurrents',
-    effect: `Tes ${nightmaresBearer.notes} notes les moins mémorisées sortent ${nightmaresBearer.weight === 2 ? 'deux' : nightmaresBearer.weight} fois plus souvent, et rapportent ${percent(nightmaresBearer.scoreFactor)}.`,
+    effect: `Tes ${nightmaresBearer.notes} notes les moins mémorisées, nimbées de violet, sortent ${nightmaresBearer.weight === 2 ? 'deux' : nightmaresBearer.weight} fois plus souvent, et rapportent ${percent(nightmaresBearer.scoreFactor)}.`,
   },
   {
     id: 'malignant-monstrosity',

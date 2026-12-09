@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
-import { SCORING } from '@/game/config'
+import { HERO_RULES, SCORING } from '@/game/config'
 import type { GuessResult } from '@/game/engine/types'
-import { isCriticalHit, scorePopMotion, scorePopTone } from '../score-pop'
+import {
+  isCriticalHit,
+  sanityColor,
+  sanityIntensity,
+  scorePopMotion,
+  scorePopTone,
+} from '../score-pop'
 
 function answer(overrides: Partial<GuessResult> = {}): GuessResult {
   return {
@@ -73,5 +79,27 @@ describe('nombres flottants', () => {
   it('gardent une taille lisible sur un petit repère', () => {
     expect(scorePopMotion(1, 6, 'scale').fontSize).toBeGreaterThanOrEqual(13)
     expect(scorePopMotion(1, 200, 'crit').fontSize).toBeLessThanOrEqual(56)
+  })
+})
+
+describe('Eater of Sanity : violet gradué', () => {
+  const { zeroAboveMs } = HERO_RULES.eaterOfSanity
+  it('va du plus intense au critique au plus fade au seuil', () => {
+    expect(sanityIntensity(SCORING.criticalMs)).toBe(1)
+    expect(sanityIntensity(200)).toBe(1)
+    expect(sanityIntensity(zeroAboveMs)).toBe(0)
+    expect(sanityIntensity(zeroAboveMs + 500)).toBe(0)
+    expect(sanityIntensity(null)).toBe(0)
+    const middle = (SCORING.criticalMs + zeroAboveMs) / 2
+    expect(sanityIntensity(middle)).toBeCloseTo(0.5)
+    expect(sanityIntensity(800)).toBeGreaterThan(sanityIntensity(1500))
+  })
+
+  it('mêle les jetons fade et intense du violet des boss', () => {
+    expect(sanityColor(1)).toBe(
+      'color-mix(in oklch, var(--boss-violet-vivid) 100%, var(--boss-violet-faint))',
+    )
+    expect(sanityColor(0.25)).toContain('var(--boss-violet-vivid) 25%')
+    expect(sanityColor(-1)).toContain('var(--boss-violet-vivid) 0%')
   })
 })

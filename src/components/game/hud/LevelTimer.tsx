@@ -92,7 +92,7 @@ export function LevelTimer({
           boosted
             ? 'text-assist'
             : paused
-              ? 'text-triad'
+              ? 'text-scale-run'
               : critical
                 ? 'text-hud-time-critical'
                 : 'text-foreground',

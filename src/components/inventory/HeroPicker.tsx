@@ -142,7 +142,7 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
               className={cn(
                 'flex w-40 shrink-0 snap-start flex-col gap-2 rounded-xl border bg-card p-3 text-left transition-[border-color,box-shadow,opacity] outline-none focus-visible:ring-2 focus-visible:ring-ring',
                 checked
-                  ? 'border-boss-life shadow-[0_0_0_1px_var(--boss-life),0_0_18px_-4px_var(--boss-life)]'
+                  ? 'border-boss-violet shadow-[0_0_0_1px_var(--boss-violet),0_0_18px_-4px_var(--boss-violet)]'
                   : 'hover:border-foreground/40',
                 !hero.unlocked && 'opacity-55',
                 preview === hero.id && 'opacity-80 ring-1 ring-foreground/30',
@@ -153,7 +153,7 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
                   className={cn(
                     'grid size-9 place-items-center rounded-lg',
                     hero.unlocked && hero.tier > 0
-                      ? 'bg-boss-life text-background'
+                      ? 'bg-boss-violet text-background'
                       : 'bg-secondary text-secondary-foreground',
                   )}
                 >

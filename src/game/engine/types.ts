@@ -23,7 +23,7 @@ export interface Challenge {
   scale?: boolean
   /** Tuner : note ratée revenue à l'octave supérieure (`up`) ou inférieure (`down`). */
   octave?: 'up' | 'down'
-  /** Hope Smasher : le nom de la note (un dièse) s'affiche sur le manche. */
+  /** Hope Smasher : case fragile révélée, son nom inscrit sur le manche ; elle rapporte moins. */
   hint?: true
   /** Partie à vies : un petit cœur gravite autour de la note ; trouvée, elle rend une vie. */
   heart?: true

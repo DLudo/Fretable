@@ -73,7 +73,7 @@ export function ActiveItems({
       className={cn('flex flex-wrap gap-1.5 text-xs', className)}
     >
       {hero && (
-        <li className="inline-flex items-center gap-1 rounded-full bg-boss-life px-2 py-0.5 font-medium text-background">
+        <li className="inline-flex items-center gap-1 rounded-full bg-boss-violet px-2 py-0.5 font-medium text-background">
           <Skull aria-hidden className="size-3.5" />
           {hero.name} : {hero.power.toLowerCase()}
         </li>

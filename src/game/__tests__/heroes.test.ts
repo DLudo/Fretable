@@ -8,6 +8,8 @@ import {
   heroHints,
   heroKeyRoot,
   heroPool,
+  isClusterStep,
+  isNightmareNote,
   levelPositions,
 } from '@/game/engine/hero'
 import { noteWindowFor } from '@/game/engine/modifiers'
@@ -15,13 +17,7 @@ import { retainedScore } from '@/game/engine/rating'
 import { gameReducer } from '@/game/engine/reducer'
 import { noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
-import {
-  NO_PERKS,
-  type Challenge,
-  type GameState,
-  type GuessResult,
-  type Perks,
-} from '@/game/engine/types'
+import { NO_PERKS, type Challenge, type GameState, type Perks } from '@/game/engine/types'
 import {
   chooseHero,
   HEROES,
@@ -31,7 +27,7 @@ import {
   unlockHeroForTesting,
 } from '@/game/heroes'
 import { LEVELS, WORLDS } from '@/game/levels/levels'
-import { isSharp, type PitchClass } from '@/game/music/notes'
+import type { PitchClass } from '@/game/music/notes'
 import { scaleBoxes, scaleKindsFor, scaleName, scalePitchClasses } from '@/game/music/scales'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { bossBeaten, EMPTY_PROGRESS, recordBossWin } from '@/game/progress'
@@ -179,7 +175,24 @@ describe('Flesh Sacrificer : notes groupées', () => {
       )
       const pcs = [anchor.pc, ...cluster.map((p) => pitchClassAt(tuning, p.stringIndex, p.fret))]
       pcs.slice(1).forEach((pc, i) => expect(pc).not.toBe(pcs[i]))
+      // Chaque note suit la précédente de près : même corde ou voisine, un ton au plus.
+      const path = [anchor, ...cluster]
+      path.slice(1).forEach((p, i) => {
+        expect(Math.abs(p.stringIndex - path[i].stringIndex)).toBeLessThanOrEqual(1)
+        expect(Math.abs(p.fret - path[i].fret)).toBeLessThanOrEqual(2)
+      })
     }
+  })
+
+  it('n’enchaîne que sur la même corde ou une voisine, à un ton au plus', () => {
+    const at = { stringIndex: 2, fret: 5 }
+    expect(isClusterStep(at, { stringIndex: 3, fret: 5 })).toBe(true)
+    expect(isClusterStep(at, { stringIndex: 1, fret: 7 })).toBe(true)
+    expect(isClusterStep(at, { stringIndex: 2, fret: 3 })).toBe(true)
+    // Deux cordes plus loin, ou un ton et demi : trop loin.
+    expect(isClusterStep(at, { stringIndex: 4, fret: 5 })).toBe(false)
+    expect(isClusterStep(at, { stringIndex: 2, fret: 8 })).toBe(false)
+    expect(isClusterStep(at, { stringIndex: 3, fret: 2 })).toBe(false)
   })
 
   it('garde la file jusqu’au bout, et bloque les triades pendant ce temps', () => {
@@ -214,33 +227,50 @@ describe('Flesh Sacrificer : notes groupées', () => {
   })
 })
 
-describe('Hope Smasher : dièses révélés', () => {
-  const slow = (pc: PitchClass, reactionMs: number): GuessResult =>
-    ({ correct: true, reactionMs, challenge: { pc } }) as GuessResult
-  const sharp = note(9, 0, 2) // Fa♯
-  it('révèle un dièse, une fois sur trois, quand la moyenne dépasse 4 s', () => {
-    expect(isSharp(sharp.pc)).toBe(true)
-    const hero = perks({ hero: 'hope-smasher' })
-    const results = [slow(0, 4500), slow(2, 4800)]
-    expect(heroHints(hero, results, sharp, 0.2)).toBe(true)
-    expect(heroHints(hero, results, sharp, 0.5)).toBe(false)
-    // Une note naturelle, jamais.
-    expect(heroHints(hero, results, note(9, 0, 3), 0)).toBe(false)
-    // Joueur rapide : rien.
-    expect(heroHints(hero, [slow(0, 2000), slow(2, 2500)], sharp, 0)).toBe(false)
-    // Une seule réponse : trop tôt pour juger.
-    expect(heroHints(hero, [slow(0, 9000)], sharp, 0)).toBe(false)
-    expect(heroHints(perks({}), results, sharp, 0)).toBe(false)
+describe('Hope Smasher : faiblesses révélées', () => {
+  const weak = [
+    { stringIndex: 0, fret: 2 },
+    { stringIndex: 5, fret: 12 },
+  ]
+  const hero = perks({ hero: 'hope-smasher', heroFocus: weak })
+
+  it('retient les cases les plus fragiles du joueur', () => {
+    const level = LEVELS.find((l) => l.id === 'string-0')!
+    const perksOf = heroPerksFor('hope-smasher', level, EMPTY_STATS)
+    expect(perksOf.heroFocus).toHaveLength(HERO_RULES.hopeSmasher.notes)
+    expect(perksOf.ringMs).toBeNull()
+  })
+
+  it('révèle une case fragile une fois sur deux, jamais une autre', () => {
+    expect(heroHints(hero, note(9, 0, 2), 0.4)).toBe(true)
+    expect(heroHints(hero, note(9, 0, 2), 0.6)).toBe(false)
+    // Une case bien mémorisée, jamais.
+    expect(heroHints(hero, note(9, 0, 3), 0)).toBe(false)
+    // Ni triade, ni parcours de gamme, ni coup de pouce.
+    expect(heroHints(hero, note(9, 0, 2, { triad: true }), 0)).toBe(false)
+    expect(heroHints(hero, note(9, 0, 2, { scale: true }), 0)).toBe(false)
+    expect(heroHints(hero, note(9, 0, 2, { assist: true }), 0)).toBe(false)
+    expect(heroHints(perks({ heroFocus: weak }), note(9, 0, 2), 0)).toBe(false)
+  })
+
+  it('ne verse que 25 % des points d’une note révélée', () => {
+    let s = started({ hero: 'hope-smasher', heroFocus: weak }, note(1, 0, 2, { hint: true }))
+    s = answer(s, 900) // 600 points au barème
+    expect(s.lastResult!.points).toBe(Math.round(600 * HERO_RULES.hopeSmasher.scoreFactor))
+    // Les étoiles, elles, ignorent le facteur du héros.
+    expect(retainedScore(s.results)).toBe(600)
+    // Même case fragile, mais pas révélée : tous ses points.
+    expect(heroFactor(hero, note(2, 0, 2), 900, { assisted: false })).toBe(1)
   })
 })
 
 describe('Eater of Sanity : tout ou rien', () => {
-  it('fait monter le score de 30 %, sauf les notes trouvées en plus de 3 s', () => {
+  it('fait monter le score de 30 %, sauf les notes trouvées en plus de 2 s', () => {
     let s = started({ hero: 'eater-of-sanity' })
     s = answer(s, 900) // 600 points au barème
     expect(s.lastResult!.points).toBe(Math.round(600 * HERO_RULES.eaterOfSanity.scoreFactor))
     s = gameReducer(s, { type: 'next', challenge: note(2, 1, 1), now: 4000 })
-    s = answer(s, 3200)
+    s = answer(s, 2200) // au-delà de 2 s : rien
     expect(s.lastResult!.correct).toBe(true)
     expect(s.lastResult!.points).toBe(0)
     // Les étoiles se jugent sans le +30 % (la note annulée ne vaut rien).
@@ -260,6 +290,21 @@ describe('Nightmares Bearer : cauchemars récurrents', () => {
     expect(pool.weights.filter((w) => w === 2)).toHaveLength(2)
     expect(heroFactor(hero, note(1, 0, 1), 900, { assisted: false })).toBe(1.3)
     expect(heroFactor(hero, note(1, 0, 2), 900, { assisted: false })).toBe(1)
+  })
+
+  it('désigne les notes fragiles ordinaires, que le manche nimbe de violet', () => {
+    const hero = perks({ hero: 'nightmares-bearer', heroFocus: weak })
+    expect(isNightmareNote(hero, note(1, 0, 1))).toBe(true)
+    expect(isNightmareNote(hero, note(1, 5, 12))).toBe(true)
+    expect(isNightmareNote(hero, note(1, 0, 2))).toBe(false)
+    // Ni triade, ni parcours de gamme, ni coup de pouce : ils ne rapportent pas plus.
+    expect(isNightmareNote(hero, note(1, 0, 1, { triad: true }))).toBe(false)
+    expect(isNightmareNote(hero, note(1, 0, 1, { scale: true }))).toBe(false)
+    expect(isNightmareNote(hero, note(1, 0, 1, { assist: true }))).toBe(false)
+    // Mêmes cases, autre héros : rien.
+    expect(
+      isNightmareNote(perks({ hero: 'mentor-of-satan', heroFocus: weak }), note(1, 0, 1)),
+    ).toBe(false)
   })
 
   it('tire les notes fragiles environ deux fois plus souvent', () => {

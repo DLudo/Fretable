@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 
 import { RevealLayer } from '@/effects'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
@@ -9,6 +17,7 @@ import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
+import { isNightmareNote } from '@/game/engine/hero'
 import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
@@ -50,6 +59,17 @@ import { useBoardImpact } from './useBoardImpact'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
 const NO_QUEUE: GameState['queue'] = []
+
+/**
+ * Parcours de gamme : le manche (point à deviner, notes en filigrane) troque
+ * le vert de la triade contre les couleurs du parcours, violettes avec Nail
+ * Butcher (`--scale-run`, voir `src/theme/tokens.css`).
+ */
+const SCALE_RUN_BOARD = {
+  '--triad': 'var(--scale-run)',
+  '--triad-foreground': 'var(--scale-run-foreground)',
+  '--triad-glow': 'var(--scale-run-glow)',
+} as CSSProperties
 
 /**
  * Suite d'une partie gagnée (« Suivant ») : l'écran du monde, ouvert sur
@@ -279,12 +299,15 @@ export function GameScreen({
           fret: state.challenge.fret,
           heart: state.challenge.heart === true,
           loot: state.challenge.loot,
-          // Triade et parcours de gamme : même langage visuel, vert acide.
+          // Triade et parcours de gamme : même langage visuel, vert acide (le
+          // parcours vire au violet des boss avec Nail Butcher, voir `SCALE_RUN_BOARD`).
           variant: state.challenge.assist
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
               ? ('triad' as const)
-              : ('default' as const),
+              : isNightmareNote(state.perks, state.challenge)
+                ? ('nightmare' as const)
+                : ('default' as const),
           // Chaque note de la triade, à son tour, égrène son délai autour du point ;
           // l'anneau vide passe au gris : le « ×2 » est perdu pour cette note.
           ...(state.challenge.triad && state.triad
@@ -338,13 +361,14 @@ export function GameScreen({
         ]
       })
     }
-    // Grappe (Flesh Sacrificer) : les notes qui suivent attendent en filigrane.
+    // Grappe (Flesh Sacrificer) : les notes qui suivent attendent en filigrane,
+    // nimbées du violet des boss.
     if (!triad && queue.length > 0) {
       return queue.map((note) => ({
         key: `${note.stringIndex}:${note.fret}`,
         stringIndex: note.stringIndex,
         fret: note.fret,
-        tone: 'plain' as const,
+        tone: 'cluster' as const,
       }))
     }
     if (!triad) return NO_GHOSTS
@@ -412,9 +436,11 @@ export function GameScreen({
   // Initiation : le nom de la note à trouver, à l'opacité que lui laissent les réussites.
   const nameHint = nameHints && markerKey !== null ? hintOpacityAt(hints, markerKey) : 0
   // Nom de la note à trouver, sur sa case : en entier pendant les cordes neuves
-  // et pour le dièse d'Hope Smasher, estompé selon l'initiation sinon.
+  // et pour la case fragile d'Hope Smasher (dans le violet des boss), estompé
+  // selon l'initiation sinon.
   const nameTarget = marker ? state.challenge : null
   const nameOpacity = revealing || hinted ? 1 : nameHint
+  const sanity = state.perks.hero === 'eater-of-sanity'
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -424,13 +450,14 @@ export function GameScreen({
           projection={projection}
           config={auraConfig}
         />
-        {/* Cordes neuves, dièse d'Hope Smasher, initiation : le nom de la note à trouver. */}
+        {/* Cordes neuves, case fragile d'Hope Smasher, initiation : le nom de la note à trouver. */}
         <NoteNamesLayer
           visible={nameOpacity > 0}
           layout={layout}
           projection={projection}
           target={nameTarget}
           opacity={nameOpacity}
+          {...(hinted ? { color: 'var(--boss-violet)', ink: 'var(--boss-violet-ink)' } : {})}
         />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
@@ -438,14 +465,29 @@ export function GameScreen({
           layout={layout}
           projection={projection}
           boost={scoreBoost}
+          sanity={sanity}
         />
       </>
     ),
-    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, nameTarget, nameOpacity],
+    [
+      comboActive,
+      auraConfig,
+      state.lastResult,
+      layout,
+      scoreBoost,
+      nameTarget,
+      nameOpacity,
+      hinted,
+      sanity,
+    ],
   )
 
   return (
-    <div data-slot="game-screen" className={cn('flex h-dvh flex-col overflow-hidden', className)}>
+    <div
+      data-slot="game-screen"
+      data-hero={state.perks.hero === 'none' ? undefined : state.perks.hero}
+      className={cn('flex h-dvh flex-col overflow-hidden', className)}
+    >
       <LevelHud
         state={state}
         triadBoost={ringRunning}
@@ -464,7 +506,9 @@ export function GameScreen({
           data-slot="game-board"
           data-combo={tier ?? undefined}
           className="relative w-full"
-          style={{ maxWidth: boardMaxWidth }}
+          style={
+            run ? { maxWidth: boardMaxWidth, ...SCALE_RUN_BOARD } : { maxWidth: boardMaxWidth }
+          }
         >
           <Fretboard layout={layout} marker={marker} ghosts={ghosts} overlay={overlay} />
           <StartCountdown state={state} />

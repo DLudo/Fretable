@@ -357,11 +357,8 @@ export function useGame(options: UseGameOptions = {}): GameController {
           }
         }
       }
-      // Hope Smasher : un dièse peut afficher son nom.
-      if (
-        currentPerks.hero === 'hope-smasher' &&
-        heroHints(currentPerks, results, next, random())
-      ) {
+      // Hope Smasher : une case fragile peut apparaître révélée.
+      if (currentPerks.hero === 'hope-smasher' && heroHints(currentPerks, next, random())) {
         next = { ...next, hint: true }
       }
       dispatch({

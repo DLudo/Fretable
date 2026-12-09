@@ -14,7 +14,14 @@ import type { GuessResult } from '@/game/engine/types'
 import type { NeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { ease } from '@/theme/motion'
-import { scorePopMotion, scorePopTone, type ScorePopMotion, type ScorePopTone } from './score-pop'
+import {
+  sanityColor,
+  sanityIntensity,
+  scorePopMotion,
+  scorePopTone,
+  type ScorePopMotion,
+  type ScorePopTone,
+} from './score-pop'
 
 export interface ScorePopLayerProps {
   /** Dernière tentative : chaque bonne réponse fait jaillir ses points ; `null` (nouvelle partie) efface tout. */
@@ -28,6 +35,12 @@ export interface ScorePopLayerProps {
   boost?: number
   /** Teinte d'une réponse (par défaut `scorePopTone`) : le boss y ajoute ses notes bonus. */
   toneOf?: (result: GuessResult) => ScorePopTone
+  /**
+   * Eater of Sanity : chaque nombre se teinte du violet des boss, d'autant plus
+   * intense que la réponse fut vive, et d'autant plus fade qu'elle approche du
+   * seuil où la note ne vaut plus rien (voir `sanityIntensity`).
+   */
+  sanity?: boolean
 }
 
 interface Pop {
@@ -39,6 +52,8 @@ interface Pop {
   tone: ScorePopTone
   /** Lampes en surchauffe : halo orangé. */
   heated: boolean
+  /** Eater of Sanity : intensité du violet (de 0, fade, à 1, intense) ; `null` sans ce héros. */
+  sanity: number | null
   motion: ScorePopMotion
 }
 
@@ -54,7 +69,7 @@ const TONE_STYLE: Record<ScorePopTone, CSSProperties> = {
   fire: { color: 'var(--combo-fire)' },
   combo: { color: 'color-mix(in oklab, var(--combo) 78%, white)' },
   triad: { color: 'var(--triad)' },
-  scale: { color: 'var(--triad)' },
+  scale: { color: 'var(--scale-run)' },
   assist: { color: 'var(--assist)' },
   normal: { color: 'var(--foreground)' },
 }
@@ -67,9 +82,32 @@ const CRIT_FILTER = `${OUTLINE} drop-shadow(0 0 12px var(--combo-fire-glow))`
 const HEAT_FILTER = `${OUTLINE} drop-shadow(0 0 4px var(--combo-fire)) drop-shadow(0 0 12px var(--combo-fire-glow))`
 const HEATED_CRIT_FILTER = `${OUTLINE} drop-shadow(0 0 6px var(--combo-fire)) drop-shadow(0 0 22px var(--combo-fire-glow))`
 
-function popFilter(crit: boolean, heated: boolean): string {
+/** Eater of Sanity : critique, un dégradé violet en fusion, du plus clair au plus profond. */
+const SANITY_CRIT_STYLE: CSSProperties = {
+  backgroundImage:
+    'linear-gradient(180deg, var(--boss-violet-faint) 10%, var(--boss-violet-vivid) 50%, var(--boss-violet-glow) 92%)',
+  backgroundClip: 'text',
+  WebkitBackgroundClip: 'text',
+  color: 'transparent',
+}
+
+/** Eater of Sanity : halo violet, ample et dense sur une réponse vive, à peine visible près du seuil. */
+function sanityFilter(intensity: number, crit: boolean): string {
+  const blur = crit ? 14 : Math.round(3 + 9 * intensity)
+  const density = crit ? 85 : Math.round(20 + 60 * intensity)
+  return `${OUTLINE} drop-shadow(0 0 ${blur}px color-mix(in oklab, var(--boss-violet-glow) ${density}%, transparent))`
+}
+
+function popFilter(crit: boolean, heated: boolean, sanity: number | null): string {
   if (heated) return crit ? HEATED_CRIT_FILTER : HEAT_FILTER
+  if (sanity !== null) return sanityFilter(sanity, crit)
   return crit ? CRIT_FILTER : OUTLINE
+}
+
+/** Couleur du chiffre : celle de sa teinte, ou le violet d'Eater of Sanity. */
+function popStyle(tone: ScorePopTone, sanity: number | null): CSSProperties {
+  if (sanity === null) return TONE_STYLE[tone]
+  return tone === 'crit' ? SANITY_CRIT_STYLE : { color: sanityColor(sanity) }
 }
 
 /**
@@ -98,8 +136,9 @@ function useHeadroom() {
  * Nombres flottants, à la manière des dégâts infligés à un monstre dans un
  * MMORPG : chaque bonne réponse fait jaillir ses points au-dessus de la note,
  * qui montent en s'écartant puis s'effacent. Un coup critique (0,5 s ou moins)
- * s'abat plus gros, doré, incliné, coiffé de « Critique ». Purement décoratif :
- * le score se lit dans le HUD.
+ * s'abat plus gros, doré, incliné, coiffé de « Critique ». Avec Eater of Sanity,
+ * tous virent au violet des boss, gradué selon le temps de réaction. Purement
+ * décoratif : le score se lit dans le HUD.
  */
 export function ScorePopLayer({
   result,
@@ -107,6 +146,7 @@ export function ScorePopLayer({
   projection,
   boost = 1,
   toneOf = scorePopTone,
+  sanity = false,
 }: ScorePopLayerProps): ReactNode {
   const reducedMotion = useReducedMotion() ?? false
   const [pops, setPops] = useState<Pop[]>([])
@@ -134,6 +174,7 @@ export function ScorePopLayer({
         value: result.points * boost,
         tone,
         heated: boost > 1,
+        sanity: sanity ? sanityIntensity(result.reactionMs) : null,
         motion: scorePopMotion(result.id, markerSize, tone, headroom + y),
       }
       setPops((list) => [...list, pop])
@@ -167,7 +208,7 @@ function ScorePop({
   reducedMotion: boolean
   onDone: (id: number) => void
 }) {
-  const { x, y, value, tone, heated, motion: path } = pop
+  const { x, y, value, tone, heated, sanity, motion: path } = pop
   const crit = tone === 'crit'
   const done = () => onDone(pop.id)
   const { durationS } = path
@@ -198,6 +239,7 @@ function ScorePop({
       data-slot="score-pop"
       data-tone={tone}
       data-heated={heated || undefined}
+      data-sanity={sanity ?? undefined}
       className="absolute size-0 overflow-visible"
       style={{ left: x, top: y }}
       {...flight}
@@ -211,7 +253,7 @@ function ScorePop({
       <motion.span
         data-slot="score-pop-value"
         className="absolute bottom-0 left-0 flex -translate-x-1/2 flex-col items-center leading-none font-black tracking-tight whitespace-nowrap tabular-nums"
-        style={{ fontSize: path.fontSize, filter: popFilter(crit, heated) }}
+        style={{ fontSize: path.fontSize, filter: popFilter(crit, heated, sanity) }}
         {...burst}
         transition={{
           duration: durationS,
@@ -223,12 +265,12 @@ function ScorePop({
           <span
             data-slot="score-pop-crit"
             className="mb-[0.12em] text-[0.36em] font-extrabold tracking-[0.2em] uppercase"
-            style={{ color: 'var(--coin)' }}
+            style={{ color: sanity === null ? 'var(--coin)' : 'var(--boss-violet-vivid)' }}
           >
             Critique
           </span>
         )}
-        <span style={TONE_STYLE[tone]}>{formatScore(value)}</span>
+        <span style={popStyle(tone, sanity)}>{formatScore(value)}</span>
       </motion.span>
     </motion.div>
   )

@@ -85,7 +85,7 @@ function UnlockScene({
           <motion.div
             key="chest"
             aria-hidden
-            className="grid size-32 place-items-center rounded-3xl border-2 border-boss-life bg-card shadow-[0_0_16px_-4px_var(--boss-life)]"
+            className="grid size-32 place-items-center rounded-3xl border-2 border-boss-violet bg-card shadow-[0_0_16px_-4px_var(--boss-violet)]"
             initial={{ scale: 0.3, opacity: 0 }}
             animate={{
               scale: [1, 1.04, 0.97, 1.08, 0.95, 1.14],
@@ -95,7 +95,7 @@ function UnlockScene({
             exit={{ scale: 1.6, opacity: 0, transition: { duration: 0.18, ease: ease.inQuad } }}
             transition={{ duration: CHARGE_MS / 1000, ease: 'easeIn' }}
           >
-            <Sparkles className="size-12 text-boss-life" />
+            <Sparkles className="size-12 text-boss-violet" />
           </motion.div>
         ) : (
           <motion.div
@@ -106,16 +106,16 @@ function UnlockScene({
             animate={{ scale: 1, opacity: 1, rotate: 0 }}
             transition={reduceMotion ? { duration: 0.2 } : spring.bouncy}
           >
-            <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-3 overflow-y-auto rounded-2xl border-2 border-boss-life bg-card px-6 pt-7 pb-6 text-center short:gap-1.5 short:pt-4 short:pb-4 shadow-[0_0_0_1px_var(--boss-life),0_0_20px_-6px_var(--boss-life)]">
+            <div className="relative flex max-h-[calc(100dvh-2rem)] flex-col items-center gap-3 overflow-y-auto rounded-2xl border-2 border-boss-violet bg-card px-6 pt-7 pb-6 text-center short:gap-1.5 short:pt-4 short:pb-4 shadow-[0_0_0_1px_var(--boss-violet),0_0_20px_-6px_var(--boss-violet)]">
               <motion.span
-                className="grid size-16 shrink-0 place-items-center rounded-2xl bg-boss-life text-background short:size-10"
+                className="grid size-16 shrink-0 place-items-center rounded-2xl bg-boss-violet text-background short:size-10"
                 initial={reduceMotion ? false : { scale: 0, rotate: -90 }}
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ ...spring.pop, delay: 0.15 }}
               >
                 <Skull aria-hidden className="size-9 short:size-6" />
               </motion.span>
-              <p className="text-xs font-semibold tracking-[0.2em] text-boss-life uppercase">
+              <p className="text-xs font-semibold tracking-[0.2em] text-boss-violet uppercase">
                 Nouveau héros débloqué
               </p>
               <h2 id={titleId} className="text-3xl leading-none font-bold short:text-2xl">
@@ -161,7 +161,7 @@ function ContourBurst({ target }: { target: RefObject<HTMLDivElement | null> }) 
     const ctx = el?.getContext('2d')
     if (!el || !ctx) return
     const style = getComputedStyle(document.documentElement)
-    const violet = style.getPropertyValue('--boss-life').trim() || '#a855f7'
+    const violet = style.getPropertyValue('--boss-violet').trim() || '#a855f7'
     const palette = [violet, violet, '#ffd166', '#ffffff', '#ff7ab6']
     // Résolution simple : des points flous à 1× ne se voient pas, et coûtent quatre fois moins.
     const dpr = 1

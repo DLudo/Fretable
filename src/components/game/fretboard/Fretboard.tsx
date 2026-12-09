@@ -21,8 +21,11 @@ export interface FretboardMarker {
   stringIndex: number
   /** Case (1 à 12). */
   fret: number
-  /** `assist` : note du coup de pouce, cerclée d'ambre ; `triad` : note d'une triade, en vert acide. */
-  variant?: 'default' | 'assist' | 'triad'
+  /**
+   * `assist` : note du coup de pouce, cerclée d'ambre ; `triad` : note d'une triade, en vert acide ;
+   * `nightmare` : case fragile de Nightmares Bearer, nimbée du violet des boss.
+   */
+  variant?: 'default' | 'assist' | 'triad' | 'nightmare'
   /** Temps imparti pour répondre (ms) : un anneau se vide autour du point. */
   countdownMs?: number
   /** Échéance de ce délai, sur l'horloge `performance.now()` (défaut : au montage + `countdownMs`). */
@@ -113,6 +116,7 @@ export function Fretboard({
   const position = marker ? layout.position(marker.stringIndex, marker.fret) : null
   const haloId = `${uid}-marker-halo`
   const triadGlowId = `${uid}-triad-glow`
+  const violetGlowId = `${uid}-violet-glow`
 
   // Repère recouvert par le point à deviner : estompé, puis rétabli quand il
   // repart. Les notes en filigrane, petits cercles évidés posés sur les cordes,
@@ -154,6 +158,13 @@ export function Fretboard({
               <stop offset={0.25} style={{ stopColor: 'var(--triad-glow)', stopOpacity: 1 }} />
               <stop offset={1} style={{ stopColor: 'var(--triad-glow)', stopOpacity: 0 }} />
             </radialGradient>
+            <radialGradient id={violetGlowId}>
+              <stop
+                offset={0.25}
+                style={{ stopColor: 'var(--boss-violet-glow)', stopOpacity: 1 }}
+              />
+              <stop offset={1} style={{ stopColor: 'var(--boss-violet-glow)', stopOpacity: 0 }} />
+            </radialGradient>
           </defs>
           <g data-slot="fretboard-ghosts">
             <AnimatePresence>
@@ -167,6 +178,7 @@ export function Fretboard({
                     r={layout.markerRadius}
                     tone={ghost.tone}
                     triadGlowId={triadGlowId}
+                    violetGlowId={violetGlowId}
                     delay={ghost.delay}
                     reduceMotion={reduceMotion}
                   />
@@ -183,6 +195,7 @@ export function Fretboard({
                 r={layout.markerRadius}
                 haloId={haloId}
                 triadGlowId={triadGlowId}
+                violetGlowId={violetGlowId}
                 variant={marker.variant}
                 countdownMs={marker.countdownMs}
                 countdownEndsAt={marker.countdownEndsAt}

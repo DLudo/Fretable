@@ -20,14 +20,21 @@ export interface NoteNamesLayerProps {
   target: FretPosition | null
   /** Opacité visée du nom (initiation : il s'estompe à mesure des réussites). */
   opacity?: number
+  /**
+   * Couleurs de la pastille et de son texte (expressions CSS), celles du
+   * repère par défaut ; Hope Smasher y met le violet des boss.
+   */
+  color?: string
+  ink?: string
 }
 
 /**
  * Nom de la note à deviner, inscrit sur sa case : l'étiquette du cœur d'un
  * impact de frappe (même pastille, même taille), à la couleur du repère. Il
  * surgit à chaque nouvelle note. Sert l'initiation (nom qui s'estompe case par
- * case), le dièse d'Hope Smasher et les cordes neuves. Calque HTML posé sur le
- * manche (voir `Fretboard.overlay`), sans capter les clics.
+ * case), la case fragile d'Hope Smasher (en violet) et les cordes neuves.
+ * Calque HTML posé sur le manche (voir `Fretboard.overlay`), sans capter les
+ * clics.
  */
 export function NoteNamesLayer({
   visible,
@@ -35,6 +42,8 @@ export function NoteNamesLayer({
   projection,
   target,
   opacity = 1,
+  color = 'var(--marker)',
+  ink = 'var(--background)',
 }: NoteNamesLayerProps): ReactNode {
   const reduceMotion = useReducedMotion()
   const stringIndex = target?.stringIndex ?? null
@@ -77,7 +86,7 @@ export function NoteNamesLayer({
             <span className={cn(REVEAL_CENTERED, 'z-10 w-max')} style={{ fontSize }}>
               <motion.span
                 className={REVEAL_PILL}
-                style={revealPillStyle('var(--marker)', 'var(--background)', 14, 45)}
+                style={revealPillStyle(color, ink, 14, 45)}
                 initial={reduceMotion ? false : { scale: 0.5 }}
                 animate={{ scale: 1 }}
                 transition={{ duration: 0.26, ease: ease.outBack }}

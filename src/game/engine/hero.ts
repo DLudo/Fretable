@@ -1,11 +1,10 @@
 import { HERO_RULES } from '@/game/config'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
-import { isSharp, toPitchClass, type PitchClass } from '@/game/music/notes'
+import { toPitchClass, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { DIATONIC_INTERVALS } from '@/game/music/scales'
 import type { Random } from './challenge'
-import { gameReactionMs } from './selectors'
-import type { Challenge, FretPosition, GameState, GuessResult, Perks } from './types'
+import type { Challenge, FretPosition, GameState, Perks } from './types'
 
 /**
  * Facteur du héros sur les points d'une bonne réponse (voir `HERO_RULES`),
@@ -21,12 +20,14 @@ export function heroFactor(
   switch (perks.hero) {
     case 'nail-butcher':
       return challenge.triad || challenge.scale ? HERO_RULES.nailButcher.scoreFactor : 1
+    case 'hope-smasher':
+      return challenge.hint && !kind.assisted ? HERO_RULES.hopeSmasher.scoreFactor : 1
     case 'eater-of-sanity':
       return reactionMs > HERO_RULES.eaterOfSanity.zeroAboveMs
         ? 0
         : HERO_RULES.eaterOfSanity.scoreFactor
     case 'nightmares-bearer':
-      return ordinary && isAmong(perks.heroFocus, challenge)
+      return ordinary && isNightmareNote(perks, challenge)
         ? HERO_RULES.nightmaresBearer.scoreFactor
         : 1
     case 'malignant-monstrosity':
@@ -40,6 +41,20 @@ export function heroFactor(
 
 const isAmong = (positions: readonly FretPosition[], at: FretPosition) =>
   positions.some((p) => p.stringIndex === at.stringIndex && p.fret === at.fret)
+
+/**
+ * Nightmares Bearer : la note à trouver est-elle l'une des cases fragiles du
+ * joueur ? Note ordinaire seulement (ni triade, ni parcours de gamme, ni coup
+ * de pouce) : elle rapporte plus, et le manche la nimbe de violet.
+ */
+export function isNightmareNote(
+  perks: Pick<Perks, 'hero' | 'heroFocus'>,
+  challenge: Challenge,
+): boolean {
+  if (perks.hero !== 'nightmares-bearer') return false
+  if (challenge.triad || challenge.scale || challenge.assist) return false
+  return isAmong(perks.heroFocus, challenge)
+}
 
 /**
  * Aura Crusher : tonique de la tonalité majeure que suivent les notes, celle
@@ -144,10 +159,22 @@ export function createHeroChallenge(
 }
 
 /**
+ * Flesh Sacrificer : la note `to` peut-elle suivre `from` dans une grappe ?
+ * Même corde ou corde voisine, et un ton au plus (voir `HERO_RULES`).
+ */
+export function isClusterStep(from: FretPosition, to: FretPosition): boolean {
+  const { maxStringStep, maxFretStep } = HERO_RULES.fleshSacrificer
+  return (
+    Math.abs(to.stringIndex - from.stringIndex) <= maxStringStep &&
+    Math.abs(to.fret - from.fret) <= maxFretStep
+  )
+}
+
+/**
  * Flesh Sacrificer : grappe de notes qui suivent `anchor`, toutes dans
- * `HERO_RULES.fleshSacrificer.maxFretSpan` cases, sans jamais répéter la note
- * qui précède ; parmi `positions`. Peut être plus courte que demandé (vide
- * faute de place).
+ * `HERO_RULES.fleshSacrificer.maxFretSpan` cases, chacune tout près de la
+ * précédente (`isClusterStep`) sans en répéter la note ; parmi `positions`.
+ * Peut être plus courte que demandé (vide faute de place).
  */
 export function createCluster(
   anchor: Challenge,
@@ -161,12 +188,14 @@ export function createCluster(
   let low = anchor.fret
   let high = anchor.fret
   let previousPc = anchor.pc
+  let previous: FretPosition = anchor
   const taken = new Set([`${anchor.stringIndex}:${anchor.fret}`])
   while (cluster.length < size - 1) {
     const candidates = positions.filter(
       (p) =>
         !taken.has(`${p.stringIndex}:${p.fret}`) &&
         Math.max(high, p.fret) - Math.min(low, p.fret) <= span &&
+        isClusterStep(previous, p) &&
         pitchClassAt(tuning, p.stringIndex, p.fret) !== previousPc,
     )
     if (candidates.length === 0) break
@@ -176,29 +205,23 @@ export function createCluster(
     low = Math.min(low, next.fret)
     high = Math.max(high, next.fret)
     previousPc = pitchClassAt(tuning, next.stringIndex, next.fret)
+    previous = next
   }
   return cluster
 }
 
 /**
- * Hope Smasher : la note à trouver, un dièse, affichera-t-elle son nom ? Il
- * faut que le temps de réaction moyen de la partie dépasse le seuil, puis un
- * tirage favorable (`roll` dans [0, 1)).
+ * Hope Smasher : la note à trouver apparaîtra-t-elle révélée, son nom inscrit
+ * sur le manche ? Il faut une note ordinaire (ni triade, ni parcours de gamme,
+ * ni coup de pouce) parmi les cases fragiles du joueur, puis un tirage
+ * favorable (`roll` dans [0, 1)). Révélée, elle rapporte moins (`heroFactor`).
  */
 export function heroHints(
-  perks: Pick<Perks, 'hero'>,
-  results: readonly GuessResult[],
+  perks: Pick<Perks, 'hero' | 'heroFocus'>,
   challenge: Challenge,
   roll: number,
 ): boolean {
-  if (perks.hero !== 'hope-smasher' || challenge.scale || !isSharp(challenge.pc)) return false
-  const rules = HERO_RULES.hopeSmasher
-  const found = results.filter((r) => r.correct && r.bonus !== 'scale').length
-  const average = gameReactionMs(results)
-  return (
-    found >= rules.minAnswers &&
-    average !== null &&
-    average > rules.averageAboveMs &&
-    roll < rules.chance
-  )
+  if (perks.hero !== 'hope-smasher') return false
+  if (challenge.triad || challenge.scale || challenge.assist) return false
+  return isAmong(perks.heroFocus, challenge) && roll < HERO_RULES.hopeSmasher.chance
 }
