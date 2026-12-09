@@ -412,6 +412,7 @@ export function GameScreen({
   const hinted = marker !== null && state.challenge?.hint === true
   // Initiation : le nom de la note à trouver, à l'opacité que lui laissent les réussites.
   const nameHint = nameHints && markerKey !== null ? hintOpacityAt(hints, markerKey) : 0
+  const sanity = state.perks.hero === 'eater-of-sanity'
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -427,13 +428,15 @@ export function GameScreen({
           projection={projection}
           highlight={markerKey}
         />
-        {/* Hope Smasher : le nom de la case fragile à trouver, seul. */}
+        {/* Hope Smasher : le nom de la case fragile à trouver, seul, dans le violet des boss. */}
         <NoteNamesLayer
           visible={!revealing && hinted}
           layout={layout}
           projection={projection}
           highlight={markerKey}
           only={markerKey}
+          color="var(--boss-violet)"
+          ink="var(--boss-violet-ink)"
         />
         {/* Initiation : le nom de la note à trouver, qui s'estompe case après case. */}
         <NoteNamesLayer
@@ -450,6 +453,7 @@ export function GameScreen({
           layout={layout}
           projection={projection}
           boost={scoreBoost}
+          sanity={sanity}
         />
       </>
     ),
@@ -463,6 +467,7 @@ export function GameScreen({
       markerKey,
       hinted,
       nameHint,
+      sanity,
     ],
   )
 

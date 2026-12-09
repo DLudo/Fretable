@@ -50,8 +50,18 @@
      deux barres, s'efface après coup */
   --hud-life: var(--feedback-error);
   --hud-life-trail: color-mix(in oklab, var(--foreground) 55%, transparent);
+  /* — Boss et héros — violet des boss, du plus fade au plus intense : pastille,
+     fiche et déblocage des héros, notes révélées de Hope Smasher, nombres
+     flottants d'Eater of Sanity (`faint` près du seuil, `vivid` au critique) ;
+     la palette de tout rappel des pouvoirs de héros en cours de partie */
+  --boss-violet-faint: oklch(0.8 0.06 300);
+  --boss-violet-soft: oklch(0.74 0.13 300);
+  --boss-violet: oklch(0.68 0.2 300);
+  --boss-violet-vivid: oklch(0.64 0.26 304);
+  --boss-violet-glow: oklch(0.58 0.26 304);
+  --boss-violet-ink: oklch(0.2 0.07 300);
   /* Barre de vie du boss : violette, un segment par note */
-  --boss-life: oklch(0.68 0.2 300);
+  --boss-life: var(--boss-violet);
 
   /* — Révélations — blanc « chauffé » des étincelles, éclats et flashs */
   --reveal-highlight: oklch(0.985 0 0);
@@ -177,6 +187,12 @@
   --color-hud-tick: var(--hud-tick);
   --color-hud-life: var(--hud-life);
   --color-hud-life-trail: var(--hud-life-trail);
+  --color-boss-violet-faint: var(--boss-violet-faint);
+  --color-boss-violet-soft: var(--boss-violet-soft);
+  --color-boss-violet: var(--boss-violet);
+  --color-boss-violet-vivid: var(--boss-violet-vivid);
+  --color-boss-violet-glow: var(--boss-violet-glow);
+  --color-boss-violet-ink: var(--boss-violet-ink);
   --color-boss-life: var(--boss-life);
   --color-reveal-highlight: var(--reveal-highlight);
   --color-combo: var(--combo);

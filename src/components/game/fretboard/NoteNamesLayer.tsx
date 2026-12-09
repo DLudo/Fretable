@@ -21,6 +21,12 @@ export interface NoteNamesLayerProps {
   only?: string | null
   /** Opacité visée du calque (initiation : le nom s'estompe à mesure des réussites). */
   opacity?: number
+  /**
+   * Une seule note : couleurs de sa pastille et de son texte (expressions CSS),
+   * celles du repère par défaut ; Hope Smasher y met le violet des boss.
+   */
+  color?: string
+  ink?: string
 }
 
 /** Cases dont le nom s'inscrit : toutes celles du manche dessiné. */
@@ -38,6 +44,8 @@ export function NoteNamesLayer({
   highlight = null,
   only = null,
   opacity = 1,
+  color = 'var(--marker)',
+  ink = 'var(--background)',
 }: NoteNamesLayerProps): ReactNode {
   const reduceMotion = useReducedMotion()
   const labels = useMemo(
@@ -90,7 +98,8 @@ export function NoteNamesLayer({
                 </span>
               ))
             : // Une seule note nommée (coup de main) : l'étiquette du cœur d'un
-              // impact de frappe, même taille et même pastille, à la couleur du repère.
+              // impact de frappe, même taille et même pastille, à la couleur du repère
+              // (ou à celle qu'on lui donne).
               labels
                 .filter(({ key }) => key === only)
                 .map(({ key, point, name }) => (
@@ -106,7 +115,7 @@ export function NoteNamesLayer({
                     >
                       <motion.span
                         className={REVEAL_PILL}
-                        style={revealPillStyle('var(--marker)', 'var(--background)', 14, 45)}
+                        style={revealPillStyle(color, ink, 14, 45)}
                         initial={reduceMotion ? false : { scale: 0.5 }}
                         animate={{ scale: 1 }}
                         transition={{ duration: 0.26, ease: ease.outBack }}

@@ -140,6 +140,7 @@ const GROUPS = [
   [/^guardian-ring/, 'guardian-ring'],
   [/^rating/, 'rating'],
   [/^coin/, 'coin'],
+  [/^revive/, 'revive'],
   [/^heat/, 'stats'],
 ]
 const groupOf = (name) => {

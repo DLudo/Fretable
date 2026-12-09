@@ -8,7 +8,7 @@
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `color.ui`                                         | couleurs shadcn/ui (fond, texte, cartes, primaire, atténué, bordure, anneau de focus…)                                                                         |
 | `color.fretboard`, `marker`, `piano`               | manche, frettes, cordes, repère de note, touches du piano                                                                                                      |
-| `color.feedback`, `hud`, `boss`, `reveal`          | bonne et mauvaise réponse, bandeau, barres de vie, éclats des révélations                                                                                      |
+| `color.feedback`, `hud`, `boss`, `reveal`          | bonne et mauvaise réponse, bandeau, barres de vie, violet des boss et des héros (du plus fade au plus intense), éclats des révélations                         |
 | `color.combo`, `assist`, `triad`, `rating`, `coin` | combo (bleu) et combo enflammé (orangé), coup de pouce (ambre), triade (vert acide), étoiles, pièces                                                           |
 | `preset.maple`                                     | les couleurs que redéfinit la touche en érable                                                                                                                 |
 | `font`, `typography`                               | Geist et Geist Mono, tailles, graisses, et onze styles de texte (titre d'accueil, titre de panneau, score, bandeau, légende, touche clavier, nombre flottant…) |

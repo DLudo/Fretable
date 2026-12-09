@@ -1,4 +1,4 @@
-import { SCORING } from '@/game/config'
+import { HERO_RULES, SCORING } from '@/game/config'
 import type { GuessResult } from '@/game/engine/types'
 import { range, seededRandom } from '@/lib/random'
 
@@ -27,6 +27,24 @@ export function scorePopTone(result: GuessResult): ScorePopTone {
   if (result.multiplier >= 3) return 'fire'
   if (result.multiplier === 2) return result.bonus === 'triad' ? 'triad' : 'combo'
   return 'normal'
+}
+
+/**
+ * Eater of Sanity : intensité du violet d'un nombre flottant, de 0 (réponse au
+ * seuil au-delà duquel la note ne vaut rien : le violet le plus fade) à 1 (coup
+ * critique : le plus intense), en ligne droite entre les deux.
+ */
+export function sanityIntensity(reactionMs: number | null): number {
+  if (reactionMs === null) return 0
+  const { zeroAboveMs } = HERO_RULES.eaterOfSanity
+  const t = (zeroAboveMs - reactionMs) / (zeroAboveMs - SCORING.criticalMs)
+  return Math.min(1, Math.max(0, t))
+}
+
+/** Violet d'Eater of Sanity à cette intensité (expression CSS), entre `--boss-violet-faint` et `--boss-violet-vivid`. */
+export function sanityColor(intensity: number): string {
+  const share = Math.round(Math.min(1, Math.max(0, intensity)) * 100)
+  return `color-mix(in oklch, var(--boss-violet-vivid) ${share}%, var(--boss-violet-faint))`
 }
 
 /** Trajectoire et taille d'un nombre flottant (px, s). */

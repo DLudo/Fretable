@@ -250,9 +250,33 @@
       }
     },
     "boss": {
-      "boss-life": {
+      "boss-violet-faint": {
+        "$type": "color",
+        "$value": "#c3b6df"
+      },
+      "boss-violet-soft": {
+        "$type": "color",
+        "$value": "#b897f0"
+      },
+      "boss-violet": {
         "$type": "color",
         "$value": "#ad74ff"
+      },
+      "boss-violet-vivid": {
+        "$type": "color",
+        "$value": "#b04eff"
+      },
+      "boss-violet-glow": {
+        "$type": "color",
+        "$value": "#9e36f3"
+      },
+      "boss-violet-ink": {
+        "$type": "color",
+        "$value": "#1b0c30"
+      },
+      "boss-life": {
+        "$type": "color",
+        "$value": "{color.boss.boss-violet}"
       },
       "boss-ghost": {
         "$type": "color",
@@ -329,6 +353,34 @@
       "triad-ink": {
         "$type": "color",
         "$value": "#080d02"
+      }
+    },
+    "guardian-ring": {
+      "guardian-ring": {
+        "$type": "color",
+        "$value": "#cc206f"
+      },
+      "guardian-ring-foreground": {
+        "$type": "color",
+        "$value": "#2d0415"
+      }
+    },
+    "revive": {
+      "revive": {
+        "$type": "color",
+        "$value": "#fdeec1"
+      },
+      "revive-ink": {
+        "$type": "color",
+        "$value": "#422700"
+      },
+      "revive-glow": {
+        "$type": "color",
+        "$value": "#fadb86a6"
+      },
+      "revive-feather": {
+        "$type": "color",
+        "$value": "#fcfaf3"
       }
     },
     "rating": {

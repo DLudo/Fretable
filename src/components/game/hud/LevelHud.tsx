@@ -120,7 +120,7 @@ function HeroChip({ state, className }: { state: GameState; className?: string }
       icon={Skull}
       value={value}
       label={`Héros ${info.name}, ${info.power}${hero === 'aura-crusher' && value ? ', tonalité :' : ''}`}
-      tone="bg-boss-life text-background"
+      tone="bg-boss-violet text-background"
       slot="level-hero"
       className={className}
     />
