@@ -1,3 +1,5 @@
+import type { FretPosition } from '@/game/engine/types'
+import type { ConsumableId } from '@/game/items/catalog'
 import type { PitchClass } from '@/game/music/notes'
 
 /** Note du boss : une position du manche, son départ et l'instant où la frapper. */
@@ -31,7 +33,24 @@ export interface BossNote {
    * joueur ; frappée, elle vaut au moins double.
    */
   partition?: true
+  /**
+   * Butin : ce consommable gravite autour du fantôme. Frappée à temps, la note
+   * l'applique aussitôt, pour le reste du combat ; manquée ou fausse, il est
+   * perdu (voir `planBossLoot`).
+   */
+  loot?: ConsumableId
 }
+
+/**
+ * Ce qu'apporterait un consommable tombé en butin, s'il tombe : les cases de
+ * la partoche, et la durée des noms de notes des cordes neuves.
+ */
+export interface BossLootStock {
+  partition: readonly FretPosition[]
+  revealMs: number
+}
+
+export const NO_BOSS_LOOT: BossLootStock = { partition: [], revealMs: 0 }
 
 /**
  * Consommables du joueur pour un combat (voir `ITEM_RULES`). Le score
@@ -45,9 +64,25 @@ export interface BossPerks {
   echo: boolean
   /** Cordes neuves armées : durée (ms) des noms de notes, comptée dès que la vie devient basse ; 0 sans elles. */
   revealMs: number
+  /** Lampes tombées en butin : les réussites suivantes rapportent d'autant plus (1 sans elles). */
+  scoreFactor: number
+  /** Bière : chance d'une note bonus multipliée (1 sans elle), à la création de la partition comme quand elle se retaille. */
+  bonusChance: number
+  /** Partoche : cases d'où tirer les notes du boss (vide sans elle). */
+  partition: readonly FretPosition[]
+  /** Butin : ce qu'apporteraient partoche et cordes neuves, si elles tombent. */
+  loot: BossLootStock
 }
 
-export const NO_BOSS_PERKS: BossPerks = { revive: false, echo: false, revealMs: 0 }
+export const NO_BOSS_PERKS: BossPerks = {
+  revive: false,
+  echo: false,
+  revealMs: 0,
+  scoreFactor: 1,
+  bonusChance: 1,
+  partition: [],
+  loot: NO_BOSS_LOOT,
+}
 
 /** Issue du maintien d'une note tenue : tenue jusqu'au bout, ou lâchée trop tôt. */
 export interface BossHoldOutcome {
@@ -74,10 +109,12 @@ export interface BossHit {
   multiplier: number
   /** Points rapportés, multiplicateur compris (0 sur un échec). */
   points: number
+  /** Butin remporté par la frappe : le consommable que portait la note. */
+  loot?: ConsumableId
 }
 
 /** Jugement d'une note, avant que le combo n'en fixe les points. */
-export type BossJudged = Omit<BossHit, 'multiplier' | 'points'>
+export type BossJudged = Omit<BossHit, 'multiplier' | 'points' | 'loot'>
 
 export type BossPhase = 'ready' | 'playing' | 'won' | 'lost'
 
@@ -134,6 +171,12 @@ export interface BossState {
    * suspension) ; `null` tant qu'elles attendent, ou sans elles.
    */
   revealUntil: number | null
+  /**
+   * Bière ou partoche tombées en butin : les notes pas encore parties sont à
+   * retailler selon elles (voir `createBossChart`, option `from`), ce dont se
+   * charge `useBossGame` en envoyant `reshape`.
+   */
+  reshapeDue: boolean
 }
 
 export type BossAction =
@@ -148,3 +191,8 @@ export type BossAction =
   | { type: 'suspend'; at: number }
   /** Reprend un combat suspendu. */
   | { type: 'resume'; at: number }
+  /**
+   * Partition retaillée (voir `BossState.reshapeDue`) : remplace `base`, la
+   * partition d'où elle a été tirée ; sans effet si celle-ci a changé depuis.
+   */
+  | { type: 'reshape'; base: readonly BossNote[]; notes: readonly BossNote[] }
