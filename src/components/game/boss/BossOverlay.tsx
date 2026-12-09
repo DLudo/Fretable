@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
-import { Play, RotateCcw, Skull } from 'lucide-react'
+import { PackageOpen, Play, RotateCcw, Skull } from 'lucide-react'
 
 import {
   blurThen,
@@ -30,6 +30,8 @@ export interface BossOverlayProps {
   visible: boolean
   /** Pièces créditées pour le combat fini (conversion du score, prime d'étoiles sur une victoire). */
   coins?: CoinReceipt | null
+  /** Boss déjà vaincu : le panneau de départ dit que son butin est remporté. */
+  looted?: boolean
   /** Appareil tactile : le combat se joue au piano, et les règles le disent. */
   touch?: boolean
   onStart: () => void
@@ -52,6 +54,7 @@ export function BossOverlay({
   state,
   visible,
   coins = null,
+  looted = false,
   touch = false,
   onStart,
   onHome,
@@ -87,6 +90,7 @@ export function BossOverlay({
             {phase === 'ready' ? (
               <ReadyPanel
                 touch={touch}
+                looted={looted}
                 onBeatBonus={onBeatBonus}
                 distinctFret={distinctFret}
                 onStart={onStart}
@@ -109,11 +113,13 @@ export function BossOverlay({
 
 function ReadyPanel({
   touch,
+  looted,
   onBeatBonus,
   distinctFret,
   onStart,
 }: {
   touch: boolean
+  looted: boolean
   onBeatBonus: boolean
   distinctFret: boolean
   onStart: () => void
@@ -151,6 +157,18 @@ function ReadyPanel({
           Chaque note tombe à {BOSS_RULES.reachFrets} cases au plus de la précédente
           {distinctFret ? ', et jamais sur la même case' : ''}.
         </p>
+        {looted && (
+          <p
+            data-slot="boss-overlay-looted"
+            className="flex items-start gap-2.5 rounded-lg border bg-muted/40 p-2.5 text-xs leading-snug text-foreground"
+          >
+            <PackageOpen aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <span>
+              <strong className="font-semibold">Butin déjà remporté.</strong> Tu as déjà vaincu ce
+              boss : rejoué, il ne verse plus que les pièces du score, sans prime d’étoiles.
+            </span>
+          </p>
+        )}
         {touch ? (
           <p>Touche le piano quand chaque fantôme atteint sa cible.</p>
         ) : (

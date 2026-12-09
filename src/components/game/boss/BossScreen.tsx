@@ -24,7 +24,7 @@ import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
 import { HEROES } from '@/game/heroes'
-import { bossBeaten, readProgress, rememberBossWin } from '@/game/progress'
+import { bossBeaten, readProgress, rememberBossWin, useProgress } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
@@ -164,6 +164,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   const { inventory } = useWallet()
   const [loadout, setLoadout] = useState({ scoreBoost: 1, partition: false, bonusChance: 1 })
   const { scoreBoost } = loadout
+  const worldTier = (world ?? WORLD).tier
+  // Le boss était-il encore invaincu au départ du combat ? (relu à chaque départ)
+  const [firstWin, setFirstWin] = useState(() => !bossBeaten(readProgress(), worldTier))
   const coins = useCoinReward(
     ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
     {
@@ -171,19 +174,20 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       stars: rateBossFight(state).stars,
       // Initiation : la moitié seulement.
       share: coinShareOf(world ?? WORLD),
+      // Déjà vaincu : son butin est remporté, une victoire ne verse plus que les pièces du score.
+      claimed: state.phase === 'won' && !firstWin,
     },
   )
+  // Avant le combat, le panneau de départ dit si le butin est déjà remporté.
+  const looted = bossBeaten(useProgress(), worldTier)
 
   // Victoire : le boss vaincu rejoint les héros de l'inventaire (la meilleure note reste).
   // Première victoire : une modale façon coffre de butin annonce le nouveau héros,
   // une fois l'écran de fin affiché.
   const bossStars = state.phase === 'won' ? rateBossFight(state).stars : null
-  const worldTier = (world ?? WORLD).tier
   useEffect(() => {
     if (bossStars !== null && bossStars > 0) rememberBossWin(worldTier, bossStars)
   }, [bossStars, worldTier, state.endedAt])
-  // Le boss était-il encore invaincu au départ du combat ? (relu à chaque départ)
-  const [firstWin, setFirstWin] = useState(() => !bossBeaten(readProgress(), worldTier))
   const [unlockSeenFor, setUnlockSeenFor] = useState<number | null>(null)
   const unlockedHero =
     firstWin && bossStars !== null && overlayVisible && unlockSeenFor !== state.endedAt
@@ -541,6 +545,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           state={state}
           visible={overlayVisible}
           coins={coins}
+          looted={looted}
           touch={touch}
           scoreBoost={scoreBoost}
           onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}

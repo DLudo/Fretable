@@ -4,6 +4,7 @@ import {
   Crosshair,
   Heart,
   Music2,
+  PackageOpen,
   Skull,
   Timer,
   Zap,
@@ -35,19 +36,33 @@ const seconds = (ms: number) => `${SECONDS.format(ms / 1000)} s`
 
 /**
  * Règles d'un niveau, dans l'ordre où les annoncer : le gardien d'abord, puis
- * chacun de ses ressorts. Vide pour un niveau ordinaire.
+ * chacun de ses ressorts. Vide pour un niveau ordinaire. `looted` : gardien
+ * déjà vaincu, dont le butin est remporté (plus de prime, seulement le score).
  */
-export function levelRules(level: LevelConfig): LevelRule[] {
+export function levelRules(
+  level: LevelConfig,
+  { looted = false }: { looted?: boolean } = {},
+): LevelRule[] {
   const rules: LevelRule[] = []
   const m = level.modifiers ?? {}
   if (level.guardian) {
+    const fire = `Sous combo, après ${GUARDIAN_RULES.fire.streak} bonnes réponses d’affilée, le combo s’enflamme : chaque note vaut le triple.`
+    const loot = `Sa première victoire rapporte ${GUARDIAN_RULES.bonusCoins.toLocaleString('fr-FR')} pièces de plus ; rejoué ensuite, il ne verse plus que les pièces du score.`
     rules.push({
       id: 'guardian',
       icon: Skull,
       title: 'Gardien',
-      text: `Sous combo, après ${GUARDIAN_RULES.fire.streak} bonnes réponses d’affilée, le combo s’enflamme : chaque note vaut le triple. Sa première victoire rapporte ${GUARDIAN_RULES.bonusCoins.toLocaleString('fr-FR')} pièces de plus.`,
+      text: looted ? fire : `${fire} ${loot}`,
       fire: true,
     })
+    if (looted) {
+      rules.push({
+        id: 'looted',
+        icon: PackageOpen,
+        title: 'Butin déjà remporté',
+        text: 'Tu as déjà vaincu ce gardien : rejoué, il ne verse plus que les pièces du score, sans prime de gardien ni d’étoiles.',
+      })
+    }
   }
   if (m.focus) {
     rules.push(

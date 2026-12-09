@@ -14,7 +14,7 @@ import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
 import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
-import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { guardianBeaten, readProgress, rememberWin, useProgress } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
 import { isNightmareNote } from '@/game/engine/hero'
@@ -148,17 +148,24 @@ export function GameScreen({
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
   const ended = state.phase === 'won' || state.phase === 'lost'
-  // Gardien : sa première victoire paie une prime (fixée au départ de la partie).
-  const [guardianBonus, setGuardianBonus] = useState(0)
+  // Gardien : sa première victoire paie une prime ; déjà vaincu, son butin est
+  // remporté, et une victoire ne verse plus que les pièces du score, sans
+  // prime ni d'étoiles ni de gardien. Fixé au départ de la partie : la victoire
+  // qui le fait tomber garde la sienne.
+  const [guardianLoot, setGuardianLoot] = useState<'first' | 'claimed' | null>(null)
   const coins = useCoinReward(ended ? gameKey : null, {
     score: state.score * scoreBoost,
     stars: state.phase === 'won' ? rateGame(state).stars : 0,
-    guardian: state.phase === 'won' ? guardianBonus : 0,
+    guardian: state.phase === 'won' && guardianLoot === 'first' ? GUARDIAN_RULES.bonusCoins : 0,
+    claimed: state.phase === 'won' && guardianLoot === 'claimed',
     // Répit : les pièces du score sont multipliées.
     multiplier: level.modifiers?.coinMultiplier ?? 1,
     // Initiation : la moitié seulement.
     share: coinShareOf(worldOfLevel(state.levelIndex)),
   })
+  // Avant la partie, le panneau de départ dit si le butin du gardien est déjà remporté.
+  const progress = useProgress()
+  const looted = guardianBeaten(progress, level, gameIndex)
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
@@ -187,8 +194,9 @@ export function GameScreen({
           'share' in focusRule ? Math.round(board.length * focusRule.share) : focusRule.count,
         )
       : []
-    const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
-    setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
+    if (level.guardian) {
+      setGuardianLoot(guardianBeaten(readProgress(), level, gameIndex) ? 'claimed' : 'first')
+    } else setGuardianLoot(null)
     const perks = perksFor(inventory)
     // Héros choisi dans l'inventaire (s'il est toujours débloqué).
     const hero = heroPerksFor(selectedHero(readProgress()), level, readStats())
@@ -549,6 +557,7 @@ export function GameScreen({
           state={state}
           visible={overlayVisible}
           coins={coins}
+          looted={looted}
           scoreBoost={scoreBoost}
           title={panelTitle}
           next={nextAction}

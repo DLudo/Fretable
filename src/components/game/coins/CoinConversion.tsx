@@ -7,7 +7,7 @@ import {
   useTransform,
   type MotionValue,
 } from 'motion/react'
-import { Skull, Star } from 'lucide-react'
+import { PackageOpen, Skull, Star } from 'lucide-react'
 
 import { formatScore } from '@/components/game/hud'
 import type { CoinReceipt } from '@/game/coins'
@@ -57,7 +57,9 @@ function useCount(value: MotionValue<number>) {
  * et ses étoiles), puis s'y fond, et le compteur bondit d'autant. Le solde du
  * portefeuille suit, de l'ancien au nouveau. En mouvement réduit, tout est posé
  * d'emblée. Le portefeuille est crédité ailleurs (`useCoinReward`), avant
- * l'animation : la passer ne coûte rien.
+ * l'animation : la passer ne coûte rien. Victoire sur un gardien ou un boss
+ * déjà vaincu : pas de prime, et une pastille éteinte dit que son butin est
+ * déjà remporté.
  */
 export function CoinConversion({
   receipt,
@@ -145,6 +147,7 @@ export function CoinConversion({
       : '') +
     (guardian > 0 ? `, ${formatScore(guardian)} de prime de gardien` : '') +
     (divisor ? `, divisées par ${divisor} pendant l’initiation` : '') +
+    (reward.claimed ? ', sans prime : butin déjà remporté' : '') +
     `. Solde : ${formatScore(after)} ${coinsWord(after)}.`
   // Prime de gardien : le crâne des gardiens de l'écran du monde.
   const guardianMark = <Skull className="size-3.5" strokeWidth={2.25} aria-label="gardien" />
@@ -263,6 +266,19 @@ export function CoinConversion({
                 </motion.span>
               ),
           )}
+        {/* Gardien ou boss déjà vaincu : à la place des primes, son butin est déjà remporté. */}
+        {reward.claimed && reached(stage, 'total') && (
+          <motion.span
+            data-slot="coin-conversion-claimed"
+            className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-0.5 text-xs font-semibold text-muted-foreground"
+            initial={reduceMotion ? false : { opacity: 0, scale: 0.8 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: duration.base, ease: ease.outQuart }}
+          >
+            <PackageOpen className="size-3.5" strokeWidth={2.25} aria-hidden />
+            Butin déjà remporté
+          </motion.span>
+        )}
         {/* Les primes fondues, leur détail reste lisible (et d'emblée en mouvement réduit). */}
         {bonus > 0 && reached(stage, 'total') && (
           <motion.span

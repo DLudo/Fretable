@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest'
 
+import { levelRules } from '@/components/game/level-rules'
 import { coinReward } from '@/game/coins'
 import { COMBO_RULES, GUARDIAN_RULES } from '@/game/config'
 import { retainedScore } from '@/game/engine/rating'
 import { gameReducer } from '@/game/engine/reducer'
 import { comboTier } from '@/game/engine/selectors'
 import type { Challenge, GameState } from '@/game/engine/types'
+import { LEVELS } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
+import {
+  EMPTY_PROGRESS,
+  guardianBeaten,
+  recordBossWin,
+  recordWin,
+  bossBeaten,
+} from '@/game/progress'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 
 import { TEST_LEVEL, testState } from './fixtures'
@@ -100,5 +109,60 @@ describe('gardien : prime de victoire', () => {
     const reward = coinReward({ score: 30_000, stars: 2, guardian: GUARDIAN_RULES.bonusCoins })
     expect(reward).toMatchObject({ fromScore: 3000, completion: 300, guardian: 5000, total: 8300 })
     expect(coinReward({ score: 30_000, stars: 2 })).not.toHaveProperty('guardian')
+  })
+})
+
+describe('gardien ou boss rejoué : butin déjà remporté', () => {
+  const guardian = LEVELS.find((level) => level.guardian)!
+  const ordinary = LEVELS.find((level) => !level.guardian)!
+
+  it('ne verse plus que les pièces du score, sans prime d’étoiles ni de gardien', () => {
+    const reward = coinReward({
+      score: 30_000,
+      stars: 3,
+      guardian: GUARDIAN_RULES.bonusCoins,
+      claimed: true,
+    })
+    expect(reward).toEqual({ fromScore: 3000, completion: 0, stars: 0, claimed: true, total: 3000 })
+  })
+
+  it('garde le multiplicateur et la part de l’initiation sur le score', () => {
+    expect(coinReward({ score: 30_000, stars: 3, multiplier: 2, claimed: true })).toMatchObject({
+      fromScore: 6000,
+      completion: 0,
+      total: 6000,
+    })
+    expect(coinReward({ score: 30_000, stars: 3, share: 0.5, claimed: true })).toMatchObject({
+      fromScore: 1500,
+      completion: 0,
+      share: 0.5,
+      total: 1500,
+    })
+  })
+
+  it('ne touche pas aux autres parties', () => {
+    expect(coinReward({ score: 30_000, stars: 3 })).not.toHaveProperty('claimed')
+    expect(coinReward({ score: 30_000, stars: 3, claimed: false }).total).toBe(3700)
+  })
+
+  it('reconnaît un gardien déjà vaincu, et lui seul', () => {
+    expect(guardianBeaten(EMPTY_PROGRESS, guardian, 0)).toBe(false)
+    expect(guardianBeaten(recordWin(EMPTY_PROGRESS, guardian.id, 0, 1), guardian, 0)).toBe(true)
+    expect(guardianBeaten(recordWin(EMPTY_PROGRESS, ordinary.id, 0, 3), ordinary, 0)).toBe(false)
+  })
+
+  it('reconnaît un boss déjà vaincu, palier par palier', () => {
+    const progress = recordBossWin(EMPTY_PROGRESS, 3, 2)
+    expect(bossBeaten(progress, 3)).toBe(true)
+    expect(bossBeaten(progress, 4)).toBe(false)
+  })
+
+  it('l’annonce avant la partie, à la place de la prime de première victoire', () => {
+    const first = levelRules(guardian)
+    expect(first.map((rule) => rule.id)).not.toContain('looted')
+    expect(first[0].text).toContain('première victoire')
+    const looted = levelRules(guardian, { looted: true })
+    expect(looted.map((rule) => rule.id).slice(0, 2)).toEqual(['guardian', 'looted'])
+    expect(looted[0].text).not.toContain('première victoire')
   })
 })
