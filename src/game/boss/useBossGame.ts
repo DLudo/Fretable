@@ -134,6 +134,7 @@ export function useBossGame(options: BossGameOptions = {}) {
         positions,
         extraLife,
         loot: drops,
+        hero: { id: armed.hero, focus: armed.heroFocus },
       })
       dispatch({ type: 'start', now: t, notes, perks: armed })
     },
@@ -158,6 +159,7 @@ export function useBossGame(options: BossGameOptions = {}) {
         extraLife: plan.current.extraLife,
         loot: plan.current.loot,
         from: { notes: chart, at: t },
+        hero: { id: current.hero, focus: current.heroFocus },
       },
     )
     dispatch({ type: 'reshape', base: chart, notes })

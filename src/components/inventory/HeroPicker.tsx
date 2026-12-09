@@ -189,6 +189,15 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
         )}
         <br />
         <span className="text-muted-foreground">{shown.effect}</span>
+        {shown.tier > 0 && (
+          <>
+            <br />
+            <span data-slot="hero-boss-effect" className="text-muted-foreground">
+              <span className="font-medium text-foreground">Contre le boss :</span>{' '}
+              {shown.boss ?? 'sans effet, faute d’équivalent dans un combat en rythme.'}
+            </span>
+          </>
+        )}
       </p>
     </section>
   )

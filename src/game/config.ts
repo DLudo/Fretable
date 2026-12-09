@@ -532,10 +532,13 @@ export const COIN_RULES = {
 
 /**
  * Héros : les boss vaincus, choisis dans l'inventaire (un seul à la fois),
- * façon Mega Man. Chacun change les règles de la partie classique ; le boss,
- * lui, se combat sans héros. Les facteurs de points (`scoreFactor`)
- * s'appliquent par-dessus tout le reste (combo, anneau de triade, partition),
- * et les étoiles se jugent sans eux, comme sans les lampes.
+ * façon Mega Man. Chacun change les règles de la partie classique ; quatre
+ * d'entre eux agissent aussi contre le boss, transposés à son rythme (Hope
+ * Smasher, Eater of Sanity, Nightmares Bearer, Mentor of Satan : voir
+ * `BOSS_HEROES`), les autres n'y ont pas d'équivalent. Les facteurs de points
+ * (`scoreFactor`) s'appliquent par-dessus tout le reste (combo, anneau de
+ * triade, partition), et les étoiles se jugent sans eux, comme sans les lampes
+ * (celles du boss, à la vie restante, ne les voient pas davantage).
  */
 export const HERO_RULES = {
   /** Palier 1 : la triade réussie ouvre n'importe quel mode, et ses notes rapportent plus. */
@@ -563,8 +566,12 @@ export const HERO_RULES = {
    * `scoreFactor` de ses points.
    */
   hopeSmasher: { notes: 12, chance: 0.5, scoreFactor: 0.25 },
-  /** Palier 5 : tout rapporte plus, sauf les notes trouvées en plus de `zeroAboveMs`, qui ne valent rien. */
-  eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 2000 },
+  /**
+   * Palier 5 : tout rapporte plus, sauf les notes trouvées en plus de
+   * `zeroAboveMs`, qui ne valent rien. Contre le boss, sans temps de réaction,
+   * le jugement en tient lieu : une frappe jugée `bossZeroJudgement` ne vaut rien.
+   */
+  eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 2000, bossZeroJudgement: 'good' },
   /**
    * Palier 6 : les `notes` cases les plus fragiles (écran Statistiques, cases
    * jamais jouées comprises) sortent `weight` fois plus souvent que les autres,
