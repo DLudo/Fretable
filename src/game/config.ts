@@ -18,12 +18,14 @@ export const GAME_FEEL = {
   criticalTimeMs: 10_000,
   /**
    * Part du temps restant (0–1) sous laquelle un liseré rouge pulse sur le
-   * pourtour de l'écran ; il s'accélère sous `criticalTimeMs`.
+   * pourtour de l'écran ; il s'accélère sous `criticalTimeMs`. Ce danger (ou le
+   * dernier cœur) déclenche aussi les cordes neuves.
    */
   runningOutRatio: 0.25,
   /**
    * Boss final : part de vie du joueur (0–1) sous laquelle le même liseré
-   * pulse, et celle sous laquelle il s'accélère.
+   * pulse (et les cordes neuves se déclenchent), et celle sous laquelle il
+   * s'accélère.
    */
   bossLowLifeRatio: 0.25,
   bossCriticalLifeRatio: 0.1,
@@ -463,7 +465,7 @@ export const ITEM_RULES = {
    */
   amp100: { price: 400_000, comboBonusMs: 4000, requires: 'amp50' },
   /**
-   * Double humbucker, permanent : les noms des cordes neuves restent affichés
+   * Double humbucker, permanent : les cordes neuves nomment les notes
    * `revealBonusMs` de plus. Sans cordes neuves activées, il n'a pas d'effet.
    */
   humbucker: { price: 300_000, revealBonusMs: 2000 },
@@ -487,10 +489,13 @@ export const ITEM_RULES = {
    */
   pick: { price: 20_000, timeShare: 0.5, introMs: 1800, bossLifeShare: 0.5 },
   /**
-   * Cordes neuves, à usage unique : pendant les `revealMs` premières
-   * millisecondes de jeu (pauses non comprises), le nom de chaque note s'inscrit
-   * sur toutes les cases du niveau. La devinette devient évidente ; les points
-   * et le combo comptent comme d'habitude.
+   * Cordes neuves, à usage unique : armées à l'achat ou remportées en butin,
+   * elles attendent que la partie entre en danger, selon la règle du liseré
+   * rouge (dernier quart du chrono, dernier cœur ; contre le boss, vie basse).
+   * Pendant les `revealMs` millisecondes de jeu qui suivent (pauses non
+   * comprises), chaque note à trouver se nomme sur sa case, comme dans
+   * l'initiation. La devinette devient évidente ; les points et le combo
+   * comptent comme d'habitude. Une fois par partie.
    */
   strings: { price: 20_000, revealMs: 5000 },
   /**

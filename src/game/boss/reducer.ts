@@ -1,6 +1,7 @@
 import { BOSS_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { bossMultiplier } from './combo'
+import { bossInDanger } from './danger'
 import { ITEM_RULES } from '@/game/config'
 import {
   NO_BOSS_PERKS,
@@ -159,13 +160,10 @@ export function bossReducer(
 
     case 'start': {
       const perks = action.perks ?? NO_BOSS_PERKS
-      const first = action.notes[0]
       return {
         ...createBossState(rules),
         phase: 'playing',
         perks,
-        // Cordes neuves : le jeu commence vraiment à l'arrivée de la première note.
-        revealUntil: perks.revealMs > 0 && first ? first.hitAt + perks.revealMs : null,
         notes: action.notes,
         hits: action.notes.map(() => null),
         holds: action.notes.map(() => null),
@@ -258,15 +256,19 @@ function endHold(
   const holds = state.holds.slice()
   holds[index] = { result, at, points }
   const echo = echoAfter(state, held)
-  return knockOut(
-    {
-      ...state,
-      holding: null,
-      holds,
-      life,
-      score: state.score + points,
-      ...echo,
-    },
+  return revealOnDanger(
+    knockOut(
+      {
+        ...state,
+        holding: null,
+        holds,
+        life,
+        score: state.score + points,
+        ...echo,
+      },
+      at,
+      rules,
+    ),
     at,
     rules,
   )
@@ -303,6 +305,17 @@ function knockOut(state: BossState, at: number, rules: BossRules): BossState {
     }
   }
   return { ...state, phase: 'lost', endedAt: at, holding: null }
+}
+
+/**
+ * Cordes neuves : armées, elles se déclenchent quand la vie du joueur devient
+ * basse (`bossInDanger`, la règle du liseré rouge), une seule fois par combat ;
+ * les notes se nomment alors jusqu'à `at + perks.revealMs`.
+ */
+function revealOnDanger(state: BossState, at: number, rules: BossRules): BossState {
+  if (state.perks.revealMs <= 0 || state.revealUntil !== null) return state
+  if (!bossInDanger(state, rules)) return state
+  return { ...state, revealUntil: at + state.perks.revealMs }
 }
 
 /**
@@ -371,22 +384,26 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
       : success && !bonus && note?.holdMs
         ? { index, pc: note.pc }
         : state.holding
-  // K.O. (ou résurrection par le médiator neuf) : voir `knockOut`.
-  return knockOut(
-    {
-      ...state,
-      phase: exhausted ? 'lost' : won ? 'won' : 'playing',
-      endedAt: exhausted || won ? hit.at : null,
-      holding,
-      hits,
-      cursor,
-      life,
-      bossLife,
-      score: state.score + points,
-      ...echo,
-      bestCombo: Math.max(state.bestCombo, echo.combo),
-      lastHit: { ...hit, index },
-    },
+  // K.O. (ou résurrection par le médiator neuf) : voir `knockOut`. Vie basse : voir `revealOnDanger`.
+  return revealOnDanger(
+    knockOut(
+      {
+        ...state,
+        phase: exhausted ? 'lost' : won ? 'won' : 'playing',
+        endedAt: exhausted || won ? hit.at : null,
+        holding,
+        hits,
+        cursor,
+        life,
+        bossLife,
+        score: state.score + points,
+        ...echo,
+        bestCombo: Math.max(state.bestCombo, echo.combo),
+        lastHit: { ...hit, index },
+      },
+      hit.at,
+      rules,
+    ),
     hit.at,
     rules,
   )

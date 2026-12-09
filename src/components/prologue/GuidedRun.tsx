@@ -165,14 +165,13 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
           visible={nameHint > 0}
           layout={layout}
           projection={projection}
-          highlight={markerKey}
-          only={markerKey}
+          target={shown ? target : null}
           opacity={nameHint}
         />
         <RevealLayer result={lastResult} layout={layout} projection={projection} />
       </>
     ),
-    [layout, lastResult, markerKey, nameHint],
+    [layout, lastResult, shown, target, nameHint],
   )
 
   const {

@@ -23,6 +23,7 @@ import {
   type TriadState,
 } from './types'
 import { applyLoot } from './loot'
+import { inDanger } from './danger'
 
 export function createInitialState(levelIndex = 0): GameState {
   return {
@@ -51,6 +52,7 @@ export function createInitialState(levelIndex = 0): GameState {
     triadIntro: null,
     revival: null,
     revived: false,
+    revealFromMs: null,
     forgivenMistakes: 0,
     queue: [],
     lastTriad: null,
@@ -337,11 +339,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           // Butin remporté : le consommable agit dès maintenant.
           ...(looted
             ? {
-                perks: applyLoot(
-                  state.perks,
-                  looted,
-                  action.now - (state.startedAt ?? action.now) - state.pausedMs,
-                ),
+                perks: applyLoot(state.perks, looted),
               }
             : {}),
         },
@@ -439,6 +437,12 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       // En pause, la jauge est figée : rien ne s'épuise.
       if (!state.combo || state.pausedAt !== null || action.now < state.combo.endsAt) return state
       return { ...state, combo: null, fastStreak: 0 }
+
+    case 'revealStrings':
+      // Cordes neuves armées : au premier danger, et une seule fois, les notes se nomment.
+      if (state.perks.revealMs <= 0 || state.revealFromMs !== null) return state
+      if (!inDanger(state, action.now)) return state
+      return { ...state, revealFromMs: activeMs(state, action.now) }
   }
 }
 

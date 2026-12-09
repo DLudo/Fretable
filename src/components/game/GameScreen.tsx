@@ -195,24 +195,23 @@ export function GameScreen({
       },
     })
   }
-  // Cordes neuves : les noms des notes restent inscrits les `revealMs`
-  // premières millisecondes de jeu ; pauses et suspensions les prolongent d'autant.
+  // Cordes neuves : déclenchées au premier danger (voir `revealStrings`), elles
+  // nomment chaque note `revealMs` ms de jeu ; pauses et suspensions les prolongent d'autant.
   const { revealMs } = state.perks
-  const { startedAt, pausedAt, pausedMs } = state
-  // Clé de la révélation achevée (départ de la partie et durée) : des cordes
-  // tombées en butin, qui allongent `revealMs`, en ouvrent une nouvelle.
-  const revealKey = `${startedAt}:${revealMs}`
+  const { startedAt, pausedAt, pausedMs, revealFromMs } = state
+  // Clé de la révélation achevée : la partie et l'instant de son déclenchement.
+  const revealKey = `${startedAt}:${revealFromMs}`
   const [revealOverFor, setRevealOverFor] = useState<string | null>(null)
   const revealRunning = playing && !suspended && pausedAt === null
   useEffect(() => {
-    if (!revealRunning || revealMs <= 0 || startedAt === null) return
+    if (!revealRunning || revealFromMs === null || startedAt === null) return
     const timer = window.setTimeout(
-      () => setRevealOverFor(`${startedAt}:${revealMs}`),
-      Math.max(0, startedAt + pausedMs + revealMs - performance.now()),
+      () => setRevealOverFor(`${startedAt}:${revealFromMs}`),
+      Math.max(0, startedAt + pausedMs + revealFromMs + revealMs - performance.now()),
     )
     return () => window.clearTimeout(timer)
-  }, [revealRunning, revealMs, startedAt, pausedMs])
-  const revealing = playing && !suspended && revealMs > 0 && revealOverFor !== revealKey
+  }, [revealRunning, revealMs, revealFromMs, startedAt, pausedMs])
+  const revealing = playing && !suspended && revealFromMs !== null && revealOverFor !== revealKey
 
   // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
   // (une seule fois par partie, même si l'effet est rejoué).
@@ -412,6 +411,10 @@ export function GameScreen({
   const hinted = marker !== null && state.challenge?.hint === true
   // Initiation : le nom de la note à trouver, à l'opacité que lui laissent les réussites.
   const nameHint = nameHints && markerKey !== null ? hintOpacityAt(hints, markerKey) : 0
+  // Nom de la note à trouver, sur sa case : en entier pendant les cordes neuves
+  // et pour le dièse d'Hope Smasher, estompé selon l'initiation sinon.
+  const nameTarget = marker ? state.challenge : null
+  const nameOpacity = revealing || hinted ? 1 : nameHint
   const overlay = useCallback(
     (projection: BoardProjection) => (
       <>
@@ -421,28 +424,13 @@ export function GameScreen({
           projection={projection}
           config={auraConfig}
         />
+        {/* Cordes neuves, dièse d'Hope Smasher, initiation : le nom de la note à trouver. */}
         <NoteNamesLayer
-          visible={revealing}
+          visible={nameOpacity > 0}
           layout={layout}
           projection={projection}
-          highlight={markerKey}
-        />
-        {/* Hope Smasher : le nom du dièse à trouver, seul. */}
-        <NoteNamesLayer
-          visible={!revealing && hinted}
-          layout={layout}
-          projection={projection}
-          highlight={markerKey}
-          only={markerKey}
-        />
-        {/* Initiation : le nom de la note à trouver, qui s'estompe case après case. */}
-        <NoteNamesLayer
-          visible={!revealing && !hinted && nameHint > 0}
-          layout={layout}
-          projection={projection}
-          highlight={markerKey}
-          only={markerKey}
-          opacity={nameHint}
+          target={nameTarget}
+          opacity={nameOpacity}
         />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
         <ScorePopLayer
@@ -453,17 +441,7 @@ export function GameScreen({
         />
       </>
     ),
-    [
-      comboActive,
-      auraConfig,
-      state.lastResult,
-      layout,
-      scoreBoost,
-      revealing,
-      markerKey,
-      hinted,
-      nameHint,
-    ],
+    [comboActive, auraConfig, state.lastResult, layout, scoreBoost, nameTarget, nameOpacity],
   )
 
   return (

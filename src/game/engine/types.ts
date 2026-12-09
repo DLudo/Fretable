@@ -240,7 +240,10 @@ export interface Perks {
    * (`ITEM_RULES.pick`), le joueur se relève. `false` sans médiator.
    */
   revive: boolean
-  /** Cordes neuves : durée de jeu (ms) pendant laquelle toutes les notes s'affichent ; 0 sans elles. */
+  /**
+   * Cordes neuves armées : durée de jeu (ms) pendant laquelle chaque note se
+   * nomme sur sa case, à compter du premier danger (`inDanger`) ; 0 sans elles.
+   */
   revealMs: number
   /** Bière : multiplicateur de la chance d'ouvrir une triade ; 1 sans elle. */
   triadChance: number
@@ -361,6 +364,12 @@ export interface GameState {
   /** Le médiator neuf a déjà servi dans cette partie (une seule fois). */
   revived: boolean
   /**
+   * Cordes neuves : temps de jeu (ms, pauses déduites) où elles se sont
+   * déclenchées, au premier danger ; `null` tant qu'elles attendent, ou sans
+   * elles. Les notes se nomment ensuite `perks.revealMs` ms de jeu.
+   */
+  revealFromMs: number | null
+  /**
    * Erreurs pardonnées (médiator neuf, notes au cœur) : elles ne coûtent plus
    * de vie. Jamais plus que `mistakes`, ce qui borne les vies à leur maximum.
    */
@@ -437,6 +446,8 @@ export type GameAction =
   | { type: 'scaleNoteTimeUp'; now: number }
   /** Le délai de la note ordinaire (anneau) est écoulé : elle est manquée. */
   | { type: 'noteTimeUp'; now: number }
+  /** Cordes neuves armées : la partie est entrée en danger, les notes se nomment. */
+  | { type: 'revealStrings'; now: number }
   /** Suspend la partie (décompte ou jeu en cours) : voir `GameState.suspendedAt`. */
   | { type: 'suspend'; now: number }
   /** Reprend une partie suspendue. */
