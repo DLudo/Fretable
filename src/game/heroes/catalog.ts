@@ -65,7 +65,7 @@ export const HEROES: readonly HeroInfo[] = [
     name: 'Aura Crusher',
     tier: 2,
     power: 'Notes doubles',
-    effect: `Une note peut devenir double (${Math.round(auraCrusher.chance * 100)} % des cas) : sa voisine, sur la corde d’à côté et à ${auraCrusher.maxFretStep} cases au plus, s’allume elle aussi en violet. Joue les deux ensemble, à ${seconds(auraCrusher.windowMs)} s d’écart au plus : une seule ne compte pas.`,
+    effect: `Une note peut devenir double (${Math.round(auraCrusher.chance * 100)} % des cas) : sa voisine, sur la corde d’à côté et à ${auraCrusher.maxFretStep} cases au plus, naturelle ou dièse comme elle, s’allume elle aussi en violet. Joue les deux ensemble, à ${seconds(auraCrusher.windowMs)} s d’écart au plus : réussie, la note double vaut ${auraCrusher.pairPoints.toLocaleString('fr-FR')} points.`,
   },
   {
     id: 'flesh-sacrificer',

@@ -1,7 +1,9 @@
 import { HERO_RULES } from '@/game/config'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
+import { isSharp } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import type { Random } from './challenge'
+import { basePoints } from './scoring'
 import type { Challenge, FretPosition, Perks } from './types'
 
 /**
@@ -16,6 +18,9 @@ export function heroFactor(
 ): number {
   const ordinary = !challenge.triad && !challenge.scale && !kind.assisted
   switch (perks.hero) {
+    case 'aura-crusher':
+      // Note double réussie : son prix fixe, quel que soit le temps de réaction.
+      return challenge.pair ? HERO_RULES.auraCrusher.pairPoints / basePoints(reactionMs) : 1
     case 'nail-butcher':
       return challenge.triad || challenge.scale ? HERO_RULES.nailButcher.scoreFactor : 1
     case 'hope-smasher':
@@ -57,7 +62,9 @@ export function isNightmareNote(
 /**
  * Aura Crusher : voisine d'une note double, tirée parmi `positions` sur une
  * corde adjacente à celle d'`anchor` (jamais la même, jamais une corde sautée),
- * à `HERO_RULES.auraCrusher.maxFretStep` cases au plus ; `null` faute de place.
+ * à `HERO_RULES.auraCrusher.maxFretStep` cases au plus, et de même nature :
+ * deux naturelles ou deux dièses, jamais l'une et l'autre (au clavier, Maj
+ * change les deux touches à la fois) ; `null` faute de place.
  * Deux cordes voisines sonnent toujours deux notes différentes à si peu de
  * cases d'écart (une quarte ou une tierce, à un ton près) : la note double
  * demande donc deux touches.
@@ -80,7 +87,7 @@ export function createPair(
       fret: p.fret,
       pc: pitchClassAt(tuning, p.stringIndex, p.fret),
     }))
-    .filter((p) => p.pc !== anchor.pc)
+    .filter((p) => p.pc !== anchor.pc && isSharp(p.pc) === isSharp(anchor.pc))
   if (candidates.length === 0) return null
   return candidates[Math.floor(random() * candidates.length) % candidates.length]
 }

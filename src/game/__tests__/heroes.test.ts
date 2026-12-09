@@ -15,6 +15,7 @@ import {
 import { noteWindowFor } from '@/game/engine/modifiers'
 import { retainedScore } from '@/game/engine/rating'
 import { gameReducer } from '@/game/engine/reducer'
+import { basePoints } from '@/game/engine/scoring'
 import { noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
 import { NO_PERKS, type Challenge, type GameState, type Perks } from '@/game/engine/types'
@@ -27,7 +28,7 @@ import {
   unlockHeroForTesting,
 } from '@/game/heroes'
 import { LEVELS, WORLDS } from '@/game/levels/levels'
-import type { PitchClass } from '@/game/music/notes'
+import { isSharp, type PitchClass } from '@/game/music/notes'
 import { scaleBoxes, scaleKindsFor, scaleName, scalePitchClasses } from '@/game/music/scales'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { bossBeaten, EMPTY_PROGRESS, recordBossWin } from '@/game/progress'
@@ -151,16 +152,24 @@ describe('Aura Crusher : notes doubles', () => {
       expect(Math.abs(pair.fret - anchor.fret)).toBeLessThanOrEqual(maxFretStep)
       expect(pair.pc).toBe(pitchClassAt(tuning, pair.stringIndex, pair.fret))
       expect(pair.pc).not.toBe(anchor.pc)
+      // Deux naturelles : jamais un dièse à côté d'une note naturelle.
+      expect(isSharp(pair.pc)).toBe(false)
+    }
+    // Deux dièses autour d'un dièse.
+    const sharp = note(2, 2, 4) // Fa♯
+    for (let i = 0; i < 10; i++) {
+      const pair = createPair(sharp, positions, tuning, () => i / 10)!
+      expect(isSharp(pair.pc)).toBe(true)
     }
     // Une seule corde au niveau : pas de voisine.
     const oneString = positions.filter((p) => p.stringIndex === 2)
     expect(createPair(anchor, oneString, tuning, () => 0)).toBeNull()
   })
 
-  /** Note double : Ré (corde de La, case 5) et sa voisine Fa♯ (corde de Ré, case 4). */
+  /** Note double : Ré (corde de La, case 5) et sa voisine Sol (corde de Ré, case 5). */
   const doubled = (id: number) => {
     const main = note(id, 1, 5) // Ré
-    const pair = { stringIndex: 2, fret: 4, pc: pitchClassAt(tuning, 2, 4) } // Fa♯
+    const pair = { stringIndex: 2, fret: 5, pc: pitchClassAt(tuning, 2, 5) } // Sol
     return { ...main, pair }
   }
   const press = (s: GameState, pc: number, at: number) =>
@@ -178,6 +187,9 @@ describe('Aura Crusher : notes doubles', () => {
     expect(s.lastResult!.correct).toBe(true)
     expect(s.lastResult!.reactionMs).toBe(800 + windowMs - 50)
     expect(s.correctCount).toBe(1)
+    // Elle vaut son prix fixe, quel que soit le temps ; les étoiles s'en tiennent au barème.
+    expect(s.lastResult!.points).toBe(HERO_RULES.auraCrusher.pairPoints)
+    expect(retainedScore(s.results)).toBe(basePoints(800 + windowMs - 50))
     // La note suivante repart sans moitié en attente.
     s = gameReducer(s, { type: 'next', challenge: doubled(2), now: 5000 })
     expect(s.pairHalf).toBeNull()
