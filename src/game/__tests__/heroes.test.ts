@@ -15,13 +15,7 @@ import { retainedScore } from '@/game/engine/rating'
 import { gameReducer } from '@/game/engine/reducer'
 import { noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
-import {
-  NO_PERKS,
-  type Challenge,
-  type GameState,
-  type GuessResult,
-  type Perks,
-} from '@/game/engine/types'
+import { NO_PERKS, type Challenge, type GameState, type Perks } from '@/game/engine/types'
 import {
   chooseHero,
   HEROES,
@@ -31,7 +25,7 @@ import {
   unlockHeroForTesting,
 } from '@/game/heroes'
 import { LEVELS, WORLDS } from '@/game/levels/levels'
-import { isSharp, type PitchClass } from '@/game/music/notes'
+import type { PitchClass } from '@/game/music/notes'
 import { scaleBoxes, scaleKindsFor, scaleName, scalePitchClasses } from '@/game/music/scales'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import { bossBeaten, EMPTY_PROGRESS, recordBossWin } from '@/game/progress'
@@ -214,23 +208,40 @@ describe('Flesh Sacrificer : notes groupées', () => {
   })
 })
 
-describe('Hope Smasher : dièses révélés', () => {
-  const slow = (pc: PitchClass, reactionMs: number): GuessResult =>
-    ({ correct: true, reactionMs, challenge: { pc } }) as GuessResult
-  const sharp = note(9, 0, 2) // Fa♯
-  it('révèle un dièse, une fois sur trois, quand la moyenne dépasse 4 s', () => {
-    expect(isSharp(sharp.pc)).toBe(true)
-    const hero = perks({ hero: 'hope-smasher' })
-    const results = [slow(0, 4500), slow(2, 4800)]
-    expect(heroHints(hero, results, sharp, 0.2)).toBe(true)
-    expect(heroHints(hero, results, sharp, 0.5)).toBe(false)
-    // Une note naturelle, jamais.
-    expect(heroHints(hero, results, note(9, 0, 3), 0)).toBe(false)
-    // Joueur rapide : rien.
-    expect(heroHints(hero, [slow(0, 2000), slow(2, 2500)], sharp, 0)).toBe(false)
-    // Une seule réponse : trop tôt pour juger.
-    expect(heroHints(hero, [slow(0, 9000)], sharp, 0)).toBe(false)
-    expect(heroHints(perks({}), results, sharp, 0)).toBe(false)
+describe('Hope Smasher : faiblesses révélées', () => {
+  const weak = [
+    { stringIndex: 0, fret: 2 },
+    { stringIndex: 5, fret: 12 },
+  ]
+  const hero = perks({ hero: 'hope-smasher', heroFocus: weak })
+
+  it('retient les cases les plus fragiles du joueur', () => {
+    const level = LEVELS.find((l) => l.id === 'string-0')!
+    const perksOf = heroPerksFor('hope-smasher', level, EMPTY_STATS)
+    expect(perksOf.heroFocus).toHaveLength(HERO_RULES.hopeSmasher.notes)
+    expect(perksOf.ringMs).toBeNull()
+  })
+
+  it('révèle une case fragile une fois sur deux, jamais une autre', () => {
+    expect(heroHints(hero, note(9, 0, 2), 0.4)).toBe(true)
+    expect(heroHints(hero, note(9, 0, 2), 0.6)).toBe(false)
+    // Une case bien mémorisée, jamais.
+    expect(heroHints(hero, note(9, 0, 3), 0)).toBe(false)
+    // Ni triade, ni parcours de gamme, ni coup de pouce.
+    expect(heroHints(hero, note(9, 0, 2, { triad: true }), 0)).toBe(false)
+    expect(heroHints(hero, note(9, 0, 2, { scale: true }), 0)).toBe(false)
+    expect(heroHints(hero, note(9, 0, 2, { assist: true }), 0)).toBe(false)
+    expect(heroHints(perks({ heroFocus: weak }), note(9, 0, 2), 0)).toBe(false)
+  })
+
+  it('ne verse que 25 % des points d’une note révélée', () => {
+    let s = started({ hero: 'hope-smasher', heroFocus: weak }, note(1, 0, 2, { hint: true }))
+    s = answer(s, 900) // 600 points au barème
+    expect(s.lastResult!.points).toBe(Math.round(600 * HERO_RULES.hopeSmasher.scoreFactor))
+    // Les étoiles, elles, ignorent le facteur du héros.
+    expect(retainedScore(s.results)).toBe(600)
+    // Même case fragile, mais pas révélée : tous ses points.
+    expect(heroFactor(hero, note(2, 0, 2), 900, { assisted: false })).toBe(1)
   })
 })
 

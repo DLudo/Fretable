@@ -18,6 +18,12 @@ export function heroPerksFor(
 ): Pick<Perks, 'hero' | 'heroFocus' | 'ringMs'> {
   const board = boardPositions([level])
   switch (hero) {
+    case 'hope-smasher':
+      return {
+        hero,
+        heroFocus: partitionPositions(stats, board, HERO_RULES.hopeSmasher.notes, random),
+        ringMs: null,
+      }
     case 'nightmares-bearer':
       return {
         hero,

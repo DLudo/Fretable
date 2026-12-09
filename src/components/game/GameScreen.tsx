@@ -427,7 +427,7 @@ export function GameScreen({
           projection={projection}
           highlight={markerKey}
         />
-        {/* Hope Smasher : le nom du dièse à trouver, seul. */}
+        {/* Hope Smasher : le nom de la case fragile à trouver, seul. */}
         <NoteNamesLayer
           visible={!revealing && hinted}
           layout={layout}

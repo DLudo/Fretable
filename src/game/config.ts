@@ -547,11 +547,12 @@ export const HERO_RULES = {
    */
   fleshSacrificer: { chance: 0.25, size: 3, maxFretSpan: 3 },
   /**
-   * Palier 4 : tant que le temps de réaction moyen de la partie dépasse
-   * `averageAboveMs` (sur `minAnswers` bonnes réponses au moins), chaque dièse
-   * à trouver a `chance` d'afficher son nom.
+   * Palier 4 : les `notes` cases les plus fragiles (écran Statistiques, cases
+   * jamais jouées comprises) ont `chance` d'apparaître révélées, leur nom
+   * inscrit sur le manche ; une note ainsi révélée ne rapporte que
+   * `scoreFactor` de ses points.
    */
-  hopeSmasher: { averageAboveMs: 4000, minAnswers: 2, chance: 0.33 },
+  hopeSmasher: { notes: 12, chance: 0.5, scoreFactor: 0.25 },
   /** Palier 5 : tout rapporte plus, sauf les notes trouvées en plus de `zeroAboveMs`, qui ne valent rien. */
   eaterOfSanity: { scoreFactor: 1.3, zeroAboveMs: 2000 },
   /**

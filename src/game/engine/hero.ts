@@ -1,11 +1,10 @@
 import { HERO_RULES } from '@/game/config'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
-import { isSharp, toPitchClass, type PitchClass } from '@/game/music/notes'
+import { toPitchClass, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { DIATONIC_INTERVALS } from '@/game/music/scales'
 import type { Random } from './challenge'
-import { gameReactionMs } from './selectors'
-import type { Challenge, FretPosition, GameState, GuessResult, Perks } from './types'
+import type { Challenge, FretPosition, GameState, Perks } from './types'
 
 /**
  * Facteur du héros sur les points d'une bonne réponse (voir `HERO_RULES`),
@@ -21,6 +20,8 @@ export function heroFactor(
   switch (perks.hero) {
     case 'nail-butcher':
       return challenge.triad || challenge.scale ? HERO_RULES.nailButcher.scoreFactor : 1
+    case 'hope-smasher':
+      return challenge.hint && !kind.assisted ? HERO_RULES.hopeSmasher.scoreFactor : 1
     case 'eater-of-sanity':
       return reactionMs > HERO_RULES.eaterOfSanity.zeroAboveMs
         ? 0
@@ -181,24 +182,17 @@ export function createCluster(
 }
 
 /**
- * Hope Smasher : la note à trouver, un dièse, affichera-t-elle son nom ? Il
- * faut que le temps de réaction moyen de la partie dépasse le seuil, puis un
- * tirage favorable (`roll` dans [0, 1)).
+ * Hope Smasher : la note à trouver apparaîtra-t-elle révélée, son nom inscrit
+ * sur le manche ? Il faut une note ordinaire (ni triade, ni parcours de gamme,
+ * ni coup de pouce) parmi les cases fragiles du joueur, puis un tirage
+ * favorable (`roll` dans [0, 1)). Révélée, elle rapporte moins (`heroFactor`).
  */
 export function heroHints(
-  perks: Pick<Perks, 'hero'>,
-  results: readonly GuessResult[],
+  perks: Pick<Perks, 'hero' | 'heroFocus'>,
   challenge: Challenge,
   roll: number,
 ): boolean {
-  if (perks.hero !== 'hope-smasher' || challenge.scale || !isSharp(challenge.pc)) return false
-  const rules = HERO_RULES.hopeSmasher
-  const found = results.filter((r) => r.correct && r.bonus !== 'scale').length
-  const average = gameReactionMs(results)
-  return (
-    found >= rules.minAnswers &&
-    average !== null &&
-    average > rules.averageAboveMs &&
-    roll < rules.chance
-  )
+  if (perks.hero !== 'hope-smasher') return false
+  if (challenge.triad || challenge.scale || challenge.assist) return false
+  return isAmong(perks.heroFocus, challenge) && roll < HERO_RULES.hopeSmasher.chance
 }
