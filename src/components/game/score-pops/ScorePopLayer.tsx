@@ -52,8 +52,11 @@ interface Pop {
   tone: ScorePopTone
   /** Lampes en surchauffe : halo orangé. */
   heated: boolean
-  /** Eater of Sanity : intensité du violet (de 0, fade, à 1, intense) ; `null` sans ce héros. */
-  sanity: number | null
+  /**
+   * Violet des boss : intensité (de 0, fade, à 1, intense) ; graduée par Eater
+   * of Sanity, pleine pour la note double d'Aura Crusher ; `null` sinon.
+   */
+  violet: number | null
   motion: ScorePopMotion
 }
 
@@ -98,16 +101,16 @@ function sanityFilter(intensity: number, crit: boolean): string {
   return `${OUTLINE} drop-shadow(0 0 ${blur}px color-mix(in oklab, var(--boss-violet-glow) ${density}%, transparent))`
 }
 
-function popFilter(crit: boolean, heated: boolean, sanity: number | null): string {
+function popFilter(crit: boolean, heated: boolean, violet: number | null): string {
   if (heated) return crit ? HEATED_CRIT_FILTER : HEAT_FILTER
-  if (sanity !== null) return sanityFilter(sanity, crit)
+  if (violet !== null) return sanityFilter(violet, crit)
   return crit ? CRIT_FILTER : OUTLINE
 }
 
-/** Couleur du chiffre : celle de sa teinte, ou le violet d'Eater of Sanity. */
-function popStyle(tone: ScorePopTone, sanity: number | null): CSSProperties {
-  if (sanity === null) return TONE_STYLE[tone]
-  return tone === 'crit' ? SANITY_CRIT_STYLE : { color: sanityColor(sanity) }
+/** Couleur du chiffre : celle de sa teinte, ou le violet des boss. */
+function popStyle(tone: ScorePopTone, violet: number | null): CSSProperties {
+  if (violet === null) return TONE_STYLE[tone]
+  return tone === 'crit' ? SANITY_CRIT_STYLE : { color: sanityColor(violet) }
 }
 
 /**
@@ -174,7 +177,8 @@ export function ScorePopLayer({
         value: result.points * boost,
         tone,
         heated: boost > 1,
-        sanity: sanity ? sanityIntensity(result.reactionMs) : null,
+        // Violet : gradué par Eater of Sanity ; plein pour une note double (Aura Crusher).
+        violet: sanity ? sanityIntensity(result.reactionMs) : result.challenge.pair ? 1 : null,
         motion: scorePopMotion(result.id, markerSize, tone, headroom + y),
       }
       setPops((list) => [...list, pop])
@@ -208,7 +212,7 @@ function ScorePop({
   reducedMotion: boolean
   onDone: (id: number) => void
 }) {
-  const { x, y, value, tone, heated, sanity, motion: path } = pop
+  const { x, y, value, tone, heated, violet, motion: path } = pop
   const crit = tone === 'crit'
   const done = () => onDone(pop.id)
   const { durationS } = path
@@ -239,7 +243,7 @@ function ScorePop({
       data-slot="score-pop"
       data-tone={tone}
       data-heated={heated || undefined}
-      data-sanity={sanity ?? undefined}
+      data-violet={violet ?? undefined}
       className="absolute size-0 overflow-visible"
       style={{ left: x, top: y }}
       {...flight}
@@ -253,7 +257,7 @@ function ScorePop({
       <motion.span
         data-slot="score-pop-value"
         className="absolute bottom-0 left-0 flex -translate-x-1/2 flex-col items-center leading-none font-black tracking-tight whitespace-nowrap tabular-nums"
-        style={{ fontSize: path.fontSize, filter: popFilter(crit, heated, sanity) }}
+        style={{ fontSize: path.fontSize, filter: popFilter(crit, heated, violet) }}
         {...burst}
         transition={{
           duration: durationS,
@@ -265,12 +269,12 @@ function ScorePop({
           <span
             data-slot="score-pop-crit"
             className="mb-[0.12em] text-[0.36em] font-extrabold tracking-[0.2em] uppercase"
-            style={{ color: sanity === null ? 'var(--coin)' : 'var(--boss-violet-vivid)' }}
+            style={{ color: violet === null ? 'var(--coin)' : 'var(--boss-violet-vivid)' }}
           >
             Critique
           </span>
         )}
-        <span style={popStyle(tone, sanity)}>{formatScore(value)}</span>
+        <span style={popStyle(tone, violet)}>{formatScore(value)}</span>
       </motion.span>
     </motion.div>
   )

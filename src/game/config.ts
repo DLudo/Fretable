@@ -166,7 +166,7 @@ export const SCALE_RULES = {
    */
   noteMs: 5000,
   /** Supplément pour un parcours sans faute. */
-  perfectBonus: 1000,
+  perfectBonus: 3500,
   /**
    * Annonce du supplément (ms) : son montant s'abat en grand sur le manche, le
    * temps de la partie toujours figé ; brève, pour ne pas casser l'élan.
@@ -541,10 +541,13 @@ export const HERO_RULES = {
   /** Palier 1 : la triade réussie ouvre n'importe quel mode, et ses notes rapportent plus. */
   nailButcher: { scoreFactor: 1.3 },
   /**
-   * Palier 2 : chaque note ordinaire est tirée dans la tonalité majeure de la
-   * dernière note trouvée.
+   * Palier 2 : une note ordinaire peut devenir double (`chance` à chaque
+   * note) : sa voisine se tient sur une corde adjacente, à `maxFretStep` cases
+   * au plus, naturelle si la note l'est, dièse sinon, et les deux se jouent
+   * ensemble, la seconde touche dans les `windowMs` qui suivent la première.
+   * Réussie, la note double vaut `pairPoints` au barème, quel que soit le temps.
    */
-  auraCrusher: {},
+  auraCrusher: { chance: 0.2, maxFretStep: 2, windowMs: 500, pairPoints: 2000 },
   /**
    * Palier 3 : une note ordinaire peut arriver en grappe : `size` notes à la
    * fois, à `maxFretSpan` cases au plus l'une de l'autre, jouées dans l'ordre,

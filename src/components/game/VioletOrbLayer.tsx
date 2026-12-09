@@ -10,8 +10,13 @@ import { assign, IDLE_SLOT, ORB_SLOTS, type Slot, type VioletOrbTarget } from '.
 export interface VioletOrbLayerProps {
   layout: NeckLayout
   projection: BoardProjection
-  /** Note violette en attente ; `null` : aucune (l'orbe précédente s'en va). */
-  target: VioletOrbTarget | null
+  /**
+   * Notes violettes en attente (deux pour une note double) ; vide : aucune
+   * (les orbes précédentes s'en vont). Référence stable tant qu'elles restent.
+   */
+  targets: readonly VioletOrbTarget[]
+  /** Orbes disponibles : deux par note violette nimbée en même temps. */
+  capacity?: number
   /** Dernière tentative : trouvée, la note fait exploser son orbe ; sinon, l'orbe se dissipe. */
   result: GuessResult | null
   /** WebGL indisponible : le manche garde le halo violet classique. */
@@ -44,7 +49,7 @@ function useNeckSnapshot(
 
 /**
  * Orbe tourbillonnante des notes violettes (case fragile de Nightmares
- * Bearer), à la place de l'ancien halo : glissée entre le bois et la note
+ * Bearer, note double d'Aura Crusher et sa voisine), à la place de l'ancien halo : glissée entre le bois et la note
  * (`Fretboard`, calque `underlay`), elle explose quand la note est trouvée et
  * se dissipe sinon.
  *
@@ -55,7 +60,8 @@ function useNeckSnapshot(
 export function VioletOrbLayer({
   layout,
   projection,
-  target,
+  targets,
+  capacity = ORB_SLOTS,
   result,
   onUnsupported,
 }: VioletOrbLayerProps): ReactNode {
@@ -63,7 +69,7 @@ export function VioletOrbLayer({
   const [quality] = useState(() => impactQuality())
   const host = useRef<HTMLDivElement>(null)
   const backdrop = useNeckSnapshot(host, projection.width, projection.height)
-  const [slots, setSlots] = useState<readonly Slot[]>(() => Array(ORB_SLOTS).fill(IDLE_SLOT))
+  const [slots, setSlots] = useState<readonly Slot[]>(() => Array(capacity).fill(IDLE_SLOT))
 
   // Trouvée ? Lu au départ de l'orbe : la tentative arrive avec le retrait de la note.
   const hitId = result?.correct ? result.id : null
@@ -71,22 +77,22 @@ export function VioletOrbLayer({
 
   // La note change : on réattribue les orbes pendant le rendu (pas d'effet en
   // cascade), l'horloge lue au moment du changement.
-  const [seen, setSeen] = useState<VioletOrbTarget | null>(null)
-  if (target !== seen) {
-    setSeen(target)
-    setSlots((current) => assign(current, target, hitId, leaveMs, performance.now()))
+  const [seen, setSeen] = useState<readonly VioletOrbTarget[] | null>(null)
+  if (targets !== seen) {
+    setSeen(targets)
+    setSlots((current) => assign(current, targets, hitId, leaveMs, performance.now()))
   }
 
   // Sans WebGL : signalé une fois, le manche reprend le halo classique.
   const unsupported = useRef(new Set<number>())
   const report = useMemo(
     () =>
-      Array.from({ length: ORB_SLOTS }, (_, i) => (value: boolean) => {
+      Array.from({ length: capacity }, (_, i) => (value: boolean) => {
         if (value) unsupported.current.add(i)
         else unsupported.current.delete(i)
         onUnsupported?.(unsupported.current.size > 0)
       }),
-    [onUnsupported],
+    [onUnsupported, capacity],
   )
 
   const noteRadius = layout.markerRadius * projection.pxPerMm

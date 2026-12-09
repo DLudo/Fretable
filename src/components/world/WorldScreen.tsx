@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { ChevronLeft, ChevronRight, GraduationCap, Lock, Skull, Swords } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  GraduationCap,
+  Lock,
+  PackageOpen,
+  Skull,
+  Swords,
+} from 'lucide-react'
 
 import { SubScreen } from '@/components/screen'
 import { Badge } from '@/components/ui/badge'
@@ -17,6 +25,7 @@ import {
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
 import {
+  bossBeaten,
   useProgress,
   worldProgress,
   type LevelProgress,
@@ -291,6 +300,7 @@ export function WorldScreen({
                 <BossPage
                   world={world}
                   open={bossOpen}
+                  looted={bossBeaten(progress, world.tier)}
                   onFight={onBoss}
                   announce={announced === 'boss'}
                 />
@@ -548,11 +558,14 @@ function StagePage({
 function BossPage({
   world,
   open,
+  looted,
   onFight,
   announce,
 }: {
   world: World
   open: boolean
+  /** Boss déjà vaincu : son butin est remporté, rejoué il ne verse plus que les pièces du score. */
+  looted: boolean
   onFight: () => void
   /** Tout le monde maîtrisé à l'instant : le combat s'annonce, et son bouton prend le focus. */
   announce: boolean
@@ -585,6 +598,15 @@ function BossPage({
         {!open && (
           <p className="text-xs text-muted-foreground">
             Maîtrise les trois étapes pour l’affronter.
+          </p>
+        )}
+        {looted && (
+          <p
+            data-slot="boss-looted"
+            className="inline-flex items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            <PackageOpen aria-hidden className="size-3.5" />
+            Butin déjà remporté
           </p>
         )}
       </div>

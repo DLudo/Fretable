@@ -13,16 +13,16 @@ import {
 import { RevealLayer } from '@/effects'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
-import { GUARDIAN_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
+import { GUARDIAN_RULES, HERO_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
 import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
-import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
+import { guardianBeaten, readProgress, rememberWin, useProgress } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
 import { isNightmareNote } from '@/game/engine/hero'
 import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
-import type { GameState } from '@/game/engine/types'
+import type { GameState, GuessResult } from '@/game/engine/types'
 import { useGame } from '@/game/engine/useGame'
 import { useTriadRing } from '@/game/engine/useTriadRing'
 import { useGameSounds } from '@/audio'
@@ -58,16 +58,28 @@ import { TunerBanner } from './TunerBanner'
 import { TriadIntro } from './TriadIntro'
 import { useBoardFit } from './useBoardFit'
 import { useBoardImpact } from './useBoardImpact'
+import type { VioletOrbTarget } from './violet-orbs'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
+const NO_VIOLET: readonly VioletOrbTarget[] = []
 
 /**
- * Orbe des notes violettes : chargée à part, et seulement avec le héros qui en
- * fait apparaître (Nightmares Bearer), dès l'écran de jeu, avant le décompte.
+ * Orbe des notes violettes : chargée à part, et seulement avec les héros qui en
+ * font apparaître (Nightmares Bearer, Aura Crusher), dès l'écran de jeu, avant le
+ * décompte.
  */
 const VioletOrbLayer = lazy(() =>
   import('./VioletOrbLayer').then((module) => ({ default: module.VioletOrbLayer })),
 )
+
+/**
+ * Aura Crusher : la réponse d'une note double, rapportée à sa voisine (même
+ * issue, même temps), pour la révéler et la compter à son tour.
+ */
+function pairOf(result: GuessResult): GuessResult {
+  const { pair, ...challenge } = result.challenge
+  return pair ? { ...result, challenge: { ...challenge, ...pair } } : result
+}
 const NO_QUEUE: GameState['queue'] = []
 
 /**
@@ -158,17 +170,24 @@ export function GameScreen({
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
   const ended = state.phase === 'won' || state.phase === 'lost'
-  // Gardien : sa première victoire paie une prime (fixée au départ de la partie).
-  const [guardianBonus, setGuardianBonus] = useState(0)
+  // Gardien : sa première victoire paie une prime ; déjà vaincu, son butin est
+  // remporté, et une victoire ne verse plus que les pièces du score, sans
+  // prime ni d'étoiles ni de gardien. Fixé au départ de la partie : la victoire
+  // qui le fait tomber garde la sienne.
+  const [guardianLoot, setGuardianLoot] = useState<'first' | 'claimed' | null>(null)
   const coins = useCoinReward(ended ? gameKey : null, {
     score: state.score * scoreBoost,
     stars: state.phase === 'won' ? rateGame(state).stars : 0,
-    guardian: state.phase === 'won' ? guardianBonus : 0,
+    guardian: state.phase === 'won' && guardianLoot === 'first' ? GUARDIAN_RULES.bonusCoins : 0,
+    claimed: state.phase === 'won' && guardianLoot === 'claimed',
     // Répit : les pièces du score sont multipliées.
     multiplier: level.modifiers?.coinMultiplier ?? 1,
     // Initiation : la moitié seulement.
     share: coinShareOf(worldOfLevel(state.levelIndex)),
   })
+  // Avant la partie, le panneau de départ dit si le butin du gardien est déjà remporté.
+  const progress = useProgress()
+  const looted = guardianBeaten(progress, level, gameIndex)
 
   // Partie suspendue (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
@@ -197,8 +216,9 @@ export function GameScreen({
           'share' in focusRule ? Math.round(board.length * focusRule.share) : focusRule.count,
         )
       : []
-    const cleared = (readProgress().games[progressKey(level.id, gameIndex)] ?? 0) > 0
-    setGuardianBonus(level.guardian && !cleared ? GUARDIAN_RULES.bonusCoins : 0)
+    if (level.guardian) {
+      setGuardianLoot(guardianBeaten(readProgress(), level, gameIndex) ? 'claimed' : 'first')
+    } else setGuardianLoot(null)
     const perks = perksFor(inventory)
     // Héros choisi dans l'inventaire (s'il est toujours débloqué).
     const hero = heroPerksFor(selectedHero(readProgress()), level, readStats())
@@ -300,9 +320,13 @@ export function GameScreen({
   // Anneau de la note de triade en cours : il pilote l'anneau du manche et la pastille « ×2 ».
   const ringRunning = useTriadRing(state)
   const noteWindow = noteWindowFor(state)
-  // Notes violettes (case fragile de Nightmares Bearer) : l'orbe tourbillonnante
-  // les nimbe, glissée sous la note. Sans WebGL, l'ancien halo violet revient.
-  const violetHero = state.perks.hero === 'nightmares-bearer'
+  // Notes violettes (case fragile de Nightmares Bearer, note double d'Aura
+  // Crusher) : l'orbe tourbillonnante les nimbe, glissée sous la note. Sans
+  // WebGL, l'ancien halo violet revient.
+  const violetHero = state.perks.hero === 'nightmares-bearer' || state.perks.hero === 'aura-crusher'
+  // Deux orbes par note violette : la suivante peut paraître pendant que la
+  // précédente explose encore (une note double en compte deux).
+  const orbCapacity = state.perks.hero === 'aura-crusher' ? 4 : 2
   const [orbUnsupported, setOrbUnsupported] = useState(false)
   // En pause, la note à deviner se cache : pas question de la chercher à loisir.
   const marker =
@@ -313,14 +337,33 @@ export function GameScreen({
           fret: state.challenge.fret,
           heart: state.challenge.heart === true,
           loot: state.challenge.loot,
+          // Aura Crusher : note double, sa voisine reliée ; l'onde d'une touche déjà jouée.
+          ...(state.challenge.pair
+            ? {
+                pair: state.challenge.pair,
+                ...(state.pairHalf
+                  ? {
+                      pairTouch: {
+                        which:
+                          state.pairHalf.pc === state.challenge.pc
+                            ? ('main' as const)
+                            : ('pair' as const),
+                        at: state.pairHalf.at,
+                        windowMs: HERO_RULES.auraCrusher.windowMs,
+                      },
+                    }
+                  : {}),
+              }
+            : {}),
           // Triade et parcours de gamme : même langage visuel, vert acide (le
           // parcours vire au violet des boss avec Nail Butcher, voir `SCALE_RUN_BOARD`).
           variant: state.challenge.assist
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
               ? ('triad' as const)
-              : isNightmareNote(state.perks, state.challenge) && orbUnsupported
-                ? ('nightmare' as const)
+              : (state.challenge.pair || isNightmareNote(state.perks, state.challenge)) &&
+                  orbUnsupported
+                ? ('boss' as const)
                 : ('default' as const),
           // Chaque note de la triade, à son tour, égrène son délai autour du point ;
           // l'anneau vide passe au gris : le « ×2 » est perdu pour cette note.
@@ -401,6 +444,9 @@ export function GameScreen({
       game.events.on('guess', (result) => {
         const answer = answerOf(result)
         if (answer && gameKey) rememberAnswer(gameKey, answer)
+        // Aura Crusher : la voisine d'une note double compte aussi pour sa case.
+        const partner = result.challenge.pair ? answerOf(pairOf(result)) : null
+        if (partner && gameKey) rememberAnswer(gameKey, partner)
       }),
     [game.events, gameKey],
   )
@@ -455,31 +501,43 @@ export function GameScreen({
   const nameTarget = marker ? state.challenge : null
   const nameOpacity = revealing || hinted ? 1 : nameHint
   const sanity = state.perks.hero === 'eater-of-sanity'
-  // La note violette en attente, que l'orbe nimbe ; trouvée, elle la fait exploser.
-  const violetId =
-    violetHero && marker && state.challenge && isNightmareNote(state.perks, state.challenge)
-      ? marker.id
-      : null
+  // Les notes violettes en attente (case fragile, note double et sa voisine), que
+  // l'orbe nimbe ; trouvées, elles la font exploser.
+  const violetNote =
+    violetHero &&
+    marker !== null &&
+    state.challenge !== null &&
+    (state.challenge.pair !== undefined || isNightmareNote(state.perks, state.challenge))
+  const violetId = violetNote ? (marker?.id ?? null) : null
   const violetString = marker?.stringIndex ?? 0
   const violetFret = marker?.fret ?? 1
-  const violetTarget = useMemo(
-    () =>
-      violetId === null ? null : { id: violetId, stringIndex: violetString, fret: violetFret },
-    [violetId, violetString, violetFret],
-  )
+  const pairString = violetNote ? (marker?.pair?.stringIndex ?? null) : null
+  const pairFret = violetNote ? (marker?.pair?.fret ?? null) : null
+  const violetTargets = useMemo<readonly VioletOrbTarget[]>(() => {
+    if (violetId === null) return NO_VIOLET
+    const main = { key: `${violetId}`, id: violetId, stringIndex: violetString, fret: violetFret }
+    return pairString === null || pairFret === null
+      ? [main]
+      : [main, { key: `${violetId}:pair`, id: violetId, stringIndex: pairString, fret: pairFret }]
+  }, [violetId, violetString, violetFret, pairString, pairFret])
   const underlay = useCallback(
     (projection: BoardProjection) => (
       <Suspense fallback={null}>
         <VioletOrbLayer
           layout={layout}
           projection={projection}
-          target={violetTarget}
+          targets={violetTargets}
+          capacity={orbCapacity}
           result={state.lastResult}
           onUnsupported={setOrbUnsupported}
         />
       </Suspense>
     ),
-    [layout, violetTarget, state.lastResult, setOrbUnsupported],
+    [layout, violetTargets, orbCapacity, state.lastResult, setOrbUnsupported],
+  )
+  const pairResult = useMemo(
+    () => (state.lastResult?.challenge.pair ? pairOf(state.lastResult) : null),
+    [state.lastResult],
   )
   const overlay = useCallback(
     (projection: BoardProjection) => (
@@ -500,6 +558,8 @@ export function GameScreen({
           {...(hinted ? { color: 'var(--boss-violet)', ink: 'var(--boss-violet-ink)' } : {})}
         />
         <RevealLayer result={state.lastResult} layout={layout} projection={projection} />
+        {/* Aura Crusher : la voisine d'une note double se révèle avec elle. */}
+        <RevealLayer result={pairResult} layout={layout} projection={projection} />
         <ScorePopLayer
           result={state.lastResult}
           layout={layout}
@@ -519,6 +579,7 @@ export function GameScreen({
       nameOpacity,
       hinted,
       sanity,
+      pairResult,
     ],
   )
 
@@ -596,6 +657,7 @@ export function GameScreen({
           state={state}
           visible={overlayVisible}
           coins={coins}
+          looted={looted}
           scoreBoost={scoreBoost}
           title={panelTitle}
           next={nextAction}

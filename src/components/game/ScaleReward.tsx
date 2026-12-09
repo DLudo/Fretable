@@ -49,7 +49,7 @@ export interface ScaleRewardProps {
 
 /**
  * Parcours de gamme sans faute : le montant du supplément s'abat en très gros
- * sur le manche (« +1 000 », coiffé de « Sans faute »), vert acide cerné
+ * sur le manche (« +3 500 », coiffé de « Sans faute »), vert acide cerné
  * d'encre, avec une onde et une couronne d'éclats. Fugace, il tient en
  * `SCALE_RULES.rewardMs`, partie en pause, et s'efface juste avant la note
  * suivante. Ne capte pas les clics : le jeu n'attend aucune réponse.

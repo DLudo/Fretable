@@ -28,9 +28,13 @@ export function useGameSounds(
     () =>
       events.on('guess', ({ challenge, correct, guess, reactionMs }) => {
         if (guess === null) return
-        const midi = midiAt(tuning, challenge.stringIndex, challenge.fret)
-        if (correct) playNote(midi, challenge.stringIndex)
-        else playMuted(midi, challenge.stringIndex)
+        // Aura Crusher : une note double sonne ses deux cordes ensemble.
+        const strings = challenge.pair ? [challenge, challenge.pair] : [challenge]
+        for (const { stringIndex, fret } of strings) {
+          const midi = midiAt(tuning, stringIndex, fret)
+          if (correct) playNote(midi, stringIndex)
+          else playMuted(midi, stringIndex)
+        }
         if (correct && reactionMs !== null && isCritical(reactionMs)) playCritical()
       }),
     [events, tuning],

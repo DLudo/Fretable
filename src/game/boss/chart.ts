@@ -4,6 +4,7 @@ import type { FretPosition } from '@/game/engine/types'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import { isSharp, NOTES, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
+import { placeBossLoot, type BossLootDrop } from './loot'
 import { windowOf, type WindowRules } from './reducer'
 import type { BossNote } from './types'
 
@@ -62,7 +63,14 @@ export function bossChartLength(
  * Les notes sont rangées dans leur
  * ordre d'arrivée. Le calendrier ne bouge plus ensuite, quels que soient les
  * jugements ; le combat s'arrête dès que le boss ou le joueur tombe, notes
- * encore en vol comprises.
+ * encore en vol comprises. Le butin (`options.loot`) se pose en dernier
+ * (`placeBossLoot`).
+ *
+ * Retaillée (`options.from`), une partition en cours garde ses notes déjà
+ * parties, et tout ce qui les précède ; les suivantes sont tirées à nouveau
+ * selon les autres options, au même calendrier, dans le prolongement des
+ * premières (ni la touche ni le couloir de leurs notes tenues ou bonus) : c'est
+ * ainsi qu'agissent bière et partoche tombées en butin en plein combat.
  */
 export function createBossChart(
   level: LevelConfig,
@@ -72,7 +80,18 @@ export function createBossChart(
   rules: ChartRules = BOSS_RULES,
   options: BossChartOptions = {},
 ): BossNote[] {
-  const count = bossChartLength(rules, options.extraLife)
+  const cut = options.from ? cutChart(options.from.notes, options.from.at) : null
+  if (options.from && !cut) return placeBossLoot(options.from.notes, options.loot ?? [])
+  // Partition retaillée : ce qui reste (notes parties, et tout ce qui les précède).
+  const kept = cut?.kept ?? []
+  const keptSlots = kept.filter(isSlot)
+  // Notes bonus intercalées déjà posées : leur couloir n'appartient qu'à elles.
+  const keptLanes = kept.filter((note) => note.bonus && !note.onBeat)
+  const first = keptSlots.length
+  const count = Math.max(
+    0,
+    bossChartLength(rules, options.extraLife) - kept.filter((note) => !note.bonus).length,
+  )
   const positions = options.positions ?? []
   const inPartition = (note: Pick<BossNote, 'stringIndex' | 'fret'>) =>
     positions.some((p) => p.stringIndex === note.stringIndex && p.fret === note.fret)
@@ -80,13 +99,15 @@ export function createBossChart(
   // Les notes du boss d'abord, chacune différente de la précédente et proche
   // d'elle ; avec la partoche, tirées parmi ses cases. Sur le temps, une note
   // bonus prend parfois la place de l'une d'elles (jamais la première), tirée
-  // de la même façon mais hors partoche.
-  const regular: BossNote[] = []
-  let previous: Placed | null = null
+  // de la même façon mais hors partoche. Retaillées, elles reprennent le
+  // calendrier de la première note écartée.
+  const regular: BossNote[] = [...keptSlots]
+  let previous: Placed | null = keptSlots.at(-1) ?? null
+  const firstLaunchAt = cut ? cut.next.launchAt : startAt + rules.startDelayMs
   for (let slot = 0, bossNotes = 0; bossNotes < count; slot++) {
-    const bonus = onBeat && slot > 0 && random() < rules.bonus.chance
+    const bonus = onBeat && (slot > 0 || first > 0) && random() < rules.bonus.chance
     previous = nearPosition(previous, level, tuning, random, rules, bonus ? [] : positions)
-    const launchAt = startAt + rules.startDelayMs + slot * rules.intervalMs
+    const launchAt = firstLaunchAt + slot * rules.intervalMs
     regular.push({
       id: 0,
       ...previous,
@@ -102,15 +123,19 @@ export function createBossChart(
   // Deux notes tenues à l'écran en même temps ne partagent pas non plus de couloir.
   // Seules les notes naturelles se tiennent : au clavier, un dièse tenu garderait
   // Maj enfoncée, et toutes les notes jouées pendant ce temps deviendraient dièses.
-  let freeAt = Number.NEGATIVE_INFINITY
-  const holds: BossNote[] = []
-  for (let i = 0; i < total; i++) {
+  const holds: BossNote[] = kept.filter((note) => note.holdMs)
+  let freeAt = Math.max(
+    Number.NEGATIVE_INFINITY,
+    ...holds.map((hold) => hold.hitAt + (hold.holdMs ?? 0) + rules.hold.keyGapMs),
+  )
+  for (let i = first; i < total; i++) {
     if (regular[i].bonus) continue
     if (regular[i].hitAt <= freeAt || isSharp(regular[i].pc) || random() >= rules.hold.chance) {
       continue
     }
     const hold = { ...regular[i], holdMs: rules.hold.durationMs }
-    const sharesLane = holds.some(
+    // Ni dans celui d'une note bonus déjà posée (partition retaillée).
+    const sharesLane = [...holds, ...keptLanes].some(
       (other) =>
         other.fret === hold.fret && overlaps(onScreen(other, rules), onScreen(hold, rules)),
     )
@@ -120,26 +145,44 @@ export function createBossChart(
     freeAt = hold.hitAt + rules.hold.durationMs + rules.hold.keyGapMs
   }
   // Pendant un maintien, aucune autre note ne demande sa touche ni ne monte dans
-  // son couloir : celles qui le feraient changent de case.
-  for (let i = 0; i < total; i++) {
+  // son couloir : celles qui le feraient changent de case. Retaillées, les
+  // nouvelles notes évitent aussi le couloir des notes bonus déjà posées, et la
+  // première d'entre elles la touche de celle qui la précède.
+  const obstacles = [...holds, ...keptLanes]
+  const before = kept.at(-1)
+  for (let i = first; i < total; i++) {
     const note = regular[i]
-    if (note.holdMs || !clashes(note, holds, rules)) continue
-    const neighbours = [regular[i - 1], regular[i + 1]].filter(Boolean)
+    const seam = i === first && before?.bonus && !before.onBeat ? before : null
+    if (note.holdMs || (!clashes(note, obstacles, rules) && note.pc !== seam?.pc)) continue
+    const neighbours = [regular[i - 1], seam, regular[i + 1]].filter((n): n is BossNote => !!n)
     const preferred = note.bonus ? [] : positions
-    const position = freePosition(note, neighbours, holds, level, tuning, random, rules, preferred)
+    // Le couloir d'une note bonus déjà posée n'appartient qu'à elle : tant
+    // qu'elle est à l'écran, plutôt s'écarter un peu des voisines que d'y monter.
+    const strict = keptLanes.some((lane) => overlaps(onScreen(lane, rules), onScreen(note, rules)))
+    const position = freePosition(
+      note,
+      neighbours,
+      obstacles,
+      level,
+      tuning,
+      random,
+      rules,
+      preferred,
+      strict,
+    )
     if (position) regular[i] = { ...note, ...position }
   }
   // Partoche : les notes restées sur ses cases valent double.
   if (positions.length > 0) {
-    for (let i = 0; i < total; i++) {
+    for (let i = first; i < total; i++) {
       if (!regular[i].bonus && inPartition(regular[i]))
         regular[i] = { ...regular[i], partition: true }
     }
   }
   // Puis, hors cadence, les notes bonus, à mi-chemin de la suivante (jamais
   // après la dernière), chacune placée parmi toutes les notes déjà posées.
-  const notes = regular.slice()
-  for (let i = 0; !onBeat && i < total - 1; i++) {
+  const notes = [...keptLanes, ...regular]
+  for (let i = first; !onBeat && i < total - 1; i++) {
     if (random() >= rules.bonus.chance) continue
     const hitAt = regular[i].hitAt + rules.intervalMs / 2
     const timing = { launchAt: hitAt - rules.bonus.travelMs, hitAt, bonus: true as const }
@@ -149,7 +192,33 @@ export function createBossChart(
     const position = bonusPosition(timing, neighbours, held, notes, level, tuning, random, rules)
     if (position) notes.push({ id: 0, ...position, ...timing })
   }
-  return notes.sort((a, b) => a.hitAt - b.hitAt).map((note, index) => ({ ...note, id: index + 1 }))
+  const sorted = notes
+    .sort((a, b) => a.hitAt - b.hitAt)
+    .map((note, index) => (note.id === index + 1 ? note : { ...note, id: index + 1 }))
+  return placeBossLoot(sorted, options.loot ?? [])
+}
+
+/** Note de la cadence : une note du boss, ou une note bonus sur le temps, à sa place. */
+const isSlot = (note: BossNote) => !note.bonus || note.onBeat === true
+
+/**
+ * Coupe d'une partition en cours, à l'instant `at` : `kept`, ses notes jusqu'à
+ * la dernière partie (incluse) et jusqu'à la note de la cadence suivante
+ * (exclue), à garder telles quelles ; `next`, cette note, la première à tirer
+ * à nouveau. `null` si plus aucune note de la cadence n'est à partir.
+ */
+function cutChart(
+  notes: readonly BossNote[],
+  at: number,
+): { kept: BossNote[]; next: BossNote } | null {
+  let last = -1
+  notes.forEach((note, index) => {
+    if (note.launchAt <= at) last = index
+  })
+  for (let index = last + 1; index < notes.length; index++) {
+    if (isSlot(notes[index])) return { kept: notes.slice(0, index), next: notes[index] }
+  }
+  return null
 }
 
 /** Variantes de la partition, selon les consommables du joueur. */
@@ -158,6 +227,13 @@ export interface BossChartOptions {
   positions?: readonly FretPosition[]
   /** Vie rendue en cours de combat (médiator neuf) : la partition s'allonge d'autant. */
   extraLife?: number
+  /** Butin : chaque consommable, et le rang de la note du boss qui le porte (voir `planBossLoot`). */
+  loot?: readonly BossLootDrop[]
+  /**
+   * Partition en cours à retailler à l'instant `at` : ses notes déjà parties
+   * restent, les suivantes sont tirées à nouveau (voir `createBossChart`).
+   */
+  from?: { notes: readonly BossNote[]; at: number }
 }
 
 type Timing = Pick<BossNote, 'launchAt' | 'hitAt' | 'bonus' | 'onBeat' | 'holdMs'>
@@ -276,6 +352,8 @@ function freePosition(
   rules: ChartRules,
   /** Partoche : cases à préférer, s'il en reste une libre. */
   preferred: readonly FretPosition[] = [],
+  /** Jamais dans un couloir occupé, quitte à s'écarter un peu des voisines. */
+  strict = false,
 ): Pick<BossNote, 'stringIndex' | 'fret' | 'pc'> | null {
   const span = onScreen(note, rules)
   const blockedFrets = new Set(
@@ -299,7 +377,7 @@ function freePosition(
   const inReach = (c: Placed) => farthest(c.fret, neighbours) <= rules.reachFrets
   const candidates = lanes.some(inReach)
     ? lanes.filter(inReach)
-    : keys.some(inReach)
+    : !strict && keys.some(inReach)
       ? keys.filter(inReach)
       : closest(lanes, neighbours, rules.reachFrets)
   const favoured = candidates.filter((c) =>

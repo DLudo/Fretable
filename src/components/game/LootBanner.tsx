@@ -21,9 +21,19 @@ const EFFECTS: Record<ConsumableId, string> = {
   echo: 'le combo encaisse une erreur',
 }
 
+/** Contre le boss, ce qui change selon ses règles (voir `ITEM_RULES`). */
+const BOSS_EFFECTS: Record<ConsumableId, string> = {
+  ...EFFECTS,
+  pick: 'il te relèvera au K.O.',
+  beer: 'les notes bonus surgissent plus souvent',
+  echo: 'le combo encaisse un échec',
+}
+
 export interface LootBannerProps {
   /** Dernière tentative : l'annonce paraît quand elle a remporté un consommable. */
   result: GuessResult | null
+  /** Combat contre le boss : l'annonce dit l'effet selon ses règles. */
+  boss?: boolean
   className?: string
 }
 
@@ -32,7 +42,7 @@ export interface LootBannerProps {
  * trouvée agit aussitôt, et l'annonce dit ce qu'il change. Brève, sans capter
  * les clics.
  */
-export function LootBanner({ result, className }: LootBannerProps): ReactNode {
+export function LootBanner({ result, boss = false, className }: LootBannerProps): ReactNode {
   const reduceMotion = useReducedMotion()
   const looted = result?.loot ? result : null
   const [shown, setShown] = useState<GuessResult | null>(null)
@@ -69,7 +79,7 @@ export function LootBanner({ result, className }: LootBannerProps): ReactNode {
         >
           <Icon aria-hidden className="size-4" />
           <span className="font-semibold">{itemInfo(shown.loot).name}</span>
-          <span>{EFFECTS[shown.loot]}</span>
+          <span>{(boss ? BOSS_EFFECTS : EFFECTS)[shown.loot]}</span>
         </motion.div>
       )}
     </AnimatePresence>

@@ -4,6 +4,7 @@ import {
   WORLDS,
   worldLevels,
   worldOfLevel,
+  type LevelConfig,
   type World,
   type WorldLevel,
 } from '@/game/levels/levels'
@@ -173,6 +174,19 @@ export function recordBossWin(progress: Progress, tier: number, stars: number): 
 /** Le boss de ce palier a déjà été vaincu. */
 export function bossBeaten(progress: Progress, tier: number): boolean {
   return (progress.games[gameKey(bossProgressId(tier), 0)] ?? 0) > 0
+}
+
+/**
+ * Ce gardien a déjà été vaincu (sa partie gagnée au moins une fois) : son
+ * butin est remporté, et rejoué, il ne rapporte plus rien. Toujours faux pour
+ * une partie qui n'est pas un gardien.
+ */
+export function guardianBeaten(
+  progress: Progress,
+  level: Pick<LevelConfig, 'id' | 'guardian'>,
+  game: number,
+): boolean {
+  return level.guardian === true && (progress.games[gameKey(level.id, game)] ?? 0) > 0
 }
 
 /** Le boss s'affronte une fois tous les niveaux du monde maîtrisés. */

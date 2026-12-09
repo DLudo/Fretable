@@ -2,6 +2,7 @@ import { BOSS_RULES } from '@/game/config'
 import type { PitchClass } from '@/game/music/notes'
 import { bossMultiplier } from './combo'
 import { bossInDanger } from './danger'
+import { applyBossLoot, reshapesChart } from './loot'
 import { ITEM_RULES } from '@/game/config'
 import {
   NO_BOSS_PERKS,
@@ -43,6 +44,7 @@ export function createBossState(rules: BossRules = BOSS_RULES): BossState {
     revived: false,
     revival: null,
     revealUntil: null,
+    reshapeDue: false,
   }
 }
 
@@ -108,7 +110,9 @@ export function nextMissAt(state: BossState, rules: BossRules = BOSS_RULES): num
  * que pour le score. Le combo
  * (voir `bossComboTier`) multiplie les points des réussites qui suivent une
  * série, et retombe à la première erreur ou au premier raté. Suspendu
- * (`suspend`), le combat ne juge plus rien jusqu'à `resume`.
+ * (`suspend`), le combat ne juge plus rien jusqu'à `resume`. Une note du boss
+ * frappée à temps applique le butin qu'elle portait (`applyBossLoot`) ; bière
+ * et partoche demandent alors une partition retaillée (`reshape`).
  */
 export function bossReducer(
   state: BossState,
@@ -173,6 +177,20 @@ export function bossReducer(
 
     case 'tick':
       return sweep(state, action.at, rules)
+
+    case 'reshape': {
+      // Tirée d'une partition qui a changé depuis (reprise, autre retaille) : à refaire.
+      if (state.phase !== 'playing' || state.notes !== action.base) return state
+      // Les notes déjà jugées restent à leur place : seules les suivantes changent.
+      const extend = <T>(list: readonly (T | null)[]) => action.notes.map((_, i) => list[i] ?? null)
+      return {
+        ...state,
+        notes: action.notes,
+        hits: extend(state.hits),
+        holds: extend(state.holds),
+        reshapeDue: false,
+      }
+    }
 
     case 'press': {
       // Les fenêtres closes d'abord : la frappe vise la note encore jouable.
@@ -248,7 +266,9 @@ function endHold(
 ): BossState {
   const { index } = state.holding!
   const held = result === 'held'
-  const points = held ? rules.hold.points * bossMultiplier(state.combo, rules) : 0
+  const points = held
+    ? rules.hold.points * bossMultiplier(state.combo, rules) * state.perks.scoreFactor
+    : 0
   const life = Math.min(
     rules.life.max,
     Math.max(0, state.life + (held ? rules.hold.heal : -rules.life.miss)),
@@ -364,8 +384,12 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
       : note?.partition
         ? Math.max(comboMultiplier, ITEM_RULES.partition.multiplier)
         : comboMultiplier
-  const points = success ? rules.points[judgement] * multiplier : 0
-  const hit = { ...judged, multiplier, points }
+  // Lampes tombées en butin : les réussites suivantes rapportent d'autant plus.
+  const points = success ? rules.points[judgement] * multiplier * state.perks.scoreFactor : 0
+  // Butin : la note du boss frappée à temps applique son consommable, sur-le-champ.
+  const looted = success && !bonus ? note?.loot : undefined
+  const perks = looted ? applyBossLoot(state.perks, looted) : state.perks
+  const hit = { ...judged, multiplier, points, ...(looted ? { loot: looted } : {}) }
   const echo = bonus
     ? { combo: state.combo, echoHeld: state.echoHeld }
     : echoAfter(state, success, state.combo + 1)
@@ -384,7 +408,8 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
       : success && !bonus && note?.holdMs
         ? { index, pc: note.pc }
         : state.holding
-  // K.O. (ou résurrection par le médiator neuf) : voir `knockOut`. Vie basse : voir `revealOnDanger`.
+  // K.O. (ou résurrection par le médiator neuf, même tombé à l'instant en butin) :
+  // voir `knockOut`. Vie basse (cordes neuves, même tombées à l'instant) : voir `revealOnDanger`.
   return revealOnDanger(
     knockOut(
       {
@@ -400,6 +425,8 @@ function resolve(state: BossState, judged: BossJudged, rules: BossRules): BossSt
         ...echo,
         bestCombo: Math.max(state.bestCombo, echo.combo),
         lastHit: { ...hit, index },
+        perks,
+        reshapeDue: state.reshapeDue || (looted !== undefined && reshapesChart(looted)),
       },
       hit.at,
       rules,

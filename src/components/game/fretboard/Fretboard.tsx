@@ -11,6 +11,7 @@ import { FretNumbers } from './FretNumbers'
 import { GhostDot, type GhostTone } from './GhostDot'
 import { CoveredInlaysContext } from './inlay-context'
 import { MarkerDot } from './MarkerDot'
+import { PairLink, PairTouch } from './PairLink'
 import { NeckBoard } from './NeckBoard'
 
 /** Note à deviner, affichée par un point sur le manche. */
@@ -23,9 +24,9 @@ export interface FretboardMarker {
   fret: number
   /**
    * `assist` : note du coup de pouce, cerclée d'ambre ; `triad` : note d'une triade, en vert acide ;
-   * `nightmare` : case fragile de Nightmares Bearer, nimbée du violet des boss.
+   * `boss` : nimbée du violet des boss (case fragile de Nightmares Bearer, note double d'Aura Crusher).
    */
-  variant?: 'default' | 'assist' | 'triad' | 'nightmare'
+  variant?: 'default' | 'assist' | 'triad' | 'boss'
   /** Temps imparti pour répondre (ms) : un anneau se vide autour du point. */
   countdownMs?: number
   /** Échéance de ce délai, sur l'horloge `performance.now()` (défaut : au montage + `countdownMs`). */
@@ -38,6 +39,17 @@ export interface FretboardMarker {
   heart?: boolean
   /** Butin : ce consommable gravite autour du point ; trouvée, la note l'applique. */
   loot?: ConsumableId
+  /**
+   * Aura Crusher : seconde note d'une note double, sur une corde voisine. Elle
+   * porte le même point, et une gélule violette relie les deux.
+   */
+  pair?: { stringIndex: number; fret: number }
+  /**
+   * Aura Crusher : l'une des deux notes vient d'être jouée (`main` : celle de
+   * `stringIndex`/`fret`, `pair` : sa voisine), à l'instant `at` ; une onde
+   * part de son point et s'éteint en `windowMs`, le temps de jouer l'autre.
+   */
+  pairTouch?: { which: 'main' | 'pair'; at: number; windowMs: number }
 }
 
 /** Note à venir, montrée en filigrane (gris) : suite d'une triade, forme de gamme. */
@@ -123,6 +135,14 @@ export function Fretboard({
       : FRET_NUMBER_MM.min
 
   const position = marker ? layout.position(marker.stringIndex, marker.fret) : null
+  const pairPosition = marker?.pair
+    ? layout.position(marker.pair.stringIndex, marker.pair.fret)
+    : null
+  const touched = marker?.pairTouch
+    ? marker.pairTouch.which === 'pair'
+      ? pairPosition
+      : position
+    : null
   const haloId = `${uid}-marker-halo`
   const triadGlowId = `${uid}-triad-glow`
   const violetGlowId = `${uid}-violet-glow`
@@ -214,6 +234,30 @@ export function Fretboard({
             </AnimatePresence>
           </g>
           <AnimatePresence>
+            {marker && position && pairPosition && (
+              <PairLink
+                key={`${marker.id}-link`}
+                from={position}
+                to={pairPosition}
+                r={layout.markerRadius}
+                reduceMotion={reduceMotion}
+              />
+            )}
+          </AnimatePresence>
+          <AnimatePresence>
+            {marker && pairPosition && (
+              <MarkerDot
+                key={`${marker.id}-pair`}
+                cx={pairPosition.x}
+                cy={pairPosition.y}
+                r={layout.markerRadius}
+                haloId={haloId}
+                triadGlowId={triadGlowId}
+                violetGlowId={violetGlowId}
+                variant={marker.variant}
+                reduceMotion={reduceMotion}
+              />
+            )}
             {marker && position && (
               <MarkerDot
                 key={marker.id}
@@ -234,6 +278,16 @@ export function Fretboard({
               />
             )}
           </AnimatePresence>
+          {marker?.pairTouch && touched && (
+            <PairTouch
+              key={marker.pairTouch.at}
+              cx={touched.x}
+              cy={touched.y}
+              r={layout.markerRadius}
+              windowMs={marker.pairTouch.windowMs}
+              reduceMotion={reduceMotion}
+            />
+          )}
         </g>
       </svg>
 
@@ -251,6 +305,9 @@ export function Fretboard({
           ? `Note à trouver : corde ${stringNumber(layout.tuning, marker.stringIndex)}, case ${marker.fret}` +
             // Note à délai (triade, parcours de gamme) : l'anneau ne se voit pas, il se dit.
             (marker.countdownMs ? `, en ${Math.round(marker.countdownMs / 1000)} secondes` : '') +
+            (marker.pair
+              ? `, en même temps que corde ${stringNumber(layout.tuning, marker.pair.stringIndex)}, case ${marker.pair.fret}`
+              : '') +
             (marker.heart ? ', elle rend une vie' : '') +
             (marker.loot ? `, elle rapporte : ${itemInfo(marker.loot).name}` : '')
           : ''}

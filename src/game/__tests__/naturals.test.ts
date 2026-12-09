@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { createBossChart } from '@/game/boss'
 import { createChallenge } from '@/game/engine/challenge'
-import { heroPool, levelPositions } from '@/game/engine/hero'
+import { createPair, heroPool, levelPositions } from '@/game/engine/hero'
 import { createTriadVoicing, planTriad } from '@/game/engine/triad'
 import { NO_PERKS } from '@/game/engine/types'
 import {
@@ -57,8 +57,15 @@ describe('paliers 1 et 2 : notes naturelles seulement', () => {
         previous = createChallenge(i, level, tuning, random, previous)
         expect(isSharp(previous.pc), level.id).toBe(false)
       }
-      const pool = heroPool(level, tuning, { ...NO_PERKS, hero: 'aura-crusher' }, 2)
+      const pool = heroPool(level, tuning, { ...NO_PERKS, hero: 'nightmares-bearer' })
       expect(pool.positions.some(sharpAt)).toBe(false)
+      // Aura Crusher : la voisine d'une note double reste naturelle.
+      const positions = levelPositions(level, tuning)
+      for (const p of positions) {
+        const anchor = { id: 0, ...p, pc: pitchClassAt(tuning, p.stringIndex, p.fret) }
+        const pair = createPair(anchor, positions, tuning, random)
+        if (pair) expect(isSharp(pair.pc), level.id).toBe(false)
+      }
       expect(boardPositions([level]).some(sharpAt)).toBe(false)
     }
   })
