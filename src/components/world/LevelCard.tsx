@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { ease, spring } from '@/theme/motion'
 import { CardBurst } from './CardBurst'
 import { PlayOnMount } from './PlayOnMount'
+import { READY_GLOW } from './ready'
 
 const STATUS_LABEL: Record<ProgressStatus, string> = {
   complete: 'maîtrisé',
@@ -45,8 +46,8 @@ export interface LevelCardProps {
   /** Partie gagnée (rang dans le niveau) dont le segment s'allume dans la barre des parties. */
   celebrateGame?: number | null
   /**
-   * Prochaine partie à jouer : son contour s'anime pour l'annoncer, et la
-   * carte prend le focus (Entrée la lance).
+   * Prochaine partie à jouer : la carte prend le focus (Entrée la lance), son
+   * contour passe en halo jaune et s'en détache, trois fois, pour l'annoncer.
    */
   announce?: boolean
   className?: string
@@ -116,12 +117,14 @@ export function LevelCard({
         animate={pop ? { scale: [1, 1.13, 0.96, 1] } : { scale: 1 }}
         transition={{ duration: 0.55, times: [0, 0.22, 0.6, 1], ease: ease.outExpo }}
         className={cn(
-          'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,scale] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background short:h-24 short:gap-1 short:rounded-lg',
+          'relative flex h-32 w-full flex-col items-center justify-center gap-1.5 rounded-xl border transition-[background-color,border-color,box-shadow,scale] duration-200 ease-out outline-none short:h-24 short:gap-1 short:rounded-lg',
           status === 'complete' && 'border-transparent bg-secondary hover:bg-secondary/80',
           status === 'current' &&
             'border-foreground bg-card shadow-[0_0_0_1px_var(--foreground)] hover:bg-accent',
-          locked && 'cursor-not-allowed border-border/60 bg-card/40 text-muted-foreground/60',
-          !locked && 'cursor-pointer active:scale-[0.98]',
+          locked &&
+            'cursor-not-allowed border-border/60 bg-card/40 text-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
+          // Au focus, le contour passe en halo jaune : la carte est prête, Entrée la lance.
+          !locked && cn('cursor-pointer active:scale-[0.98]', READY_GLOW),
           cardClassName,
         )}
       >
@@ -139,7 +142,7 @@ export function LevelCard({
             <CardBurst />
           </PlayOnMount>
         )}
-        {/* Prête à jouer : le contour se détache du bloc, trois fois. */}
+        {/* Prête à jouer : un contour jaune se détache du bloc, trois fois. */}
         {announce && <AnnounceRing className="rounded-2xl short:rounded-xl" />}
         {locked && (
           <Lock aria-hidden className="absolute top-2 right-2 size-3.5 text-muted-foreground/50" />
@@ -197,7 +200,7 @@ export function AnnounceRing({ className }: { className?: string }): ReactNode {
       aria-hidden
       data-slot="announce-ring"
       className={cn(
-        'pointer-events-none absolute -inset-1.5 border-2 border-foreground shadow-[0_0_16px_color-mix(in_oklab,var(--foreground)_45%,transparent)]',
+        'pointer-events-none absolute -inset-1.5 border-2 border-rating-star shadow-[0_0_18px_color-mix(in_oklab,var(--rating-star)_60%,transparent)]',
         className,
       )}
       initial={{ opacity: 0, scale: 0.94 }}

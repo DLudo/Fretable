@@ -27,6 +27,7 @@ import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 import { levelRules } from '@/components/game/level-rules'
 import { AnnounceRing, LevelCard } from './LevelCard'
+import { READY_GLOW } from './ready'
 
 export interface WorldScreenProps {
   /** Monde affiché. */
@@ -66,19 +67,19 @@ export interface Celebration {
 /**
  * Temps (ms) de la suite d'une victoire. L'écran s'ouvre sur l'étape du niveau
  * gagné, dans son état d'avant la partie ; le bloc prend son nouvel état
- * (bond, éclair, étoiles posées une à une) ; l'étape finie, la page tourne
- * d'elle-même vers la suivante ; la prochaine partie s'annonce enfin, contour
- * animé et focus.
+ * (bond, gerbe de feu, étoiles posées une à une) ; un battement ; l'étape
+ * finie, la page tourne d'elle-même vers la suivante ; la prochaine partie
+ * prend enfin le focus, contour en halo jaune, et s'annonce.
  */
 const CELEBRATION = {
   /** Le temps de se poser sur l'état d'avant. */
   settleMs: 450,
-  /** Le bloc gagné change d'état. */
-  celebrateMs: 1100,
+  /** Le bloc gagné change d'état : bond, gerbe de feu, étoiles posées une à une. */
+  completeMs: 950,
+  /** Battement après la complétion, avant que la suite prenne le focus (ou que la page tourne). */
+  beatMs: 500,
   /** Étape suivante : le temps que la page tourne. */
-  turnMs: 320,
-  /** Même étape : l'annonce suit le bond, sans attendre les étoiles. */
-  sameStageMs: 650,
+  turnMs: 400,
   /** Durée de l'annonce, après quoi elle ne se rejoue plus. */
   announceMs: 3200,
 } as const
@@ -181,20 +182,21 @@ export function WorldScreen({
     const pending: number[] = []
     timers.current = pending
     const later = (ms: number, run: () => void) => pending.push(window.setTimeout(run, ms))
-    const { settleMs, celebrateMs, turnMs, sameStageMs, announceMs } = CELEBRATION
+    const { settleMs, completeMs, beatMs, turnMs, announceMs } = CELEBRATION
     later(settleMs, () => {
       setBefore(false)
       setCelebrating(true)
     })
-    later(settleMs + celebrateMs, () => setCelebrating(false))
-    let announceAt = settleMs + sameStageMs
+    const completeAt = settleMs + completeMs
+    later(completeAt, () => setCelebrating(false))
+    let announceAt = completeAt + beatMs
     if (plan.to !== plan.from) {
-      later(settleMs + celebrateMs, () => {
+      later(announceAt, () => {
         setDirection(plan.to > plan.from ? 1 : -1)
         setPage(plan.to)
         pageChange.current?.(plan.to)
       })
-      announceAt = settleMs + celebrateMs + turnMs
+      announceAt += turnMs
     }
     later(announceAt, () => setAnnounced(plan.announce))
     later(announceAt + announceMs, () => setAnnounced(null))
@@ -574,7 +576,7 @@ function BossPage({
       </div>
       <div className="flex flex-col items-center gap-2 short:gap-1">
         <span className="relative">
-          <Button ref={fight} size="lg" disabled={!open} onClick={onFight}>
+          <Button ref={fight} size="lg" disabled={!open} onClick={onFight} className={READY_GLOW}>
             <Swords aria-hidden />
             Combattre
           </Button>
