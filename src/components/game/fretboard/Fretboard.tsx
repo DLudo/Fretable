@@ -116,7 +116,7 @@ export function Fretboard({
   const position = marker ? layout.position(marker.stringIndex, marker.fret) : null
   const haloId = `${uid}-marker-halo`
   const triadGlowId = `${uid}-triad-glow`
-  const nightmareGlowId = `${uid}-nightmare-glow`
+  const violetGlowId = `${uid}-violet-glow`
 
   // Repère recouvert par le point à deviner : estompé, puis rétabli quand il
   // repart. Les notes en filigrane, petits cercles évidés posés sur les cordes,
@@ -158,7 +158,7 @@ export function Fretboard({
               <stop offset={0.25} style={{ stopColor: 'var(--triad-glow)', stopOpacity: 1 }} />
               <stop offset={1} style={{ stopColor: 'var(--triad-glow)', stopOpacity: 0 }} />
             </radialGradient>
-            <radialGradient id={nightmareGlowId}>
+            <radialGradient id={violetGlowId}>
               <stop
                 offset={0.25}
                 style={{ stopColor: 'var(--boss-violet-glow)', stopOpacity: 1 }}
@@ -178,6 +178,7 @@ export function Fretboard({
                     r={layout.markerRadius}
                     tone={ghost.tone}
                     triadGlowId={triadGlowId}
+                    violetGlowId={violetGlowId}
                     delay={ghost.delay}
                     reduceMotion={reduceMotion}
                   />
@@ -194,7 +195,7 @@ export function Fretboard({
                 r={layout.markerRadius}
                 haloId={haloId}
                 triadGlowId={triadGlowId}
-                nightmareGlowId={nightmareGlowId}
+                violetGlowId={violetGlowId}
                 variant={marker.variant}
                 countdownMs={marker.countdownMs}
                 countdownEndsAt={marker.countdownEndsAt}

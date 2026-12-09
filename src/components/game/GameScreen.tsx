@@ -362,13 +362,14 @@ export function GameScreen({
         ]
       })
     }
-    // Grappe (Flesh Sacrificer) : les notes qui suivent attendent en filigrane.
+    // Grappe (Flesh Sacrificer) : les notes qui suivent attendent en filigrane,
+    // nimbées du violet des boss.
     if (!triad && queue.length > 0) {
       return queue.map((note) => ({
         key: `${note.stringIndex}:${note.fret}`,
         stringIndex: note.stringIndex,
         fret: note.fret,
-        tone: 'plain' as const,
+        tone: 'cluster' as const,
       }))
     }
     if (!triad) return NO_GHOSTS

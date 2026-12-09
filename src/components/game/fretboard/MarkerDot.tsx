@@ -35,8 +35,8 @@ interface MarkerDotProps {
   haloId: string
   /** Identifiant du dégradé de lueur de la triade (couleur `--triad-glow`). */
   triadGlowId?: string
-  /** Identifiant du dégradé de lueur des cauchemars (couleur `--boss-violet-glow`). */
-  nightmareGlowId?: string
+  /** Identifiant du dégradé de lueur violette des héros (couleur `--boss-violet-glow`). */
+  violetGlowId?: string
   /**
    * `assist` : note du coup de pouce, cerclée d'un anneau ambré (`--assist`) ;
    * `triad` : note d'une triade, nimbée de vert acide et semée d'étincelles (`--triad`) ;
@@ -208,7 +208,7 @@ export function MarkerDot({
   r,
   haloId,
   triadGlowId,
-  nightmareGlowId,
+  violetGlowId,
   variant = 'default',
   countdownMs,
   countdownEndsAt,
@@ -254,13 +254,13 @@ export function MarkerDot({
         />
       )}
       {variant === 'triad' && !reduceMotion && <TriadSparks cx={cx} cy={cy} r={r} />}
-      {variant === 'nightmare' && nightmareGlowId && (
+      {variant === 'nightmare' && violetGlowId && (
         <motion.circle
           data-slot="fretboard-marker-nightmare-glow"
           cx={cx}
           cy={cy}
           r={r * 3.2}
-          fill={`url(#${nightmareGlowId})`}
+          fill={`url(#${violetGlowId})`}
           style={CENTERED}
           animate={reduceMotion ? undefined : { scale: [1, 1.15, 1], opacity: [0.75, 1, 0.75] }}
           transition={PULSE}
