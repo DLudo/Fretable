@@ -159,10 +159,22 @@ export function createHeroChallenge(
 }
 
 /**
+ * Flesh Sacrificer : la note `to` peut-elle suivre `from` dans une grappe ?
+ * Même corde ou corde voisine, et un ton au plus (voir `HERO_RULES`).
+ */
+export function isClusterStep(from: FretPosition, to: FretPosition): boolean {
+  const { maxStringStep, maxFretStep } = HERO_RULES.fleshSacrificer
+  return (
+    Math.abs(to.stringIndex - from.stringIndex) <= maxStringStep &&
+    Math.abs(to.fret - from.fret) <= maxFretStep
+  )
+}
+
+/**
  * Flesh Sacrificer : grappe de notes qui suivent `anchor`, toutes dans
- * `HERO_RULES.fleshSacrificer.maxFretSpan` cases, sans jamais répéter la note
- * qui précède ; parmi `positions`. Peut être plus courte que demandé (vide
- * faute de place).
+ * `HERO_RULES.fleshSacrificer.maxFretSpan` cases, chacune tout près de la
+ * précédente (`isClusterStep`) sans en répéter la note ; parmi `positions`.
+ * Peut être plus courte que demandé (vide faute de place).
  */
 export function createCluster(
   anchor: Challenge,
@@ -176,12 +188,14 @@ export function createCluster(
   let low = anchor.fret
   let high = anchor.fret
   let previousPc = anchor.pc
+  let previous: FretPosition = anchor
   const taken = new Set([`${anchor.stringIndex}:${anchor.fret}`])
   while (cluster.length < size - 1) {
     const candidates = positions.filter(
       (p) =>
         !taken.has(`${p.stringIndex}:${p.fret}`) &&
         Math.max(high, p.fret) - Math.min(low, p.fret) <= span &&
+        isClusterStep(previous, p) &&
         pitchClassAt(tuning, p.stringIndex, p.fret) !== previousPc,
     )
     if (candidates.length === 0) break
@@ -191,6 +205,7 @@ export function createCluster(
     low = Math.min(low, next.fret)
     high = Math.max(high, next.fret)
     previousPc = pitchClassAt(tuning, next.stringIndex, next.fret)
+    previous = next
   }
   return cluster
 }

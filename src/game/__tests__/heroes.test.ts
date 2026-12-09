@@ -8,6 +8,7 @@ import {
   heroHints,
   heroKeyRoot,
   heroPool,
+  isClusterStep,
   isNightmareNote,
   levelPositions,
 } from '@/game/engine/hero'
@@ -174,7 +175,24 @@ describe('Flesh Sacrificer : notes groupées', () => {
       )
       const pcs = [anchor.pc, ...cluster.map((p) => pitchClassAt(tuning, p.stringIndex, p.fret))]
       pcs.slice(1).forEach((pc, i) => expect(pc).not.toBe(pcs[i]))
+      // Chaque note suit la précédente de près : même corde ou voisine, un ton au plus.
+      const path = [anchor, ...cluster]
+      path.slice(1).forEach((p, i) => {
+        expect(Math.abs(p.stringIndex - path[i].stringIndex)).toBeLessThanOrEqual(1)
+        expect(Math.abs(p.fret - path[i].fret)).toBeLessThanOrEqual(2)
+      })
     }
+  })
+
+  it('n’enchaîne que sur la même corde ou une voisine, à un ton au plus', () => {
+    const at = { stringIndex: 2, fret: 5 }
+    expect(isClusterStep(at, { stringIndex: 3, fret: 5 })).toBe(true)
+    expect(isClusterStep(at, { stringIndex: 1, fret: 7 })).toBe(true)
+    expect(isClusterStep(at, { stringIndex: 2, fret: 3 })).toBe(true)
+    // Deux cordes plus loin, ou un ton et demi : trop loin.
+    expect(isClusterStep(at, { stringIndex: 4, fret: 5 })).toBe(false)
+    expect(isClusterStep(at, { stringIndex: 2, fret: 8 })).toBe(false)
+    expect(isClusterStep(at, { stringIndex: 3, fret: 2 })).toBe(false)
   })
 
   it('garde la file jusqu’au bout, et bloque les triades pendant ce temps', () => {

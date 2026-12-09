@@ -543,9 +543,11 @@ export const HERO_RULES = {
   /**
    * Palier 3 : une note ordinaire peut arriver en grappe : `size` notes à la
    * fois, à `maxFretSpan` cases au plus l'une de l'autre, jouées dans l'ordre,
-   * les suivantes visibles d'avance (`chance` à chaque note).
+   * les suivantes visibles d'avance (`chance` à chaque note). Chacune suit la
+   * précédente de près : à `maxStringStep` corde au plus (la même ou une
+   * voisine) et à `maxFretStep` cases au plus (un ton).
    */
-  fleshSacrificer: { chance: 0.25, size: 3, maxFretSpan: 3 },
+  fleshSacrificer: { chance: 0.25, size: 3, maxFretSpan: 3, maxStringStep: 1, maxFretStep: 2 },
   /**
    * Palier 4 : les `notes` cases les plus fragiles (écran Statistiques, cases
    * jamais jouées comprises) ont `chance` d'apparaître révélées, leur nom

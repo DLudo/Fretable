@@ -72,7 +72,7 @@ export const HEROES: readonly HeroInfo[] = [
     name: 'Flesh Sacrificer',
     tier: 3,
     power: 'Notes groupées',
-    effect: `Les notes peuvent arriver en grappe (${Math.round(fleshSacrificer.chance * 100)} % des cas) : ${fleshSacrificer.size} notes proches, à jouer dans l’ordre, les suivantes visibles d’avance.`,
+    effect: `Les notes peuvent arriver en grappe (${Math.round(fleshSacrificer.chance * 100)} % des cas) : ${fleshSacrificer.size} notes proches, chacune sur la même corde ou une voisine et à un ton au plus de la précédente, à jouer dans l’ordre, les suivantes visibles d’avance.`,
   },
   {
     id: 'hope-smasher',
