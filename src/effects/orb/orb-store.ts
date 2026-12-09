@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 import { createStoredState } from '@/lib/stored-state'
-import { VORTEX_ORB, type VortexOrbConfig } from './orb.config'
+import { ORB_MAX_FLYING, VORTEX_ORB, type VortexOrbConfig } from './orb.config'
 
 /**
  * Réglages de l'orbe retouchés dans le lab, gardés dans le navigateur par-dessus
@@ -9,7 +9,7 @@ import { VORTEX_ORB, type VortexOrbConfig } from './orb.config'
  * code. Le jeu ne les lit pas : l'orbe n'existe encore que dans le lab.
  */
 
-type Group = 'vortex' | 'particles' | 'motion'
+type Group = 'vortex' | 'particles' | 'motion' | 'burst'
 
 export interface OrbField {
   group: Group
@@ -50,7 +50,7 @@ export const ORB_FIELDS: readonly OrbField[] = [
   f('vortex', 'sigil', 'Cercle de sort', 0, 1.5, 0.01),
   f('vortex', 'pulseHz', 'Respiration (Hz)', 0, 4, 0.05),
   f('vortex', 'pulseDepth', 'Amplitude de respiration', 0, 0.8, 0.01),
-  f('particles', 'count', 'Particules', 0, 96, 1),
+  f('particles', 'count', 'Particules', 0, ORB_MAX_FLYING, 1),
   f('particles', 'speed', 'Vitesse', 0.1, 3, 0.01),
   f('particles', 'size', 'Taille (px au bureau)', 0.5, 6, 0.05),
   f('particles', 'trail', 'Traînées', 0, 1.5, 0.01),
@@ -58,7 +58,15 @@ export const ORB_FIELDS: readonly OrbField[] = [
   f('particles', 'ejecta', 'Part crachée par la note', 0, 1, 0.01),
   f('particles', 'chaos', 'Désordre des trajectoires', 0, 2, 0.01),
   f('motion', 'appearMs', 'Apparition (ms)', 0, 1500, 10),
-  f('motion', 'vanishMs', 'Implosion (ms)', 0, 1000, 10),
+  f('burst', 'anticipationMs', 'Contraction avant le souffle (ms)', 0, 300, 5),
+  f('burst', 'durationMs', 'Durée (ms)', 300, 2000, 10),
+  f('burst', 'reach', 'Portée du souffle', 1.2, 3.5, 0.05),
+  f('burst', 'flash', 'Éclair', 0, 2, 0.01),
+  f('burst', 'shock', 'Onde de choc', 0, 2, 0.01),
+  f('burst', 'debris', 'Projection des traînées', 0, 2.5, 0.01),
+  f('burst', 'sparks', 'Étincelles', 0, 64, 1),
+  f('burst', 'rays', 'Rayons de lumière', 0, 2, 0.01),
+  f('burst', 'recoil', 'Vibration des cordes relâchées', 0, 2, 0.01),
 ]
 
 export const ORB_COLOR_KEYS = ['deep', 'mid', 'light', 'veil'] as const
@@ -93,6 +101,7 @@ export function writeOrbField(
 
 export function sanitizeOrb(raw: unknown): VortexOrbConfig {
   const r = bag(raw)
+  // Un réglage absent (ajouté depuis) prend la valeur du code : rien n'est perdu.
   let out: VortexOrbConfig = { ...VORTEX_ORB, colors: { ...VORTEX_ORB.colors } }
   for (const field of ORB_FIELDS) {
     const value = bag(r[field.group])[field.key]

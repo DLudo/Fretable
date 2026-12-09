@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 
-import { ORB_QUALITY_TIERS, VORTEX_ORB } from '../orb/orb.config'
+import {
+  ORB_MAX_FLYING,
+  ORB_MAX_PARTICLES,
+  ORB_QUALITY_TIERS,
+  orbBurstExtent,
+  VORTEX_ORB,
+} from '../orb/orb.config'
 import { ORB_FIELDS, orbAsCode, readOrbField, sanitizeOrb, writeOrbField } from '../orb/orb-store'
 import { orbFragment } from '../orb/shaders'
 
@@ -40,6 +46,31 @@ describe("réglages de l'orbe", () => {
     expect(t.colors.deep).toBe(VORTEX_ORB.colors.deep)
     expect(t.colors.light).toBe('#ffffff')
     expect(t.motion).toEqual(VORTEX_ORB.motion)
+  })
+
+  it("gardent les réglages d'avant l'explosion, qui prend ceux du code", () => {
+    const t = sanitizeOrb({ vortex: { twist: 4.2 }, motion: { appearMs: 600, vanishMs: 300 } })
+    expect(t.vortex.twist).toBe(4.2)
+    expect(t.motion).toEqual({ appearMs: 600 })
+    expect(t.burst).toEqual(VORTEX_ORB.burst)
+  })
+
+  it("laissent toujours de la place aux étincelles de l'explosion", () => {
+    const sparks = ORB_FIELDS.find((f) => f.group === 'burst' && f.key === 'sparks')!
+    const count = field('count')
+    expect(count.max).toBe(ORB_MAX_FLYING)
+    expect(count.max + sparks.max).toBeLessThanOrEqual(ORB_MAX_PARTICLES)
+  })
+
+  it("donnent au canvas de quoi loger l'explosion entière", () => {
+    const reach = ORB_FIELDS.find((f) => f.key === 'reach')!
+    // Le canvas couvre au moins l'orbe au repos, et dépasse l'onde de choc (portée × 1,12).
+    expect(orbBurstExtent({ ...VORTEX_ORB.burst, reach: reach.min })).toBeGreaterThanOrEqual(1.25)
+    for (const value of [reach.min, VORTEX_ORB.burst.reach, reach.max]) {
+      expect(orbBurstExtent({ ...VORTEX_ORB.burst, reach: value })).toBeGreaterThan(
+        value * 1.12 + 0.2,
+      )
+    }
   })
 
   it('se recopient pour le code', () => {

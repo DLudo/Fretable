@@ -83,8 +83,32 @@ export interface VortexOrbConfig {
   motion: {
     /** Apparition : l'orbe se déploie depuis la note (ms). */
     appearMs: number
-    /** Disparition : implosion vers la note, quand celle-ci est trouvée (ms). */
-    vanishMs: number
+  }
+  /**
+   * Explosion, quand la note est trouvée : l'orbe se contracte un instant, puis
+   * se déchire dans un éclair. La fumée est soufflée en une coque qui se dissipe,
+   * une onde de choc file sur le manche, les traînées sont projetées au loin
+   * avec une gerbe d'étincelles, et les cordes happées reviennent en vibrant.
+   */
+  burst: {
+    /** Contraction avant le souffle (ms) : l'élan du sort. */
+    anticipationMs: number
+    /** Durée de l'explosion (ms). */
+    durationMs: number
+    /** Portée du souffle : rayon final de la fumée, en rayons d'orbe. */
+    reach: number
+    /** Éclair au cœur, et chaleur de la fumée qui s'en refroidit. */
+    flash: number
+    /** Onde de choc : anneau lumineux et cordes déviées à son passage. */
+    shock: number
+    /** Force de projection des traînées et des étincelles. */
+    debris: number
+    /** Étincelles ajoutées au moment du souffle (plafonnées selon la qualité). */
+    sparks: number
+    /** Rayons de lumière qui jaillissent de la note. */
+    rays: number
+    /** Retour des cordes happées : elles vibrent en se relâchant (0 : retour sec). */
+    recoil: number
   }
 }
 
@@ -128,7 +152,17 @@ export const VORTEX_ORB: VortexOrbConfig = {
   },
   motion: {
     appearMs: 520,
-    vanishMs: 300,
+  },
+  burst: {
+    anticipationMs: 90,
+    durationMs: 900,
+    reach: 2.3,
+    flash: 1,
+    shock: 1,
+    debris: 1,
+    sparks: 32,
+    rays: 0.45,
+    recoil: 1,
   },
 }
 
@@ -191,5 +225,16 @@ export const ORB_QUALITY_TIERS: Record<OrbQuality, OrbQualityTier> = {
   },
 }
 
-/** Plafond absolu de particules (taille du tampon de sommets). */
-export const ORB_MAX_PARTICLES = 96
+/** Plafond absolu de particules, étincelles de l'explosion comprises (taille du tampon de sommets). */
+export const ORB_MAX_PARTICLES = 160
+
+/** Plafond des particules en vol avant l'explosion. */
+export const ORB_MAX_FLYING = 96
+
+/**
+ * Demi-côté de la surface (en rayons d'orbe) que l'explosion peut couvrir :
+ * fumée soufflée, onde de choc et étincelles, avec la marge de leur fondu.
+ */
+export function orbBurstExtent(burst: VortexOrbConfig['burst']): number {
+  return Math.max(1.25, burst.reach * 1.25 + 0.35)
+}

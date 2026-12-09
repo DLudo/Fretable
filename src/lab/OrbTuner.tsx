@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Copy, Power, RotateCcw, TriangleAlert, Zap } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { HIT_TIER_NAMES, HIT_TIERS, type HitTier } from '@/effects/impact'
 import { resolveCssColor } from '@/effects/kit'
 import {
   ORB_COLOR_KEYS,
@@ -33,7 +34,8 @@ import { useOrbStats } from './orb-stats'
 const GROUPS: { id: OrbField['group']; title: string }[] = [
   { id: 'vortex', title: 'Fumée et tourbillon' },
   { id: 'particles', title: 'Particules' },
-  { id: 'motion', title: 'Apparition et implosion' },
+  { id: 'motion', title: 'Apparition' },
+  { id: 'burst', title: 'Explosion à la frappe' },
 ]
 
 /** Valeur hexadécimale d'une couleur CSS (`var(--…)` compris), pour le sélecteur de couleur. */
@@ -51,8 +53,11 @@ export interface OrbTunerProps {
   onToggle: (on: boolean) => void
   /** Rejoue l'apparition. */
   onReplay: () => void
-  /** Trouve la note (impact de frappe) : l'orbe implose, puis revient. */
+  /** Trouve la note : l'orbe explose, puis revient. */
   onHit: () => void
+  /** Impact de frappe joué par-dessus l'explosion (`null` : aucun). */
+  impact: HitTier | null
+  onImpact: (impact: HitTier | null) => void
   /** Halo violet classique affiché à côté, pour comparer. */
   compare: boolean
   onCompare: (compare: boolean) => void
@@ -68,6 +73,8 @@ export function OrbTuner({
   onToggle,
   onReplay,
   onHit,
+  impact,
+  onImpact,
   compare,
   onCompare,
   quality,
@@ -107,8 +114,9 @@ export function OrbTuner({
       <div>
         <h2 className="font-semibold">Orbe tourbillonnante</h2>
         <p className="text-xs text-muted-foreground">
-          Un vortex violet autour de la note, à l’essai pour remplacer le halo violet des boss. Le
-          jeu n’en sait rien : elle ne vit que dans le lab.
+          Une fumée violette tourbillonnante autour de la note, qui explose quand on la trouve, à
+          l’essai pour remplacer le halo violet des boss. Le jeu n’en sait rien : elle ne vit que
+          dans le lab.
         </p>
       </div>
 
@@ -137,11 +145,30 @@ export function OrbTuner({
         size="sm"
         variant="outline"
         disabled={!on || disabled}
-        title="Joue l'impact de frappe : l'orbe implose, puis revient avec la note suivante"
+        title="L'orbe explose, puis revient comme pour la note suivante"
         onClick={onHit}
       >
         <Zap aria-hidden /> Trouver la note
       </Button>
+      <label className="flex items-center justify-between gap-2 text-xs">
+        Impact de frappe par-dessus
+        <select
+          data-slot="orb-impact"
+          className="rounded-md border bg-background px-2 py-1 text-xs"
+          value={impact ?? ''}
+          onChange={(e) => {
+            const value = e.target.value
+            onImpact(HIT_TIERS.find((tier) => tier === value) ?? null)
+          }}
+        >
+          <option value="">Aucun</option>
+          {HIT_TIERS.map((tier) => (
+            <option key={tier} value={tier}>
+              {HIT_TIER_NAMES[tier]}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <label className="flex items-center gap-2 text-xs">
         <input

@@ -4,7 +4,15 @@ import { useReducedMotion } from 'motion/react'
 import { getGrain } from '../grain'
 import type { OrbBackdrop } from './backdrop'
 import { resolveCssColor } from '../kit'
-import { ORB_QUALITY_TIERS, VORTEX_ORB, type OrbQuality, type VortexOrbConfig } from './orb.config'
+import {
+  ORB_MAX_FLYING,
+  ORB_MAX_PARTICLES,
+  ORB_QUALITY_TIERS,
+  orbBurstExtent,
+  VORTEX_ORB,
+  type OrbQuality,
+  type VortexOrbConfig,
+} from './orb.config'
 import { ORB_CANVAS_SPAN, OrbRenderer, type OrbColors, type OrbGrain } from './renderer'
 
 /** Relevé de coût, pour le lab. */
@@ -13,14 +21,14 @@ export interface OrbStats {
   fps: number
   /** Temps de script moyen par image (ms) : écriture des uniformes et envoi des dessins. */
   scriptMs: number
-  /** Pixels du canvas, ceux que le GPU colore à chaque image. */
+  /** Pixels que le shader de la fumée colore à chaque image (plus pendant l'explosion). */
   pixels: number
-  /** Particules dessinées. */
+  /** Particules dessinées, étincelles du souffle comprises. */
   particles: number
 }
 
 export interface VortexOrbProps {
-  /** Note en attente : l'orbe se déploie ; `false`, elle implose puis s'éteint. */
+  /** Note en attente : l'orbe se déploie ; `false` (note trouvée), elle explose puis s'éteint. */
   active: boolean
   /** Centre de la note (px, dans le parent positionné). */
   x: number
@@ -51,6 +59,7 @@ const STILL_TIME_S = 12.4
 const STATS_EVERY_MS = 500
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
+const easeInQuad = (t: number) => t * t
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t))
 
 function resolveColors(host: Element, colors: VortexOrbConfig['colors']): OrbColors {
@@ -83,13 +92,15 @@ function currentGrain(now: number, dpr: number): OrbGrain {
 }
 
 /**
- * Orbe tourbillonnante autour d'une note : un vortex violet aux bras tordus,
- * un voile sombre, un liseré qui enserre la note, un cercle de sort et des
- * particules aspirées ou en orbite.
+ * Orbe tourbillonnante autour d'une note : une fumée violette en volume,
+ * déchiquetée et sans cesse déformée, des traînées aspirées, crachées ou en
+ * orbite, et le manche happé dessous. Quand la note est trouvée, elle se
+ * contracte puis explose.
  *
- * Un petit canvas WebGL centré sur la note : le shader est compilé une fois
+ * Un petit canvas WebGL centré sur la note, assez grand pour l'explosion ; au
+ * repos, le shader ne colore que le carré de l'orbe. Il est compilé une fois
  * (au montage, ou au changement de qualité), puis chaque image n'écrit que des
- * uniformes, sans allocation. La boucle s'arrête dès l'implosion achevée. Sans
+ * uniformes, sans allocation. La boucle s'arrête dès l'explosion achevée. Sans
  * WebGL, rien ne s'affiche et `onUnsupported` le signale.
  */
 export function VortexOrb({
@@ -113,7 +124,9 @@ export function VortexOrb({
   const tier = ORB_QUALITY_TIERS[quality]
 
   const radius = noteRadius * config.vortex.size
-  const side = Math.ceil(radius * ORB_CANVAS_SPAN)
+  // Le canvas loge l'explosion ; au repos, seul le carré de l'orbe est colorié.
+  const extent = orbBurstExtent(config.burst)
+  const side = Math.ceil(radius * extent * 2)
 
   // Dernières props, lues par la boucle sans la relancer à chaque réglage.
   const live = useRef({ config, noteRadius, onStats, onUnsupported })
@@ -121,16 +134,22 @@ export function VortexOrb({
     live.current = { config, noteRadius, onStats, onUnsupported }
   })
 
-  // Chronologie : apparition et implosion.
-  const timeline = useRef({ appearAt: Number.NEGATIVE_INFINITY, vanishAt: null as number | null })
+  // Chronologie : apparition, puis frappe (contraction et explosion).
+  const timeline = useRef({
+    appearAt: Number.NEGATIVE_INFINITY,
+    hitAt: null as number | null,
+    seed: 0,
+  })
   const [running, setRunning] = useState(active)
   if (active && !running) setRunning(true)
   useEffect(() => {
     const now = performance.now()
     if (active) {
-      timeline.current = { appearAt: now, vanishAt: null }
-    } else if (timeline.current.vanishAt === null) {
-      timeline.current.vanishAt = now
+      timeline.current = { appearAt: now, hitAt: null, seed: 0 }
+    } else if (timeline.current.hitAt === null) {
+      timeline.current.hitAt = now
+      // Graine tirée de l'horloge : chaque explosion a sa silhouette.
+      timeline.current.seed = (now * 0.0137) % 97
     }
   }, [active])
 
@@ -197,43 +216,51 @@ export function VortexOrb({
 
     const frameAt = (now: number, animated: boolean) => {
       const { config: c } = live.current
-      const { appearAt, vanishAt } = timeline.current
+      const { appearAt, hitAt, seed } = timeline.current
+      const { anticipationMs, durationMs } = c.burst
       const appear = c.motion.appearMs > 0 ? clamp01((now - appearAt) / c.motion.appearMs) : 1
-      const vanish =
-        vanishAt === null
-          ? 0
-          : c.motion.vanishMs > 0
-            ? clamp01((now - vanishAt) / c.motion.vanishMs)
-            : 1
+      const since = hitAt === null ? -1 : now - hitAt
+      const anticipation =
+        hitAt === null ? 0 : anticipationMs > 0 ? easeInQuad(clamp01(since / anticipationMs)) : 1
+      const blastMs = hitAt === null ? -1 : since - anticipationMs
+      const blast = blastMs <= 0 ? 0 : durationMs > 0 ? clamp01(blastMs / durationMs) : 1
       const breath =
         1 -
         c.vortex.pulseDepth * (0.5 - 0.5 * Math.cos((now / 1000) * Math.PI * 2 * c.vortex.pulseHz))
+      const share = tier.particleShare
       return {
         time: animated ? (now / 1000) % TIME_WRAP_S : STILL_TIME_S,
         appear: animated ? easeOutCubic(appear) : 1,
-        vanish: animated ? vanish : vanishAt === null ? 0 : 1,
+        anticipation: animated ? anticipation : 0,
+        blastSeconds: animated && blastMs > 0 ? blastMs / 1000 : -1,
+        blast: animated ? blast : 0,
+        seed,
         breath: animated ? breath : 1,
-        particles: animated ? Math.round(c.particles.count * tier.particleShare) : 0,
+        particles: animated ? Math.round(Math.min(c.particles.count, ORB_MAX_FLYING) * share) : 0,
+        sparks: animated && blastMs > 0 ? Math.round(c.burst.sparks * share) : 0,
+        // Frappe en mouvement réduit : pas d'explosion, l'orbe s'efface aussitôt.
+        done: hitAt !== null && (!animated || blast >= 1),
       }
     }
-    const geometryFor = () => {
+    const geometryFor = (bursting: boolean) => {
       const { config: c, noteRadius: r } = live.current
       const orbRadius = r * c.vortex.size * dpr
       return {
         radius: orbRadius,
         note: 1 / c.vortex.size,
         pointPx: c.particles.size * (r / DESKTOP_NOTE_RADIUS) * dpr,
+        edge: bursting ? orbBurstExtent(c.burst) : ORB_CANVAS_SPAN / 2,
       }
     }
 
     // Mouvement réduit : une image figée, redessinée quand les réglages changent.
     if (reduce) {
       const frame = frameAt(performance.now(), false)
-      if (frame.vanish >= 1) {
+      if (frame.done) {
         renderer.clear()
         setRunning(false)
       } else {
-        renderer.draw(live.current.config, frame, geometryFor(), currentGrain(0, dpr))
+        renderer.draw(live.current.config, frame, geometryFor(false), currentGrain(0, dpr))
       }
       return
     }
@@ -248,12 +275,18 @@ export function VortexOrb({
       const now = performance.now()
       const start = now
       const frame = frameAt(now, true)
-      if (frame.vanish >= 1) {
+      if (frame.done) {
         renderer.clear()
         setRunning(false)
         return
       }
-      renderer.draw(live.current.config, frame, geometryFor(), currentGrain(now, dpr))
+      const bursting = timeline.current.hitAt !== null
+      const pixels = renderer.draw(
+        live.current.config,
+        frame,
+        geometryFor(bursting),
+        currentGrain(now, dpr),
+      )
       script += performance.now() - start
       frames++
       const report = live.current.onStats
@@ -261,8 +294,8 @@ export function VortexOrb({
         report({
           fps: (frames * 1000) / (now - since),
           scriptMs: script / frames,
-          pixels: canvas.width * canvas.height,
-          particles: frame.particles,
+          pixels,
+          particles: Math.min(ORB_MAX_PARTICLES, frame.particles + frame.sparks),
         })
         frames = 0
         script = 0

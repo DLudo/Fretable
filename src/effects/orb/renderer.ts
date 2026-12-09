@@ -1,4 +1,9 @@
-import { ORB_MAX_PARTICLES, type OrbQualityTier, type VortexOrbConfig } from './orb.config'
+import {
+  ORB_MAX_FLYING,
+  ORB_MAX_PARTICLES,
+  type OrbQualityTier,
+  type VortexOrbConfig,
+} from './orb.config'
 import { ORB_VERTEX, orbFragment, PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './shaders'
 
 /** Couleurs résolues (composantes 0 → 1), une fois au montage. */
@@ -9,18 +14,41 @@ export interface OrbColors {
   veil: [number, number, number]
 }
 
-/** État d'une image : horloge et phases d'apparition et d'implosion. */
+/** État d'une image : horloge, apparition et explosion. */
 export interface OrbFrame {
   /** Secondes (repliées : la précision des shaders ne souffre pas des longues sessions). */
   time: number
   /** Apparition, 0 → 1 (adoucie). */
   appear: number
-  /** Implosion, 0 → 1. */
-  vanish: number
+  /** Contraction avant le souffle, 0 → 1 (accélérée). */
+  anticipation: number
+  /** Secondes écoulées depuis le souffle (négatif avant lui). */
+  blastSeconds: number
+  /** Explosion, 0 → 1 (0 avant le souffle). */
+  blast: number
+  /** Graine de l'explosion en cours : chacune a sa silhouette. */
+  seed: number
   /** Respiration (multiplicateur d'éclat, autour de 1). */
   breath: number
-  /** Particules dessinées : 0 pour une image figée (mouvement réduit). */
+  /** Particules en vol : 0 pour une image figée (mouvement réduit). */
   particles: number
+  /** Étincelles du souffle, en plus des particules en vol. */
+  sparks: number
+}
+
+/** Géométrie d'une image, en pixels du canvas. */
+export interface OrbGeometry {
+  /** Rayon de l'orbe. */
+  radius: number
+  /** Rayon de la note, en rayons d'orbe. */
+  note: number
+  /** Taille des particules. */
+  pointPx: number
+  /**
+   * Demi-côté de la zone dessinée, en rayons d'orbe : l'orbe seule au repos,
+   * tout le canvas pendant l'explosion. Le reste du canvas n'est pas colorié.
+   */
+  edge: number
 }
 
 /** Grain des effets, converti pour le shader. */
@@ -33,8 +61,11 @@ export interface OrbGrain {
   offset: [number, number]
 }
 
-/** Côté du canvas, en rayons d'orbe : de quoi loger les orbites et le fondu du bord. */
+/** Côté de la zone dessinée au repos, en rayons d'orbe : les orbites et le fondu du bord. */
 export const ORB_CANVAS_SPAN = 2.5
+
+/** Part des pas de rayon gardés pendant l'explosion (fumée ténue, en mouvement rapide). */
+const ORB_BURST_STEP_SHARE = 0.6
 
 type GL = WebGLRenderingContext | WebGL2RenderingContext
 
@@ -95,6 +126,7 @@ export class OrbRenderer {
   private readonly indices: WebGLBuffer
   private readonly samples: number
   private readonly segments: number
+  private readonly steps: number
   private colors: OrbColors | null = null
   private backdrop: WebGLTexture | null = null
 
@@ -113,6 +145,7 @@ export class OrbRenderer {
     this.indices = indices
     this.samples = tier.trailSamples
     this.segments = Math.max(1, tier.trailSamples - 1)
+    this.steps = tier.steps
   }
 
   /** `null` sans WebGL (ou contexte refusé) : l'appelant se passe de l'orbe. */
@@ -204,26 +237,24 @@ export class OrbRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT)
   }
 
-  /**
-   * Dessine une image. `radius` : rayon de l'orbe en pixels du canvas ;
-   * `note` : rayon de la note, en rayons d'orbe ; `pointPx` : taille des
-   * particules en pixels du canvas.
-   */
-  draw(
-    config: VortexOrbConfig,
-    frame: OrbFrame,
-    geometry: { radius: number; note: number; pointPx: number },
-    grain: OrbGrain,
-  ): void {
+  /** Dessine une image ; renvoie le nombre de pixels coloriés par le shader de la fumée. */
+  draw(config: VortexOrbConfig, frame: OrbFrame, geometry: OrbGeometry, grain: OrbGrain): number {
     const { gl, colors } = this
-    if (!colors || gl.isContextLost()) return
+    if (!colors || gl.isContextLost()) return 0
     const width = gl.drawingBufferWidth
     const height = gl.drawingBufferHeight
     gl.viewport(0, 0, width, height)
     gl.clearColor(0, 0, 0, 0)
     gl.clear(gl.COLOR_BUFFER_BIT)
 
-    const { vortex, particles } = config
+    const { vortex, particles, burst } = config
+    // Zone dessinée : un carré centré ; au repos, le shader ne touche pas au reste.
+    const half = Math.min(width / 2, height / 2, Math.ceil(geometry.edge * geometry.radius))
+    const x0 = Math.floor(width / 2 - half)
+    const y0 = Math.floor(height / 2 - half)
+    const side = Math.ceil(half * 2)
+    const edge = half / Math.max(1, geometry.radius)
+    gl.viewport(x0, y0, side, side)
 
     // Vortex.
     const orb = this.orb
@@ -238,7 +269,20 @@ export class OrbRenderer {
     gl.uniform1f(u('uTime'), frame.time)
     gl.uniform1f(u('uNote'), geometry.note)
     gl.uniform1f(u('uAppear'), frame.appear)
-    gl.uniform1f(u('uVanish'), frame.vanish)
+    gl.uniform1f(u('uAnti'), frame.anticipation)
+    gl.uniform1f(u('uBlast'), frame.blast)
+    gl.uniform1f(u('uReach'), burst.reach)
+    gl.uniform1f(u('uFlash'), burst.flash)
+    gl.uniform1f(u('uShock'), burst.shock)
+    gl.uniform1f(u('uRays'), burst.rays)
+    gl.uniform1f(u('uRecoil'), burst.recoil)
+    gl.uniform1f(u('uSeed'), frame.seed)
+    // L'explosion couvre bien plus de pixels : moins de pas, pour un coût contenu.
+    gl.uniform1f(
+      u('uSteps'),
+      frame.blast > 0 ? Math.max(2, Math.ceil(this.steps * ORB_BURST_STEP_SHARE)) : this.steps,
+    )
+    gl.uniform1f(u('uEdge'), edge)
     gl.uniform1f(u('uSpin'), vortex.spin)
     gl.uniform1f(u('uTwist'), vortex.twist)
     gl.uniform1f(u('uShear'), vortex.shear)
@@ -271,10 +315,13 @@ export class OrbRenderer {
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
     gl.disableVertexAttribArray(position)
+    const pixels = side * side
 
-    // Particules.
-    const count = Math.min(ORB_MAX_PARTICLES, Math.round(frame.particles))
-    if (count <= 0) return
+    // Particules, puis les étincelles du souffle.
+    const flying = Math.min(ORB_MAX_FLYING, Math.max(0, Math.round(frame.particles)))
+    const count = Math.min(ORB_MAX_PARTICLES, flying + Math.max(0, Math.round(frame.sparks)))
+    if (count <= 0) return pixels
+    gl.viewport(0, 0, width, height)
     const dots = this.dots
     const d = (name: string) => uniform(gl, dots, name)
     gl.useProgram(dots.program)
@@ -298,11 +345,18 @@ export class OrbRenderer {
     gl.uniform1f(d('uTilt'), (vortex.tilt * Math.PI) / 180)
     gl.uniform1f(d('uSpin'), vortex.spin)
     gl.uniform1f(d('uAppear'), frame.appear)
-    gl.uniform1f(d('uVanish'), frame.vanish)
+    gl.uniform1f(d('uAnti'), frame.anticipation)
+    gl.uniform1f(d('uBlastS'), frame.blastSeconds)
+    gl.uniform1f(d('uBlastDur'), burst.durationMs / 1000)
+    gl.uniform1f(d('uDebris'), burst.debris)
+    gl.uniform1f(d('uCountBase'), flying)
+    // Les traînées ont tout le canvas : elles s'éteignent avant son bord.
+    gl.uniform1f(d('uEdge'), Math.min(width, height) / 2 / Math.max(1, geometry.radius))
     gl.uniform3fv(d('uMid'), colors.mid)
     gl.uniform3fv(d('uLight'), colors.light)
     gl.drawArrays(gl.TRIANGLES, 0, count * this.segments * 6)
     gl.disableVertexAttribArray(index)
+    return pixels
   }
 
   /**

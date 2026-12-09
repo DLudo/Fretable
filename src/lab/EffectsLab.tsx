@@ -50,7 +50,8 @@ import { OrbTuner } from './OrbTuner'
  *   `impact=spark|slash|nova|surge|all` : joue un impact de frappe (ou les quatre) au chargement
  *   `aura=combo|fire` : allume l'aura de combo ; `panel=impacts|aura|grain|orb` : onglet ouvert
  *   `orb=1` : allume l'orbe tourbillonnante ; `compare=0` : sans le halo classique à côté ;
- *   `quality=high|balanced|low` : palier de qualité de l'orbe ; `marker=loupe` : gros plan
+ *   `quality=high|balanced|low` : palier de qualité de l'orbe ; `marker=loupe` : gros plan ;
+ *   `orbImpact=spark|slash|nova|surge` : impact de frappe joué par-dessus l'explosion de l'orbe
  */
 
 interface MarkerPreset {
@@ -204,14 +205,24 @@ export default function EffectsLab() {
   })
   const [orbUnsupported, setOrbUnsupported] = useState(false)
   const orbTuning = useOrbTuning()
+  const orbBurstMs = orbTuning.burst.anticipationMs + orbTuning.burst.durationMs
   const orbReplay = useRef(0)
   const replayOrb = useCallback(() => {
     window.clearTimeout(orbReplay.current)
     setOrbOn(false)
-    orbReplay.current = window.setTimeout(() => setOrbOn(true), orbTuning.motion.vanishMs + 150)
-  }, [orbTuning.motion.vanishMs])
+    orbReplay.current = window.setTimeout(() => setOrbOn(true), orbBurstMs + 150)
+  }, [orbBurstMs])
   useEffect(() => () => window.clearTimeout(orbReplay.current), [])
   const orbMounted = orbOn || panel === 'orb'
+  // Note trouvée : l'orbe explose (avec, au choix, un impact de frappe par-dessus),
+  // puis revient comme pour la note suivante.
+  const [orbHit, setOrbHit] = useState(false)
+  const [orbImpact, setOrbImpact] = useState<HitTier | null>(() => {
+    const value = params.get('orbImpact')
+    return HIT_TIERS.find((tier) => tier === value) ?? null
+  })
+  const orbHitTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(orbHitTimer.current), [])
 
   // Instantané du manche de la scène (sans la note), que l'orbe déforme.
   const [backdrop, setBackdrop] = useState<OrbBackdrop | null>(null)
@@ -254,6 +265,12 @@ export default function EffectsLab() {
     (tier: HitTier) => play(hitImpactEffect, 'correct', TIER_SAMPLE_REACTION_MS[tier]),
     [play],
   )
+  const hitOrb = useCallback(() => {
+    window.clearTimeout(orbHitTimer.current)
+    setOrbHit(true)
+    if (orbImpact) playImpact(orbImpact)
+    orbHitTimer.current = window.setTimeout(() => setOrbHit(false), orbBurstMs + 700)
+  }, [orbImpact, orbBurstMs, playImpact])
   const ladder = useRef<number[]>([])
   const playLadder = useCallback(() => {
     ladder.current.forEach((timer) => window.clearTimeout(timer))
@@ -432,7 +449,7 @@ export default function EffectsLab() {
           {projection && orbMounted && (
             // Monté dès l'onglet ouvert : le shader est compilé avant d'allumer l'orbe.
             <VortexOrb
-              active={orbOn && runs.length === 0}
+              active={orbOn && !orbHit && runs.length === 0}
               x={stage.width / 2}
               y={stage.height / 2}
               noteRadius={LAYOUT.markerRadius * preset.pxPerMm}
@@ -563,7 +580,9 @@ export default function EffectsLab() {
               setOrbOn(on)
             }}
             onReplay={replayOrb}
-            onHit={() => playImpact('nova')}
+            onHit={hitOrb}
+            impact={orbImpact}
+            onImpact={setOrbImpact}
             compare={orbCompare}
             onCompare={setOrbCompare}
             quality={orbQuality}
