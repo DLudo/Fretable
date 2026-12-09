@@ -100,7 +100,7 @@ export function ActiveItems({
       {strings && (
         <li className="inline-flex items-center gap-1 rounded-full bg-secondary px-2 py-0.5 font-medium text-secondary-foreground">
           <Guitar aria-hidden className="size-3.5" />
-          Cordes neuves : notes affichées {seconds(revealMsFor(inventory, true))} s
+          Cordes neuves : notes nommées {seconds(revealMsFor(inventory, true))} s au premier danger
         </li>
       )}
       {beer && (

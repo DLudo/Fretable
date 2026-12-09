@@ -6,12 +6,14 @@ import {
   Columns3,
   FileMusic,
   Flame,
+  Guitar,
   Heart,
   HeartPulse,
   Skull,
 } from 'lucide-react'
 
 import { COMBO_RULES, GUARDIAN_RULES, HERO_RULES, ITEM_RULES, NOTATION } from '@/game/config'
+import { isOnLastHeart } from '@/game/engine/danger'
 import { heroKeyRoot } from '@/game/engine/hero'
 import { heroInfo } from '@/game/heroes/catalog'
 import { noteName } from '@/game/music/notes'
@@ -175,11 +177,7 @@ export function LevelHud({
   const reduceMotion = useReducedMotion()
   // Dernier cœur (gardiens, et toute partie à vies) : le liseré rouge s'allume.
   // Partie chronométrée : c'est `LevelTimer` qui le porte, pour n'en avoir qu'un.
-  const lastHeart =
-    phase === 'playing' &&
-    state.pausedAt === null &&
-    state.suspendedAt === null &&
-    livesLeft(state) === 1
+  const lastHeart = isOnLastHeart(state)
 
   return (
     <div
@@ -234,6 +232,15 @@ export function LevelHud({
             label="Médiator neuf : une seconde chance si la partie est perdue"
             tone="bg-feedback-success text-feedback-success-foreground"
             slot="level-pick"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.revealMs > 0 && state.revealFromMs === null}
+            icon={Guitar}
+            value=""
+            label="Cordes neuves : les notes se nommeront au premier danger"
+            tone="bg-secondary text-secondary-foreground"
+            slot="level-strings"
             className="short:shrink-0"
           />
           <ItemChip

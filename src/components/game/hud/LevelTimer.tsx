@@ -3,6 +3,7 @@ import { AnimatePresence, motion, useReducedMotion, type Transition } from 'moti
 import { Pause, Timer } from 'lucide-react'
 
 import { GAME_FEEL } from '@/game/config'
+import { isRunningOut } from '@/game/engine/danger'
 import { totalDurationMs } from '@/game/engine/selectors'
 import { useCountdown, type CountdownState } from '@/game/engine/useCountdown'
 import { cn } from '@/lib/utils'
@@ -75,8 +76,8 @@ export function LevelTimer({
   const beat = critical && state.phase === 'playing' && !paused ? Math.ceil(remaining / 1000) : 0
   const pulse = beat > 0 && !reduceMotion
   // Dernier quart du temps (ou dernier cœur) : un liseré rouge pulse sur le pourtour de l'écran.
-  const running = state.phase === 'playing' && state.startedAt !== null && !paused
-  const runningOut = running && remaining > 0 && ratio <= GAME_FEEL.runningOutRatio
+  // Même règle que celle qui déclenche les cordes neuves (`inDanger`).
+  const runningOut = isRunningOut(state, remaining)
 
   return (
     <>

@@ -39,6 +39,7 @@ import {
   type GameEventSnapshot,
 } from './events'
 import { lootCandidates, lootSpawned, planLoot, rollLoot } from './loot'
+import { dangerAt } from './danger'
 import { createInitialState, gameReducer } from './reducer'
 import { drawLevel, livesLeft, maxLives } from './modifiers'
 import {
@@ -433,6 +434,19 @@ export function useGame(options: UseGameOptions = {}): GameController {
     )
     return () => window.clearTimeout(timer)
   }, [scaleDeadline])
+
+  // Cordes neuves armées : elles se déclenchent quand la partie entre en danger
+  // (le liseré rouge s'allume), aussitôt si elle y est déjà. L'instant transmis
+  // ne précède jamais l'échéance, que le réducteur vérifie.
+  const revealDue = state.perks.revealMs > 0 && state.revealFromMs === null ? dangerAt(state) : null
+  useEffect(() => {
+    if (revealDue === null) return
+    const timer = window.setTimeout(
+      () => dispatch({ type: 'revealStrings', now: Math.max(now(), revealDue) }),
+      Math.max(0, revealDue - now()),
+    )
+    return () => window.clearTimeout(timer)
+  }, [revealDue])
 
   // Épuisement du combo. Le minuteur peut sonner une poignée de ms trop tôt :
   // l'instant transmis ne précède jamais l'échéance, sans quoi le combo resterait allumé.

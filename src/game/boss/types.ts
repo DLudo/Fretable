@@ -43,7 +43,7 @@ export interface BossPerks {
   revive: boolean
   /** Pédale d'écho : un échec isolé ne rompt pas le combo. */
   echo: boolean
-  /** Cordes neuves : durée (ms) des noms de notes, comptée dès l'arrivée de la première note. */
+  /** Cordes neuves armées : durée (ms) des noms de notes, comptée dès que la vie devient basse ; 0 sans elles. */
   revealMs: number
 }
 
@@ -129,8 +129,9 @@ export interface BossState {
   /** Dernière résurrection par le médiator neuf : son instant, pour l'annonce. */
   revival: { id: number; at: number } | null
   /**
-   * Cordes neuves : les noms des notes restent affichés jusqu'à cet instant
-   * (repoussé par une suspension) ; `null` sans elles.
+   * Cordes neuves : déclenchées quand la vie devient basse (`bossInDanger`),
+   * elles nomment chaque note jusqu'à cet instant (repoussé par une
+   * suspension) ; `null` tant qu'elles attendent, ou sans elles.
    */
   revealUntil: number | null
 }

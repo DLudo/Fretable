@@ -47,7 +47,8 @@ export function lootCandidates(perks: Perks, revived: boolean): ConsumableId[] {
       case 'pick':
         return !perks.revive && !revived
       case 'strings':
-        return perks.loot.revealMs > 0
+        // Une fois armées, elles ne retombent plus : elles n'agissent qu'une fois par partie.
+        return perks.loot.revealMs > 0 && perks.revealMs === 0
       case 'beer':
         return perks.triadChance === 1
       case 'echo':
@@ -75,9 +76,10 @@ export function rollLoot(
 
 /**
  * Applique un consommable remporté, sur-le-champ et pour le reste de la
- * partie. `playedMs` : temps de jeu écoulé, d'où partent les cordes neuves.
+ * partie. Les cordes neuves s'arment : elles se déclencheront au premier
+ * danger, aussitôt si la partie y est déjà (voir `revealStrings`).
  */
-export function applyLoot(perks: Perks, id: ConsumableId, playedMs: number): Perks {
+export function applyLoot(perks: Perks, id: ConsumableId): Perks {
   switch (id) {
     case 'lamps':
       return { ...perks, scoreFactor: ITEM_RULES.lamps.scoreMultiplier }
@@ -86,7 +88,7 @@ export function applyLoot(perks: Perks, id: ConsumableId, playedMs: number): Per
     case 'pick':
       return { ...perks, revive: true }
     case 'strings':
-      return { ...perks, revealMs: Math.max(0, playedMs) + perks.loot.revealMs }
+      return { ...perks, revealMs: perks.loot.revealMs }
     case 'beer':
       return { ...perks, triadChance: ITEM_RULES.beer.triadChanceMultiplier }
     case 'echo':

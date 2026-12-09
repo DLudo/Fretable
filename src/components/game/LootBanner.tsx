@@ -16,7 +16,7 @@ const EFFECTS: Record<ConsumableId, string> = {
   lamps: `score ×${ITEM_RULES.lamps.scoreMultiplier} jusqu’à la fin`,
   partition: 'tes notes fragiles valent double',
   pick: 'il te relèvera si tu échoues',
-  strings: 'le manche se dévoile',
+  strings: 'les notes se nomment en cas de danger',
   beer: 'les triades surgissent plus souvent',
   echo: 'le combo encaisse une erreur',
 }

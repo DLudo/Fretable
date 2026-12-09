@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 
-import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import { BOSS_RULES, GAME_FEEL, ITEM_RULES } from '@/game/config'
 import {
   bossChartLength,
+  bossInDanger,
   bossReducer,
   createBossChart,
   createBossState,
@@ -115,12 +116,27 @@ describe('consommables contre le boss', () => {
     )
   })
 
-  it('cordes neuves : les noms tiennent jusqu’à 5 s après l’arrivée de la première note, suspension comprise', () => {
-    const s = started(pcs, { revealMs: ITEM_RULES.strings.revealMs })
-    expect(s.revealUntil).toBe(5000 + ITEM_RULES.strings.revealMs)
-    expect(started(pcs).revealUntil).toBeNull()
-    const suspended = bossReducer(s, { type: 'suspend', at: 2000 })
-    const back = bossReducer(suspended, { type: 'resume', at: 7000 })
-    expect(back.revealUntil).toBe(s.revealUntil! + 5000)
+  it('cordes neuves : les noms tiennent 5 s dès que la vie devient basse, une fois, suspension comprise', () => {
+    const revealMs = ITEM_RULES.strings.revealMs
+    // Erreurs jusqu'à passer sous le quart de la vie : le liseré rouge s'allume.
+    const fall = (perks: Partial<BossPerks>) => {
+      let s = started(pcs, perks)
+      let i = 0
+      while (!bossInDanger(s)) s = hit(s, i++, false)
+      return { s, at: 5000 + (i - 1) * 4000 }
+    }
+    const waiting = started(pcs, { revealMs })
+    expect(waiting.revealUntil).toBeNull()
+    expect(hit(waiting, 0, false).revealUntil).toBeNull()
+    const { s, at } = fall({ revealMs })
+    expect(s.life / BOSS_RULES.life.max).toBeLessThanOrEqual(GAME_FEEL.bossLowLifeRatio)
+    expect(s.revealUntil).toBe(at + revealMs)
+    expect(fall({}).s.revealUntil).toBeNull()
+    // Une seule fois : une nouvelle erreur ne la relance pas.
+    const index = (at - 5000) / 4000 + 1
+    expect(hit(s, index, false).revealUntil).toBe(s.revealUntil)
+    const suspended = bossReducer(s, { type: 'suspend', at: at + 1000 })
+    const back = bossReducer(suspended, { type: 'resume', at: at + 6000 })
+    expect(back.revealUntil).toBeGreaterThanOrEqual(s.revealUntil! + 5000)
   })
 })

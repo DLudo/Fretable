@@ -214,7 +214,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       ? { id: revival.id, lifeShare: ITEM_RULES.pick.bossLifeShare }
       : null
 
-  // Cordes neuves : les noms des notes jusqu'à `revealUntil` (repoussé par une suspension).
+  // Cordes neuves : déclenchées quand la vie devient basse, elles nomment chaque
+  // note jusqu'à `revealUntil` (repoussé par une suspension).
   const { revealUntil } = state
   const [revealOverAt, setRevealOverAt] = useState<number | null>(null)
   useEffect(() => {
@@ -326,8 +327,10 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     rememberHint(reveal.challenge.stringIndex, reveal.challenge.fret, reveal.correct)
   }, [nameHints, reveal])
   const hints = useHints()
-  const nameHint =
-    nameHints && playing && targetKey !== null && !revealing ? hintOpacityAt(hints, targetKey) : 0
+  const nameHint = nameHints && playing && targetKey !== null ? hintOpacityAt(hints, targetKey) : 0
+  // Nom de la note à jouer, sur sa case : en entier pendant les cordes neuves,
+  // estompé selon l'initiation sinon.
+  const nameOpacity = revealing ? 1 : nameHint
   // Points jaillis d'une note bonus : ambrés, comme elle a volé (sauf coup critique).
   const popToneOf = useCallback(
     (result: GuessResult): ScorePopTone => {
@@ -386,20 +389,13 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           projection={projection}
           floorRef={touch ? pianoRef : undefined}
         />
+        {/* Cordes neuves, initiation : le nom de la note à jouer. */}
         <NoteNamesLayer
-          visible={revealing}
+          visible={nameOpacity > 0}
           layout={layout}
           projection={projection}
-          highlight={targetKey}
-        />
-        {/* Initiation : le nom de la note à jouer, qui s'estompe case après case. */}
-        <NoteNamesLayer
-          visible={nameHint > 0}
-          layout={layout}
-          projection={projection}
-          highlight={targetKey}
-          only={targetKey}
-          opacity={nameHint}
+          target={target ?? null}
+          opacity={nameOpacity}
         />
         <RevealLayer result={reveal} layout={layout} projection={projection} />
         <ScorePopLayer
@@ -420,10 +416,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       touch,
       pianoRef,
       popToneOf,
-      revealing,
-      targetKey,
+      target,
       scoreBoost,
-      nameHint,
+      nameOpacity,
     ],
   )
 

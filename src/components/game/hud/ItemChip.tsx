@@ -23,7 +23,8 @@ export interface ItemChipProps {
 /**
  * Pastille d'un consommable actif pour toute la partie, à côté du score :
  * lampes en surchauffe (score ×2), partition (notes fragiles ×2), médiator
- * neuf (une seconde chance, jusqu'à ce qu'il serve).
+ * neuf (une seconde chance, jusqu'à ce qu'il serve), cordes neuves (jusqu'au
+ * premier danger).
  */
 export function ItemChip({
   active,

@@ -1,11 +1,26 @@
 import type { ReactNode } from 'react'
-import { AudioWaveform, Beer, FileMusic, Flame, Heart, HeartPulse, Skull } from 'lucide-react'
+import {
+  AudioWaveform,
+  Beer,
+  FileMusic,
+  Flame,
+  Guitar,
+  Heart,
+  HeartPulse,
+  Skull,
+} from 'lucide-react'
 
 import { ItemChip } from '@/components/game/hud/ItemChip'
 import { ScoreCounter } from '@/components/game/hud/ScoreCounter'
 import { DangerGlow } from '@/components/game/hud/DangerGlow'
-import { BOSS_RULES, GAME_FEEL, ITEM_RULES } from '@/game/config'
-import { bossComboTier, bossMultiplier, type BossState } from '@/game/boss'
+import { BOSS_RULES, ITEM_RULES } from '@/game/config'
+import {
+  bossComboTier,
+  bossInCriticalDanger,
+  bossInDanger,
+  bossMultiplier,
+  type BossState,
+} from '@/game/boss'
 import { cn } from '@/lib/utils'
 import { LifeBar } from './LifeBar'
 
@@ -41,10 +56,9 @@ export function BossHud({
   // Palier du combo pour la prochaine note : la pastille du score en affiche le multiplicateur.
   const tier = state.phase === 'playing' ? bossComboTier(state.combo) : null
   // Vie du joueur au quart ou moins : liseré rouge sur le pourtour, plus vif sous un dixième.
-  const lifeRatio = state.life / BOSS_RULES.life.max
-  const inFight = state.phase === 'playing' && state.suspendedAt === null && state.life > 0
-  const lowLife = inFight && lifeRatio <= GAME_FEEL.bossLowLifeRatio
-  const criticalLife = lowLife && lifeRatio <= GAME_FEEL.bossCriticalLifeRatio
+  // Même règle que celle qui déclenche les cordes neuves.
+  const lowLife = bossInDanger(state)
+  const criticalLife = bossInCriticalDanger(state)
   return (
     <div
       data-slot="boss-hud"
@@ -90,6 +104,15 @@ export function BossHud({
             label="Médiator neuf : une seconde chance au K.O."
             tone="bg-feedback-success text-feedback-success-foreground"
             slot="boss-pick"
+            className="short:shrink-0"
+          />
+          <ItemChip
+            active={state.perks.revealMs > 0 && state.revealUntil === null}
+            icon={Guitar}
+            value=""
+            label="Cordes neuves : les notes se nommeront quand ta vie sera basse"
+            tone="bg-secondary text-secondary-foreground"
+            slot="boss-strings"
             className="short:shrink-0"
           />
           <ItemChip
