@@ -3,10 +3,10 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { HERO_RULES } from '@/game/config'
 import {
   createCluster,
+  createPair,
   createHeroChallenge,
   heroFactor,
   heroHints,
-  heroKeyRoot,
   heroPool,
   isClusterStep,
   isNightmareNote,
@@ -137,27 +137,74 @@ describe('Nail Butcher : tous les modes', () => {
   })
 })
 
-describe('Aura Crusher : bonus de tonalité', () => {
-  it('suit la tonalité majeure de la dernière note trouvée', () => {
-    let s = started({ hero: 'aura-crusher' }, note(1, 0, 3)) // Sol
-    expect(heroKeyRoot(s)).toBeNull()
-    s = answer(s, 900)
-    expect(heroKeyRoot(s)).toBe(7)
-    const pool = heroPool(TEST_LEVEL, tuning, s.perks, heroKeyRoot(s))
-    const inKey = new Set(scalePitchClasses(7, 'major', 'diatonic'))
-    expect(pool.positions.length).toBeGreaterThan(0)
-    for (const p of pool.positions) {
-      expect(inKey.has(pitchClassAt(tuning, p.stringIndex, p.fret))).toBe(true)
+describe('Aura Crusher : notes doubles', () => {
+  const { windowMs, maxFretStep } = HERO_RULES.auraCrusher
+  const positions = levelPositions(TEST_LEVEL, tuning)
+
+  it('tire la voisine sur une corde adjacente, à deux cases au plus, sur une autre note', () => {
+    const anchor = note(1, 2, 5)
+    for (let seed = 0; seed < 30; seed++) {
+      let x = seed / 30
+      const random = () => (x = (x * 9301 + 49297) % 1)
+      const pair = createPair(anchor, positions, tuning, random)!
+      expect(Math.abs(pair.stringIndex - anchor.stringIndex)).toBe(1)
+      expect(Math.abs(pair.fret - anchor.fret)).toBeLessThanOrEqual(maxFretStep)
+      expect(pair.pc).toBe(pitchClassAt(tuning, pair.stringIndex, pair.fret))
+      expect(pair.pc).not.toBe(anchor.pc)
     }
-    // Une erreur ne change pas la tonalité.
-    s = gameReducer(s, { type: 'next', challenge: note(2, 1, 1), now: 5000 })
-    s = answer(s, 900, false)
-    expect(heroKeyRoot(s)).toBe(7)
+    // Une seule corde au niveau : pas de voisine.
+    const oneString = positions.filter((p) => p.stringIndex === 2)
+    expect(createPair(anchor, oneString, tuning, () => 0)).toBeNull()
   })
 
-  it('reste sans effet sans ce héros', () => {
-    const s = answer(started({}, note(1, 0, 3)), 900)
-    expect(heroKeyRoot(s)).toBeNull()
+  /** Note double : Ré (corde de La, case 5) et sa voisine Fa♯ (corde de Ré, case 4). */
+  const doubled = (id: number) => {
+    const main = note(id, 1, 5) // Ré
+    const pair = { stringIndex: 2, fret: 4, pc: pitchClassAt(tuning, 2, 4) } // Fa♯
+    return { ...main, pair }
+  }
+  const press = (s: GameState, pc: number, at: number) =>
+    gameReducer(s, { type: 'guess', pc: pc as PitchClass, now: s.challengeShownAt! + at })
+
+  it('ne compte la note double que si ses deux touches arrivent ensemble', () => {
+    let s = started({ hero: 'aura-crusher' }, doubled(1))
+    const { pc, pair } = s.challenge!
+    // Une seule touche : rien n'est joué, elle attend l'autre.
+    s = press(s, pair!.pc, 800)
+    expect(s.lastResult).toBeNull()
+    expect(s.pairHalf).toEqual({ pc: pair!.pc, at: s.challengeShownAt! + 800 })
+    // L'autre, dans la fenêtre : la note est trouvée, au temps de la seconde touche.
+    s = press(s, pc, 800 + windowMs - 50)
+    expect(s.lastResult!.correct).toBe(true)
+    expect(s.lastResult!.reactionMs).toBe(800 + windowMs - 50)
+    expect(s.correctCount).toBe(1)
+    // La note suivante repart sans moitié en attente.
+    s = gameReducer(s, { type: 'next', challenge: doubled(2), now: 5000 })
+    expect(s.pairHalf).toBeNull()
+  })
+
+  it('laisse rejouer sans pénalité une touche seule, la même deux fois ou trop tardive', () => {
+    let s = started({ hero: 'aura-crusher' }, doubled(1))
+    const { pc, pair } = s.challenge!
+    s = press(s, pc, 500)
+    s = press(s, pc, 600) // la même touche : elle attend toujours l'autre
+    expect(s.lastResult).toBeNull()
+    s = press(s, pair!.pc, 600 + windowMs + 1) // trop tard : elle devient la première
+    expect(s.lastResult).toBeNull()
+    expect(s.mistakes).toBe(0)
+    expect(s.pairHalf!.pc).toBe(pair!.pc)
+    s = press(s, pc, 600 + windowMs + 100)
+    expect(s.lastResult!.correct).toBe(true)
+  })
+
+  it('compte une autre touche comme une erreur', () => {
+    let s = started({ hero: 'aura-crusher' }, doubled(1))
+    const { pc, pair } = s.challenge!
+    const other = [...Array(12).keys()].find((n) => n !== pc && n !== pair!.pc)!
+    s = press(s, pc, 400)
+    s = press(s, other, 450)
+    expect(s.lastResult!.correct).toBe(false)
+    expect(s.mistakes).toBe(1)
   })
 })
 
@@ -285,7 +332,7 @@ describe('Nightmares Bearer : cauchemars récurrents', () => {
   ]
   it('pèse deux fois plus lourd sur les notes fragiles, qui rapportent 30 % de plus', () => {
     const hero = perks({ hero: 'nightmares-bearer', heroFocus: weak })
-    const pool = heroPool(TEST_LEVEL, tuning, hero, null)
+    const pool = heroPool(TEST_LEVEL, tuning, hero)
     expect(pool.positions).toHaveLength(72)
     expect(pool.weights.filter((w) => w === 2)).toHaveLength(2)
     expect(heroFactor(hero, note(1, 0, 1), 900, { assisted: false })).toBe(1.3)
@@ -309,7 +356,7 @@ describe('Nightmares Bearer : cauchemars récurrents', () => {
 
   it('tire les notes fragiles environ deux fois plus souvent', () => {
     const hero = perks({ hero: 'nightmares-bearer', heroFocus: weak })
-    const pool = heroPool(TEST_LEVEL, tuning, hero, null)
+    const pool = heroPool(TEST_LEVEL, tuning, hero)
     let x = 0
     const random = () => (x = (x + 0.6180339887) % 1)
     let hits = 0
@@ -348,7 +395,7 @@ describe('Malignant Monstrosity et Mentor of Satan : anneaux', () => {
     const hero = heroPerksFor('mentor-of-satan', level, stats)
     expect(hero.ringMs).toBe(1800)
     expect(hero.heroFocus).toHaveLength(HERO_RULES.mentorOfSatan.notes)
-    const pool = heroPool(level, tuning, perks(hero), null)
+    const pool = heroPool(level, tuning, perks(hero))
     expect(pool.positions).toEqual(hero.heroFocus)
     expect(heroFactor(perks(hero), note(1, 0, 1), 900, { assisted: false })).toBe(2)
     // Sans statistiques, l'allure visée du niveau sert de moyenne.

@@ -1,10 +1,8 @@
 import { HERO_RULES } from '@/game/config'
 import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
-import { toPitchClass, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
-import { DIATONIC_INTERVALS } from '@/game/music/scales'
 import type { Random } from './challenge'
-import type { Challenge, FretPosition, GameState, Perks } from './types'
+import type { Challenge, FretPosition, Perks } from './types'
 
 /**
  * Facteur du héros sur les points d'une bonne réponse (voir `HERO_RULES`),
@@ -57,17 +55,34 @@ export function isNightmareNote(
 }
 
 /**
- * Aura Crusher : tonique de la tonalité majeure que suivent les notes, celle
- * de la dernière note trouvée (hors parcours de gamme, dessiné d'avance) ;
- * `null` sans ce héros, ou tant que rien n'a été trouvé.
+ * Aura Crusher : voisine d'une note double, tirée parmi `positions` sur une
+ * corde adjacente à celle d'`anchor` (jamais la même, jamais une corde sautée),
+ * à `HERO_RULES.auraCrusher.maxFretStep` cases au plus ; `null` faute de place.
+ * Deux cordes voisines sonnent toujours deux notes différentes à si peu de
+ * cases d'écart (une quarte ou une tierce, à un ton près) : la note double
+ * demande donc deux touches.
  */
-export function heroKeyRoot(state: Pick<GameState, 'perks' | 'results'>): PitchClass | null {
-  if (state.perks.hero !== 'aura-crusher') return null
-  for (let i = state.results.length - 1; i >= 0; i--) {
-    const r = state.results[i]
-    if (r.correct && r.bonus !== 'scale') return r.challenge.pc
-  }
-  return null
+export function createPair(
+  anchor: Challenge,
+  positions: readonly FretPosition[],
+  tuning: Tuning,
+  random: Random,
+): NonNullable<Challenge['pair']> | null {
+  const { maxFretStep } = HERO_RULES.auraCrusher
+  const candidates = positions
+    .filter(
+      (p) =>
+        Math.abs(p.stringIndex - anchor.stringIndex) === 1 &&
+        Math.abs(p.fret - anchor.fret) <= maxFretStep,
+    )
+    .map((p) => ({
+      stringIndex: p.stringIndex,
+      fret: p.fret,
+      pc: pitchClassAt(tuning, p.stringIndex, p.fret),
+    }))
+    .filter((p) => p.pc !== anchor.pc)
+  if (candidates.length === 0) return null
+  return candidates[Math.floor(random() * candidates.length) % candidates.length]
 }
 
 /**
@@ -88,27 +103,21 @@ export function levelPositions(
 
 /** Le héros change-t-il le tirage des notes ordinaires ? */
 export function heroDraws(perks: Pick<Perks, 'hero'>): boolean {
-  return (
-    perks.hero === 'aura-crusher' ||
-    perks.hero === 'nightmares-bearer' ||
-    perks.hero === 'mentor-of-satan'
-  )
+  return perks.hero === 'nightmares-bearer' || perks.hero === 'mentor-of-satan'
 }
 
 /**
  * Cases où tombent les notes ordinaires sous un héros, chacune avec son poids :
  * la partition, ou les cases visées d'un ressort, sinon celles de Mentor of
  * Satan, sinon tout le périmètre (`level`, section en cours d'une révision
- * comprise). Aura Crusher n'en garde que celles de la tonalité ; Nightmares
- * Bearer pèse plus lourd sur ses cases fragiles.
+ * comprise). Nightmares Bearer pèse plus lourd sur ses cases fragiles.
  */
 export function heroPool(
   level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly'>,
   tuning: Tuning,
   perks: Pick<Perks, 'hero' | 'heroFocus' | 'partition' | 'focus'>,
-  keyRoot: PitchClass | null,
 ): { positions: FretPosition[]; weights: number[] } {
-  let positions: FretPosition[] =
+  const positions: FretPosition[] =
     perks.partition.length > 0
       ? [...perks.partition]
       : perks.hero === 'mentor-of-satan' && perks.heroFocus.length > 0
@@ -116,13 +125,6 @@ export function heroPool(
         : perks.focus.length > 0
           ? [...perks.focus]
           : levelPositions(level, tuning)
-  if (keyRoot !== null) {
-    const key = new Set(
-      DIATONIC_INTERVALS.major.map((interval) => toPitchClass(keyRoot + interval)),
-    )
-    const inKey = positions.filter((p) => key.has(pitchClassAt(tuning, p.stringIndex, p.fret)))
-    if (inKey.length > 0) positions = inKey
-  }
   const weights = positions.map((p) =>
     perks.hero === 'nightmares-bearer' && isAmong(perks.heroFocus, p)
       ? HERO_RULES.nightmaresBearer.weight

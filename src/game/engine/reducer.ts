@@ -7,6 +7,7 @@ import {
   TRIAD_RULES,
 } from '@/game/config'
 import { getLevel } from '@/game/levels/levels'
+import type { PitchClass } from '@/game/music/notes'
 import { shouldOfferAssist } from './assist'
 import { heroFactor } from './hero'
 import { basePoints, isComboLive, resumeCombo, stepCombo, type ComboStep } from './scoring'
@@ -55,6 +56,7 @@ export function createInitialState(levelIndex = 0): GameState {
     revealFromMs: null,
     forgivenMistakes: 0,
     queue: [],
+    pairHalf: null,
     lastTriad: null,
     scaleRun: null,
     lastScaleRun: null,
@@ -69,6 +71,14 @@ export function createInitialState(levelIndex = 0): GameState {
     lastResult: null,
     results: [],
   }
+}
+
+/**
+ * Aura Crusher : la touche `pc`, à l'instant `now`, complète-t-elle la moitié
+ * déjà jouée d'une note double ? Il faut l'autre note, dans la fenêtre.
+ */
+function pairCompletes(half: GameState['pairHalf'], pc: PitchClass, now: number): boolean {
+  return half !== null && half.pc !== pc && now - half.at <= HERO_RULES.auraCrusher.windowMs
 }
 
 function isExpired(state: GameState, now: number): boolean {
@@ -168,7 +178,16 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (noteDeadline !== null && action.now >= noteDeadline) {
         return missNote(state, noteDeadline)
       }
-      const correct = action.pc === state.challenge.pc
+      // Aura Crusher : note double. Une première touche juste attend la seconde ;
+      // seules les deux jouées ensemble (dans la fenêtre) valent la note. Seule,
+      // ou trop tard, elle ne coûte rien : il faut rejouer les deux ensemble.
+      const pair = state.challenge.pair
+      const pairTouch =
+        pair !== undefined && (action.pc === state.challenge.pc || action.pc === pair.pc)
+      if (pairTouch && !pairCompletes(state.pairHalf, action.pc, action.now)) {
+        return { ...state, pairHalf: { pc: action.pc, at: action.now } }
+      }
+      const correct = action.pc === state.challenge.pc || pairTouch
       const streak = correct ? state.streak + 1 : 0
       const reactionMs = Math.max(0, action.now - (state.challengeShownAt ?? action.now))
       // Note du coup de pouce : ni multipliée, ni comptée pour le combo, et
@@ -382,6 +401,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         challengeShownAt: action.now,
         locked: false,
         queue: action.queue ?? state.queue,
+        pairHalf: null,
         ...(announced
           ? {
               triadIntro: null,

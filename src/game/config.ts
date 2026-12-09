@@ -541,10 +541,12 @@ export const HERO_RULES = {
   /** Palier 1 : la triade réussie ouvre n'importe quel mode, et ses notes rapportent plus. */
   nailButcher: { scoreFactor: 1.3 },
   /**
-   * Palier 2 : chaque note ordinaire est tirée dans la tonalité majeure de la
-   * dernière note trouvée.
+   * Palier 2 : une note ordinaire peut devenir double (`chance` à chaque
+   * note) : sa voisine se tient sur une corde adjacente, à `maxFretStep` cases
+   * au plus, et les deux se jouent ensemble, la seconde touche dans les
+   * `windowMs` qui suivent la première.
    */
-  auraCrusher: {},
+  auraCrusher: { chance: 0.2, maxFretStep: 2, windowMs: 500 },
   /**
    * Palier 3 : une note ordinaire peut arriver en grappe : `size` notes à la
    * fois, à `maxFretSpan` cases au plus l'une de l'autre, jouées dans l'ordre,

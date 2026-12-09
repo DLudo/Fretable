@@ -29,6 +29,11 @@ export interface Challenge {
   heart?: true
   /** Butin : un consommable gravite autour de la note ; trouvée, elle l'applique aussitôt. */
   loot?: ConsumableId
+  /**
+   * Aura Crusher : note double. Sa voisine, sur une corde adjacente, se joue
+   * en même temps qu'elle (voir `HERO_RULES.auraCrusher`).
+   */
+  pair?: FretPosition & { pc: PitchClass }
 }
 
 /** Résultat d'une tentative — c'est ce que consomment les effets de révélation. */
@@ -379,6 +384,11 @@ export interface GameState {
    * l'ordre, visibles d'avance ; vide sinon.
    */
   queue: readonly FretPosition[]
+  /**
+   * Aura Crusher : moitié d'une note double déjà jouée (sa note, son instant),
+   * qui attend l'autre dans `HERO_RULES.auraCrusher.windowMs` ; `null` sinon.
+   */
+  pairHalf: { pc: PitchClass; at: number } | null
   /** Issue de la dernière triade, ou `null`. */
   lastTriad: TriadOutcome | null
   /** Parcours de gamme en cours, ou `null`. */
