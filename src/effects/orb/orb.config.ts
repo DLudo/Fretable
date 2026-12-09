@@ -1,6 +1,8 @@
 /**
- * Réglages de l'orbe tourbillonnante : un sort violet, à l'essai dans le lab
- * pour remplacer le halo violet classique des notes de boss.
+ * Réglages de l'orbe tourbillonnante : le sort violet qui nimbe les notes
+ * violettes en jeu (case fragile de Nightmares Bearer), à la place de l'ancien
+ * halo. Ils se retouchent dans le lab (onglet « Orbe »), qui les copie au format
+ * de ce fichier.
  *
  * L'orbe est entièrement procédurale (un petit shader WebGL) : une fumée en
  * volume, traversée par quelques pas de rayon, tordue par un tourbillon et un
@@ -120,38 +122,38 @@ export const VORTEX_ORB: VortexOrbConfig = {
     veil: 'var(--boss-violet-ink)',
   },
   vortex: {
-    size: 3.9,
-    spin: 0.18,
-    twist: 3.2,
-    shear: 0.9,
-    turbulence: 1,
+    size: 3.1,
+    spin: -0.29,
+    twist: 3.6,
+    shear: 1.33,
+    turbulence: 1.47,
     detail: 1.9,
-    flow: 0.8,
-    ragged: 0.75,
+    flow: 0.81,
+    ragged: 0.93,
     density: 1,
     veil: 0.75,
-    wisps: 0.85,
-    core: 1.1,
+    wisps: 0.23,
+    core: 3,
     tilt: 28,
     intensity: 1.25,
     rim: 0.55,
-    glow: 0.4,
-    lens: 0.8,
+    glow: 0.56,
+    lens: 0.45,
     sigil: 0,
-    pulseHz: 0.7,
-    pulseDepth: 0.12,
+    pulseHz: 0.8,
+    pulseDepth: 0.29,
   },
   particles: {
-    count: 40,
-    speed: 1,
-    size: 2.2,
-    trail: 0.8,
-    inflow: 0.45,
-    ejecta: 0.25,
-    chaos: 0.75,
+    count: 13,
+    speed: 1.49,
+    size: 6,
+    trail: 0.43,
+    inflow: 1,
+    ejecta: 0.26,
+    chaos: 0.17,
   },
   motion: {
-    appearMs: 520,
+    appearMs: 160,
   },
   burst: {
     anticipationMs: 90,

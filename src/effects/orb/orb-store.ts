@@ -6,7 +6,8 @@ import { ORB_MAX_FLYING, VORTEX_ORB, type VortexOrbConfig } from './orb.config'
 /**
  * Réglages de l'orbe retouchés dans le lab, gardés dans le navigateur par-dessus
  * `VORTEX_ORB`. Une valeur stockée illisible ou hors bornes retombe sur celle du
- * code. Le jeu ne les lit pas : l'orbe n'existe encore que dans le lab.
+ * code. Le jeu les lit aussi : ce qu'on règle dans le lab se voit en partie,
+ * sur ce navigateur.
  */
 
 type Group = 'vortex' | 'particles' | 'motion' | 'burst'

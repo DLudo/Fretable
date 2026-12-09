@@ -28,8 +28,14 @@ export interface OrbStats {
 }
 
 export interface VortexOrbProps {
-  /** Note en attente : l'orbe se déploie ; `false` (note trouvée), elle explose puis s'éteint. */
+  /** Note en attente : l'orbe se déploie ; `false`, elle s'en va (voir `outcome`). */
   active: boolean
+  /**
+   * Départ, lu quand `active` passe à `false` : `burst` (note trouvée), elle
+   * explose ; `fade` (note manquée, partie en pause), elle se dissipe en un
+   * instant, sans éclat.
+   */
+  outcome?: 'burst' | 'fade'
   /** Centre de la note (px, dans le parent positionné). */
   x: number
   y: number
@@ -57,6 +63,8 @@ const TIME_WRAP_S = 3600
 /** Image figée du mouvement réduit : un instant où les bras sont bien dessinés. */
 const STILL_TIME_S = 12.4
 const STATS_EVERY_MS = 500
+/** Durée du départ sans éclat (`outcome="fade"`). */
+const FADE_MS = 220
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInQuad = (t: number) => t * t
@@ -105,6 +113,7 @@ function currentGrain(now: number, dpr: number): OrbGrain {
  */
 export function VortexOrb({
   active,
+  outcome = 'burst',
   x,
   y,
   noteRadius,
@@ -129,15 +138,16 @@ export function VortexOrb({
   const side = Math.ceil(radius * extent * 2)
 
   // Dernières props, lues par la boucle sans la relancer à chaque réglage.
-  const live = useRef({ config, noteRadius, onStats, onUnsupported })
+  const live = useRef({ config, noteRadius, outcome, onStats, onUnsupported })
   useLayoutEffect(() => {
-    live.current = { config, noteRadius, onStats, onUnsupported }
+    live.current = { config, noteRadius, outcome, onStats, onUnsupported }
   })
 
   // Chronologie : apparition, puis frappe (contraction et explosion).
   const timeline = useRef({
     appearAt: Number.NEGATIVE_INFINITY,
     hitAt: null as number | null,
+    fade: false,
     seed: 0,
   })
   const [running, setRunning] = useState(active)
@@ -145,9 +155,10 @@ export function VortexOrb({
   useEffect(() => {
     const now = performance.now()
     if (active) {
-      timeline.current = { appearAt: now, hitAt: null, seed: 0 }
+      timeline.current = { appearAt: now, hitAt: null, fade: false, seed: 0 }
     } else if (timeline.current.hitAt === null) {
       timeline.current.hitAt = now
+      timeline.current.fade = live.current.outcome === 'fade'
       // Graine tirée de l'horloge : chaque explosion a sa silhouette.
       timeline.current.seed = (now * 0.0137) % 97
     }
@@ -216,18 +227,38 @@ export function VortexOrb({
 
     const frameAt = (now: number, animated: boolean) => {
       const { config: c } = live.current
-      const { appearAt, hitAt, seed } = timeline.current
+      const { appearAt, hitAt, seed, fade: fading } = timeline.current
       const { anticipationMs, durationMs } = c.burst
       const appear = c.motion.appearMs > 0 ? clamp01((now - appearAt) / c.motion.appearMs) : 1
       const since = hitAt === null ? -1 : now - hitAt
-      const anticipation =
-        hitAt === null ? 0 : anticipationMs > 0 ? easeInQuad(clamp01(since / anticipationMs)) : 1
-      const blastMs = hitAt === null ? -1 : since - anticipationMs
-      const blast = blastMs <= 0 ? 0 : durationMs > 0 ? clamp01(blastMs / durationMs) : 1
       const breath =
         1 -
         c.vortex.pulseDepth * (0.5 - 0.5 * Math.cos((now / 1000) * Math.PI * 2 * c.vortex.pulseHz))
       const share = tier.particleShare
+      const particles = animated
+        ? Math.round(Math.min(c.particles.count, ORB_MAX_FLYING) * share)
+        : 0
+      if (fading) {
+        // Départ sans éclat : l'orbe se dissipe, sans contraction ni explosion.
+        const fade = clamp01(since / FADE_MS)
+        return {
+          time: animated ? (now / 1000) % TIME_WRAP_S : STILL_TIME_S,
+          appear: animated ? easeOutCubic(appear) : 1,
+          anticipation: 0,
+          blastSeconds: -1,
+          blast: 0,
+          seed,
+          fade,
+          breath: animated ? breath : 1,
+          particles,
+          sparks: 0,
+          done: !animated || fade >= 1,
+        }
+      }
+      const anticipation =
+        hitAt === null ? 0 : anticipationMs > 0 ? easeInQuad(clamp01(since / anticipationMs)) : 1
+      const blastMs = hitAt === null ? -1 : since - anticipationMs
+      const blast = blastMs <= 0 ? 0 : durationMs > 0 ? clamp01(blastMs / durationMs) : 1
       return {
         time: animated ? (now / 1000) % TIME_WRAP_S : STILL_TIME_S,
         appear: animated ? easeOutCubic(appear) : 1,
@@ -235,8 +266,9 @@ export function VortexOrb({
         blastSeconds: animated && blastMs > 0 ? blastMs / 1000 : -1,
         blast: animated ? blast : 0,
         seed,
+        fade: 0,
         breath: animated ? breath : 1,
-        particles: animated ? Math.round(Math.min(c.particles.count, ORB_MAX_FLYING) * share) : 0,
+        particles,
         sparks: animated && blastMs > 0 ? Math.round(c.burst.sparks * share) : 0,
         // Frappe en mouvement réduit : pas d'explosion, l'orbe s'efface aussitôt.
         done: hitAt !== null && (!animated || blast >= 1),
@@ -280,7 +312,7 @@ export function VortexOrb({
         setRunning(false)
         return
       }
-      const bursting = timeline.current.hitAt !== null
+      const bursting = timeline.current.hitAt !== null && !timeline.current.fade
       const pixels = renderer.draw(
         live.current.config,
         frame,

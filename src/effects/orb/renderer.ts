@@ -28,6 +28,8 @@ export interface OrbFrame {
   blast: number
   /** Graine de l'explosion en cours : chacune a sa silhouette. */
   seed: number
+  /** Départ sans éclat (note manquée), 0 → 1 : l'orbe se dissipe. */
+  fade: number
   /** Respiration (multiplicateur d'éclat, autour de 1). */
   breath: number
   /** Particules en vol : 0 pour une image figée (mouvement réduit). */
@@ -277,6 +279,7 @@ export class OrbRenderer {
     gl.uniform1f(u('uRays'), burst.rays)
     gl.uniform1f(u('uRecoil'), burst.recoil)
     gl.uniform1f(u('uSeed'), frame.seed)
+    gl.uniform1f(u('uFade'), frame.fade)
     // L'explosion couvre bien plus de pixels : moins de pas, pour un coût contenu.
     gl.uniform1f(
       u('uSteps'),
@@ -346,6 +349,7 @@ export class OrbRenderer {
     gl.uniform1f(d('uSpin'), vortex.spin)
     gl.uniform1f(d('uAppear'), frame.appear)
     gl.uniform1f(d('uAnti'), frame.anticipation)
+    gl.uniform1f(d('uFade'), frame.fade)
     gl.uniform1f(d('uBlastS'), frame.blastSeconds)
     gl.uniform1f(d('uBlastDur'), burst.durationMs / 1000)
     gl.uniform1f(d('uDebris'), burst.debris)

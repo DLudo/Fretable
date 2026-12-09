@@ -67,6 +67,8 @@ uniform float uRays;
 uniform float uRecoil;
 // Graine de l'explosion : chacune a sa silhouette.
 uniform float uSeed;
+// Départ sans éclat (note manquée), 0 → 1 : l'orbe se resserre et se dissipe.
+uniform float uFade;
 // Pas de rayon de cette image (au plus STEPS) : moins pendant l'explosion, qui
 // couvre bien plus de pixels.
 uniform float uSteps;
@@ -194,7 +196,7 @@ void main() {
 
   // L'orbe se déploie depuis la note ; à la frappe, elle se contracte, puis
   // elle est soufflée jusqu'à sa portée.
-  float settle = mix(0.25, 1.0, uAppear) * (1.0 - 0.2 * uAnti);
+  float settle = mix(0.25, 1.0, uAppear) * (1.0 - 0.2 * uAnti) * (1.0 - 0.3 * uFade);
   // Le souffle ne part pas en cercle : il porte plus loin dans certaines directions.
   float lobes = noise2(dir0 * 1.3 + uSeed) - 0.5 + 0.5 * (noise2(dir0 * 3.1 - uSeed) - 0.5);
   float reach = uReach * (1.0 + 0.55 * lobes);
@@ -401,7 +403,7 @@ void main() {
     alpha += back.a * m * (1.0 - alpha);
   }
 
-  gl_FragColor = vec4(rgb, alpha);
+  gl_FragColor = vec4(rgb, alpha) * (1.0 - uFade);
 }
 `
 }
@@ -428,6 +430,7 @@ uniform float uAppear;
 // Explosion : contraction (0 → 1), secondes depuis le souffle (négatif avant),
 // durée du souffle (s), force de projection, particules d'avant le souffle.
 uniform float uAnti;
+uniform float uFade;
 uniform float uBlastS;
 uniform float uBlastDur;
 uniform float uDebris;
@@ -533,7 +536,7 @@ void spot(float id, float tt, float spark, vec4 ha, vec3 hb, out vec2 pos, out f
   vec3 P = vec3(Q.x, ct * Q.y + st * Q.z, ct * Q.z - st * Q.y);
   depth = clamp(P.z, -1.0, 1.0);
   // La contraction d'avant le souffle les ramasse vers la note.
-  pos = P.xy * mix(0.25, 1.0, uAppear) * (1.0 - 0.2 * uAnti);
+  pos = P.xy * mix(0.25, 1.0, uAppear) * (1.0 - 0.2 * uAnti) * (1.0 - 0.3 * uFade);
   // Derrière la note, la particule est cachée par elle.
   if (depth < 0.0 && length(pos) < uNote * 1.1) fade = 0.0;
   fade *= smoothstep(uNote * 0.9, uNote * 1.15, length(pos));
@@ -598,7 +601,7 @@ void main() {
 
   float flick = 0.7 + 0.3 * sin(uTime * (9.0 + 14.0 * hb.z) + ha.z * TAU);
   vAlpha = mix(fadeA, fadeB, far) * pow(taper, 1.6) * flick * (1.0 - 0.55 * big)
-    * smoothstep(0.0, 0.5, uAppear);
+    * smoothstep(0.0, 0.5, uAppear) * (1.0 - uFade);
   vHeat = mix(heatA, heatB, far) * (0.75 + 0.25 * depth);
   vSoft = big;
   vSide = side;

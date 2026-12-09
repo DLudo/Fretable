@@ -8,7 +8,16 @@
  * ensuite hors de la page, sans feuille de style.
  */
 
-const PAINT = ['fill', 'stroke', 'opacity', 'fill-opacity', 'stroke-opacity'] as const
+const PAINT = [
+  'fill',
+  'stroke',
+  'opacity',
+  'fill-opacity',
+  'stroke-opacity',
+  // Dégradés du bois : leurs arrêts prennent aussi leur couleur des jetons.
+  'stop-color',
+  'stop-opacity',
+] as const
 
 /** Image du SVG à `scale` pixels par pixel CSS, ou `null` si le navigateur refuse. */
 export async function snapshotSvg(
