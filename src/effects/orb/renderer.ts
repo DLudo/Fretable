@@ -1,0 +1,310 @@
+import { ORB_MAX_PARTICLES, type OrbQualityTier, type VortexOrbConfig } from './orb.config'
+import { ORB_VERTEX, orbFragment, PARTICLE_FRAGMENT, PARTICLE_VERTEX } from './shaders'
+
+/** Couleurs résolues (composantes 0 → 1), une fois au montage. */
+export interface OrbColors {
+  deep: [number, number, number]
+  mid: [number, number, number]
+  light: [number, number, number]
+  veil: [number, number, number]
+}
+
+/** État d'une image : horloge et phases d'apparition et d'implosion. */
+export interface OrbFrame {
+  /** Secondes (repliées : la précision des shaders ne souffre pas des longues sessions). */
+  time: number
+  /** Apparition, 0 → 1 (adoucie). */
+  appear: number
+  /** Implosion, 0 → 1. */
+  vanish: number
+  /** Respiration (multiplicateur d'éclat, autour de 1). */
+  breath: number
+  /** Particules dessinées : 0 pour une image figée (mouvement réduit). */
+  particles: number
+}
+
+/** Grain des effets, converti pour le shader. */
+export interface OrbGrain {
+  intensity: number
+  /** Taille d'un grain en pixels du canvas. */
+  cell: number
+  threshold: number
+  feather: number
+  offset: [number, number]
+}
+
+/** Côté du canvas, en rayons d'orbe : de quoi loger les orbites et le fondu du bord. */
+export const ORB_CANVAS_SPAN = 2.5
+
+type GL = WebGLRenderingContext | WebGL2RenderingContext
+
+function compile(gl: GL, type: number, source: string): WebGLShader | null {
+  const shader = gl.createShader(type)
+  if (!shader) return null
+  gl.shaderSource(shader, source)
+  gl.compileShader(shader)
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+    console.warn('[orbe] shader :', gl.getShaderInfoLog(shader))
+    gl.deleteShader(shader)
+    return null
+  }
+  return shader
+}
+
+interface Program {
+  program: WebGLProgram
+  uniforms: Map<string, WebGLUniformLocation | null>
+}
+
+function link(gl: GL, vertex: string, fragment: string): Program | null {
+  const vs = compile(gl, gl.VERTEX_SHADER, vertex)
+  const fs = compile(gl, gl.FRAGMENT_SHADER, fragment)
+  const program = gl.createProgram()
+  if (!vs || !fs || !program) return null
+  gl.attachShader(program, vs)
+  gl.attachShader(program, fs)
+  gl.linkProgram(program)
+  gl.deleteShader(vs)
+  gl.deleteShader(fs)
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+    console.warn('[orbe] programme :', gl.getProgramInfoLog(program))
+    return null
+  }
+  return { program, uniforms: new Map() }
+}
+
+function uniform(gl: GL, p: Program, name: string): WebGLUniformLocation | null {
+  let location = p.uniforms.get(name)
+  if (location === undefined) {
+    location = gl.getUniformLocation(p.program, name)
+    p.uniforms.set(name, location)
+  }
+  return location
+}
+
+/**
+ * Rendu WebGL de l'orbe : un programme pour le vortex, un pour les particules.
+ * Compilé une fois par palier de qualité ; chaque image ne fait qu'écrire des
+ * uniformes et lancer deux dessins. Aucune allocation par image.
+ */
+export class OrbRenderer {
+  private readonly gl: GL
+  private readonly orb: Program
+  private readonly dots: Program
+  private readonly quad: WebGLBuffer
+  private readonly indices: WebGLBuffer
+  private readonly samples: number
+  private colors: OrbColors | null = null
+  private backdrop: WebGLTexture | null = null
+
+  private constructor(
+    gl: GL,
+    orb: Program,
+    dots: Program,
+    quad: WebGLBuffer,
+    indices: WebGLBuffer,
+    tier: OrbQualityTier,
+  ) {
+    this.gl = gl
+    this.orb = orb
+    this.dots = dots
+    this.quad = quad
+    this.indices = indices
+    this.samples = tier.trailSamples
+  }
+
+  /** `null` sans WebGL (ou contexte refusé) : l'appelant se passe de l'orbe. */
+  static create(canvas: HTMLCanvasElement, tier: OrbQualityTier): OrbRenderer | null {
+    const options: WebGLContextAttributes = {
+      alpha: true,
+      premultipliedAlpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      preserveDrawingBuffer: false,
+      powerPreference: 'low-power',
+    }
+    const gl =
+      (canvas.getContext('webgl2', options) as WebGL2RenderingContext | null) ??
+      (canvas.getContext('webgl', options) as WebGLRenderingContext | null)
+    if (!gl || gl.isContextLost()) return null
+    const orb = link(gl, ORB_VERTEX, orbFragment(tier.octaves, tier.domainWarp))
+    const dots = link(gl, PARTICLE_VERTEX, PARTICLE_FRAGMENT)
+    const quad = gl.createBuffer()
+    const indices = gl.createBuffer()
+    if (!orb || !dots || !quad || !indices) return null
+
+    // Un seul triangle couvre tout le canvas.
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
+
+    // Particules : (identifiant, rang dans la traînée), la tête en dernier.
+    const samples = tier.trailSamples
+    const data = new Float32Array(ORB_MAX_PARTICLES * samples * 2)
+    for (let id = 0; id < ORB_MAX_PARTICLES; id++) {
+      for (let k = 0; k < samples; k++) {
+        const i = (id * samples + k) * 2
+        data[i] = id
+        data[i + 1] = samples - 1 - k
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, indices)
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+
+    gl.disable(gl.DEPTH_TEST)
+    gl.enable(gl.BLEND)
+    // Alpha prémultiplié : la lumière (rgb au-delà de l'alpha) s'ajoute à ce qui est dessous.
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    return new OrbRenderer(gl, orb, dots, quad, indices, tier)
+  }
+
+  setColors(colors: OrbColors): void {
+    this.colors = colors
+  }
+
+  /**
+   * Fond à déformer, à la taille du canvas (`null` : aucun). Envoyé une fois au
+   * GPU, à chaque changement de taille ou de fond, jamais à chaque image.
+   */
+  setBackdrop(source: TexImageSource | null): void {
+    const { gl } = this
+    if (!source) {
+      if (this.backdrop) gl.deleteTexture(this.backdrop)
+      this.backdrop = null
+      return
+    }
+    this.backdrop ??= gl.createTexture()
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, this.backdrop)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
+    // Taille quelconque (pas une puissance de 2) : ni mipmaps, ni répétition.
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+
+  /** Efface le canvas (orbe éteinte). */
+  clear(): void {
+    const { gl } = this
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+  }
+
+  /**
+   * Dessine une image. `radius` : rayon de l'orbe en pixels du canvas ;
+   * `note` : rayon de la note, en rayons d'orbe ; `pointPx` : taille des
+   * particules en pixels du canvas.
+   */
+  draw(
+    config: VortexOrbConfig,
+    frame: OrbFrame,
+    geometry: { radius: number; note: number; pointPx: number },
+    grain: OrbGrain,
+  ): void {
+    const { gl, colors } = this
+    if (!colors || gl.isContextLost()) return
+    const width = gl.drawingBufferWidth
+    const height = gl.drawingBufferHeight
+    gl.viewport(0, 0, width, height)
+    gl.clearColor(0, 0, 0, 0)
+    gl.clear(gl.COLOR_BUFFER_BIT)
+
+    const { vortex, particles } = config
+
+    // Vortex.
+    const orb = this.orb
+    const u = (name: string) => uniform(gl, orb, name)
+    gl.useProgram(orb.program)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quad)
+    const position = gl.getAttribLocation(orb.program, 'aPosition')
+    gl.enableVertexAttribArray(position)
+    gl.vertexAttribPointer(position, 2, gl.FLOAT, false, 0, 0)
+    gl.uniform2f(u('uRes'), width, height)
+    gl.uniform1f(u('uR'), geometry.radius)
+    gl.uniform1f(u('uTime'), frame.time)
+    gl.uniform1f(u('uNote'), geometry.note)
+    gl.uniform1f(u('uAppear'), frame.appear)
+    gl.uniform1f(u('uVanish'), frame.vanish)
+    gl.uniform1f(u('uSpin'), vortex.spin)
+    gl.uniform1f(u('uTwist'), vortex.twist)
+    gl.uniform1f(u('uArms'), Math.round(vortex.arms))
+    gl.uniform1f(u('uSharp'), vortex.sharpness)
+    gl.uniform1f(u('uWarp'), vortex.warp)
+    gl.uniform1f(u('uDetail'), vortex.detail)
+    gl.uniform1f(u('uFlow'), vortex.flow)
+    gl.uniform1f(u('uIntensity'), vortex.intensity)
+    gl.uniform1f(u('uVeil'), vortex.veil)
+    gl.uniform1f(u('uRim'), vortex.rim)
+    gl.uniform1f(u('uShell'), vortex.shell)
+    gl.uniform1f(u('uGlow'), vortex.glow)
+    gl.uniform1f(u('uSigil'), vortex.sigil)
+    gl.uniform1f(u('uBreath'), frame.breath)
+    gl.uniform3fv(u('uDeep'), colors.deep)
+    gl.uniform3fv(u('uMid'), colors.mid)
+    gl.uniform3fv(u('uLight'), colors.light)
+    gl.uniform3fv(u('uVeilColor'), colors.veil)
+    gl.uniform4f(u('uGrain'), grain.intensity, grain.cell, grain.threshold, grain.feather)
+    gl.uniform2f(u('uGrainOffset'), grain.offset[0], grain.offset[1])
+    gl.uniform1f(u('uLens'), vortex.lens)
+    gl.uniform1f(u('uHasBack'), this.backdrop ? 1 : 0)
+    if (this.backdrop) {
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.backdrop)
+      gl.uniform1i(u('uBack'), 0)
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.disableVertexAttribArray(position)
+
+    // Particules.
+    const count = Math.min(ORB_MAX_PARTICLES, Math.round(frame.particles))
+    if (count <= 0) return
+    const dots = this.dots
+    const d = (name: string) => uniform(gl, dots, name)
+    gl.useProgram(dots.program)
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.indices)
+    const index = gl.getAttribLocation(dots.program, 'aIndex')
+    gl.enableVertexAttribArray(index)
+    gl.vertexAttribPointer(index, 2, gl.FLOAT, false, 0, 0)
+    gl.uniform2f(d('uRes'), width, height)
+    gl.uniform1f(d('uR'), geometry.radius)
+    gl.uniform1f(d('uTime'), frame.time)
+    gl.uniform1f(d('uNote'), geometry.note)
+    gl.uniform1f(d('uCount'), count)
+    gl.uniform1f(d('uSamples'), this.samples)
+    gl.uniform1f(d('uSpeed'), particles.speed)
+    gl.uniform1f(d('uSize'), geometry.pointPx)
+    gl.uniform1f(d('uTrail'), this.samples > 1 ? (particles.trail * 6) / (this.samples - 1) : 0)
+    gl.uniform1f(d('uInflow'), particles.inflow)
+    gl.uniform1f(d('uTilt'), particles.tilt)
+    gl.uniform1f(d('uSpin'), vortex.spin)
+    gl.uniform1f(d('uAppear'), frame.appear)
+    gl.uniform1f(d('uVanish'), frame.vanish)
+    gl.uniform3fv(d('uMid'), colors.mid)
+    gl.uniform3fv(d('uLight'), colors.light)
+    gl.drawArrays(gl.POINTS, 0, count * this.samples)
+    gl.disableVertexAttribArray(index)
+  }
+
+  /**
+   * Libère programmes et tampons. Le contexte, lui, reste attaché au canvas
+   * (le navigateur le libère avec lui) : le forcer à se perdre empêcherait de
+   * le reprendre sur ce même canvas, comme le fait le double montage de React
+   * en développement.
+   */
+  dispose(): void {
+    const { gl } = this
+    gl.deleteBuffer(this.quad)
+    gl.deleteBuffer(this.indices)
+    gl.deleteProgram(this.orb.program)
+    gl.deleteProgram(this.dots.program)
+    if (this.backdrop) gl.deleteTexture(this.backdrop)
+  }
+
+  isLost(): boolean {
+    return this.gl.isContextLost()
+  }
+}
