@@ -10,6 +10,7 @@ import {
 
 import { playCritical, playVictory, useComboSounds } from '@/audio'
 import { Fretboard } from '@/components/game/fretboard'
+import { LootBanner } from '@/components/game/LootBanner'
 import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
 import { ReviveIntro } from '@/components/game/ReviveIntro'
 import { useAutoSuspend, usePortraitBlocked } from '@/components/game/orientation'
@@ -22,7 +23,7 @@ import { RevealLayer } from '@/effects'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
-import { consumeArmed, isArmed, revealMsFor, spendArmed } from '@/game/items'
+import { CONSUMABLES, consumeArmed, isArmed, itemInfo, revealMsFor, spendArmed } from '@/game/items'
 import { HEROES } from '@/game/heroes'
 import { bossBeaten, readProgress, rememberBossWin } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
@@ -32,6 +33,7 @@ import {
   rateBossFight,
   useBossGame,
   windowOf,
+  NO_BOSS_PERKS,
   type BossComboTier,
   type BossJudgement,
   type BossNote,
@@ -111,6 +113,8 @@ function revealResultOf({
     points: hit.points,
     comboTriggered: correct && !bonus && combo === BOSS_RULES.combo.triggerCount,
     assisted: false,
+    // Butin remporté : l'annonce du mode classique le dit.
+    ...(hit.loot ? { loot: hit.loot } : {}),
   }
 }
 
@@ -160,9 +164,10 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   // créditent le portefeuille, une seule fois par combat.
   const ended = state.phase === 'won' || state.phase === 'lost'
   // Consommables : activés, ils servent au combat suivant (voir `startFight`).
-  // Les lampes multiplient le score affiché et ses pièces, pas les étoiles.
+  // Les lampes multiplient le score affiché et ses pièces, pas les étoiles ;
+  // tombées en butin, elles multiplient les points des réussites suivantes.
   const { inventory } = useWallet()
-  const [loadout, setLoadout] = useState({ scoreBoost: 1, partition: false, bonusChance: 1 })
+  const [loadout, setLoadout] = useState({ scoreBoost: 1 })
   const { scoreBoost } = loadout
   const coins = useCoinReward(
     ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
@@ -247,13 +252,10 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       ? partitionPositions(readStats(), boardPositions([boss.level]), ITEM_RULES.partition.notes)
       : undefined
     const bonusChance = used.includes('beer') ? ITEM_RULES.beer.triadChanceMultiplier : 1
-    setLoadout({
-      scoreBoost: used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1,
-      partition: positions !== undefined && positions.length > 0,
-      bonusChance,
-    })
+    setLoadout({ scoreBoost: used.includes('lamps') ? ITEM_RULES.lamps.scoreMultiplier : 1 })
     start({
       perks: {
+        ...NO_BOSS_PERKS,
         // Le médiator veille sans se consumer : il ne part que s'il sert.
         revive: isArmed(inventory, 'pick'),
         echo: used.includes('echo'),
@@ -261,6 +263,19 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       },
       positions,
       bonusChance,
+      // Butin : comme en partie classique, tout consommable qui n'agit pas déjà
+      // sur le combat peut tomber, et s'applique aussitôt remporté.
+      loot: {
+        pool: CONSUMABLES.map((item) => item.id).filter(
+          (id) => !used.includes(id) && !(id === 'pick' && isArmed(inventory, 'pick')),
+        ),
+        partition: partitionPositions(
+          readStats(),
+          boardPositions([boss.level]),
+          ITEM_RULES.partition.notes,
+        ),
+        revealMs: revealMsFor(inventory, true),
+      },
     })
   }
   const resumeFight = () => {
@@ -485,8 +500,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
         state={state}
         leading={modeSwitch}
         scoreBoost={scoreBoost}
-        partition={playing && loadout.partition}
-        bonusChance={playing ? loadout.bonusChance : 1}
+        partition={playing && state.perks.partition.length > 0}
+        bonusChance={playing ? state.perks.bonusChance : 1}
         className="shrink-0"
       />
       <main
@@ -530,12 +545,20 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
         )}
         <p className="sr-only" aria-live="polite">
           {announced
-            ? `${announced.bonus ? (announced.onBeat ? 'Note bonus' : `Note bonus, ${bonusPlace}`) : 'Ensuite'} : corde ${stringNumber(boss.tuning, announced.stringIndex)}, case ${announced.fret}`
+            ? `${announced.bonus ? (announced.onBeat ? 'Note bonus' : `Note bonus, ${bonusPlace}`) : 'Ensuite'} : corde ${stringNumber(boss.tuning, announced.stringIndex)}, case ${announced.fret}` +
+              (announced.loot ? `, elle porte : ${itemInfo(announced.loot).name}` : '')
             : ''}
         </p>
         <p className="sr-only" aria-live="polite">
           {comboAnnouncement}
         </p>
+        {/* Butin remporté : l'annonce du mode classique, au-dessus du manche. */}
+        <div
+          data-slot="stage-banners"
+          className="pointer-events-none absolute top-2 left-1/2 z-20 flex -translate-x-1/2 flex-col items-center gap-1.5 short:top-0.5 short:gap-1"
+        >
+          <LootBanner result={playing ? reveal : null} boss />
+        </div>
         <ReviveIntro revival={revivalNotice} />
         <BossOverlay
           state={state}

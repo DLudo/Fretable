@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
 import type { Random } from '@/game/engine/challenge'
 import { bossLevelIndex, getLevel, WORLD, type World } from '@/game/levels/levels'
@@ -6,10 +6,19 @@ import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import type { FretPosition } from '@/game/engine/types'
+import type { ConsumableId } from '@/game/items/catalog'
 import { createBossChart, type ChartRules } from './chart'
+import { bossLootCandidates, planBossLoot, type BossLootDrop } from './loot'
 import { BOSS_SPEED, bossTravelAt, useBossSpeed } from './speed'
 import { bossReducer, createBossState, nextBossEventAt } from './reducer'
-import { NO_BOSS_PERKS, type BossAction, type BossPerks, type BossState } from './types'
+import {
+  NO_BOSS_LOOT,
+  NO_BOSS_PERKS,
+  type BossAction,
+  type BossLootStock,
+  type BossPerks,
+  type BossState,
+} from './types'
 
 const now = () => performance.now()
 
@@ -32,7 +41,18 @@ export interface BossLoadout {
   positions?: readonly FretPosition[]
   /** Bière : chance d'une note bonus multipliée (bornée à 1). */
   bonusChance?: number
+  /**
+   * Butin : consommables qui peuvent tomber en plein combat (`pool`, la réserve
+   * du butin), et ce qu'apporteraient partoche et cordes neuves (voir `planBossLoot`).
+   */
+  loot?: BossLootStock & { pool: readonly ConsumableId[] }
 }
+
+/** Règles d'une partition, chance des notes bonus multipliée par la bière (bornée à 1). */
+const withBonusChance = (rules: ChartRules, bonusChance: number): ChartRules =>
+  bonusChance === 1
+    ? rules
+    : { ...rules, bonus: { ...rules.bonus, chance: Math.min(1, rules.bonus.chance * bonusChance) } }
 
 export interface BossGameOptions {
   tuning?: Tuning
@@ -84,21 +104,64 @@ export function useBossGame(options: BossGameOptions = {}) {
   // Le boss se joue sur tout le manche de son monde, sauf niveau imposé.
   const level = getLevel(options.levelIndex ?? bossLevelIndex(world))
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
+  // Butin du combat et allonge de la partition, fixés au départ : une partition
+  // retaillée en reprend les mêmes.
+  const plan = useRef<{ loot: readonly BossLootDrop[]; extraLife: number }>({
+    loot: [],
+    extraLife: 0,
+  })
 
   const start = useCallback(
-    ({ perks = NO_BOSS_PERKS, positions, bonusChance = 1 }: BossLoadout = {}) => {
+    ({ perks = NO_BOSS_PERKS, positions, bonusChance = 1, loot }: BossLoadout = {}) => {
       const t = now()
-      const rules = {
-        ...bossRules,
-        bonus: { ...bossRules.bonus, chance: Math.min(1, bossRules.bonus.chance * bonusChance) },
+      const rules = withBonusChance(bossRules, bonusChance)
+      const armed: BossPerks = {
+        ...perks,
+        partition: positions ?? perks.partition,
+        bonusChance,
+        loot: loot ? { partition: loot.partition, revealMs: loot.revealMs } : NO_BOSS_LOOT,
       }
-      // Médiator neuf : la vie qu'il rendra allonge la partition d'autant.
-      const extraLife = perks.revive ? BOSS_RULES.life.max * ITEM_RULES.pick.bossLifeShare : 0
-      const notes = createBossChart(level, tuning, random, t, rules, { positions, extraLife })
-      dispatch({ type: 'start', now: t, notes, perks })
+      // Butin : réparti au départ sur les notes du boss (voir `planBossLoot`).
+      const drops = planBossLoot(rules, bossLootCandidates(armed, loot?.pool ?? []), random)
+      // Médiator neuf : la vie qu'il rendra allonge la partition d'autant, qu'il
+      // soit activé ou qu'il puisse tomber en butin.
+      const extraLife =
+        perks.revive || drops.some((drop) => drop.id === 'pick')
+          ? BOSS_RULES.life.max * ITEM_RULES.pick.bossLifeShare
+          : 0
+      plan.current = { loot: drops, extraLife }
+      const notes = createBossChart(level, tuning, random, t, rules, {
+        positions,
+        extraLife,
+        loot: drops,
+      })
+      dispatch({ type: 'start', now: t, notes, perks: armed })
     },
     [level, tuning, random, bossRules],
   )
+
+  // Bière ou partoche tombées en butin : les notes pas encore parties se
+  // retaillent selon elles, à l'instant même (après une reprise, si le combat
+  // est suspendu).
+  const { reshapeDue, phase, suspendedAt, notes: chart, perks: current } = state
+  useEffect(() => {
+    if (!reshapeDue || phase !== 'playing' || suspendedAt !== null) return
+    const t = now()
+    const notes = createBossChart(
+      level,
+      tuning,
+      random,
+      t,
+      withBonusChance(bossRules, current.bonusChance),
+      {
+        positions: current.partition,
+        extraLife: plan.current.extraLife,
+        loot: plan.current.loot,
+        from: { notes: chart, at: t },
+      },
+    )
+    dispatch({ type: 'reshape', base: chart, notes })
+  }, [reshapeDue, phase, suspendedAt, chart, current, level, tuning, random, bossRules])
 
   const press = useCallback((pc: PitchClass) => dispatch({ type: 'press', pc, at: now() }), [])
   const release = useCallback((pc: PitchClass) => dispatch({ type: 'release', pc, at: now() }), [])

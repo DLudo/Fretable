@@ -148,7 +148,9 @@ function ReadyPanel({
           {onBeatBonus
             ? "Parfois, une note bonus, jaune, prend la place d'une note du boss, sur le temps : frappée, elle vaut le triple de points, sans blesser le boss ni rendre de vie ; manquée ou fausse, elle ne coûte rien."
             : "Des notes bonus, jaunes et plus rapides, s'intercalent parfois : frappées, elles valent le triple de points, sans blesser le boss ni rendre de vie ; une fausse touche s'y rattrape une fois, et manquées ou fausses, elles ne coûtent rien."}{' '}
-          Chaque note tombe à {BOSS_RULES.reachFrets} cases au plus de la précédente
+          Un consommable gravite parfois autour d'un fantôme : frappe sa note à temps, et il agit
+          aussitôt, jusqu'à la fin du combat. Chaque note tombe à {BOSS_RULES.reachFrets} cases au
+          plus de la précédente
           {distinctFret ? ', et jamais sur la même case' : ''}.
         </p>
         {touch ? (

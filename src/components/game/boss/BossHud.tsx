@@ -79,10 +79,11 @@ export function BossHud({
             className="short:shrink-0"
           />
           {/* Consommables du combat, à côté du score, comme en partie classique. */}
+          {/* Lampes : activées, elles multiplient le score affiché ; tombées en butin, les points suivants. */}
           <ItemChip
-            active={scoreBoost > 1}
+            active={scoreBoost > 1 || state.perks.scoreFactor > 1}
             icon={Flame}
-            value={`×${scoreBoost}`}
+            value={`×${scoreBoost * state.perks.scoreFactor}`}
             label="Lampes en surchauffe : score multiplié par"
             tone="bg-combo-fire text-combo-fire-foreground"
             slot="boss-score-boost"

@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useReducedMotion } from 'motion/react'
 
+import { LootGlyph } from '@/components/game/fretboard/MarkerDot'
 import { BOSS_RULES } from '@/game/config'
 import {
   bossTravelAt,
@@ -57,6 +58,23 @@ const UPCOMING_OPACITY = 0.45
 const UPCOMING_BONUS_OPACITY = 0.85
 /** Montée d'un cran des anneaux d'arrivée, à chaque jugement (ms). */
 const RANK_EASE_MS = 200
+/** Butin : un tour d'orbite autour du fantôme (ms), l'allure du mode classique. */
+const LOOT_ORBIT_MS = 2400
+/**
+ * Rayon de l'orbite du butin, en rayons de note : juste hors du cœur du
+ * fantôme, et bien en deçà du couloir voisin, même sur les cases étroites du
+ * haut du manche (notes groupées à quelques cases les unes des autres).
+ */
+const LOOT_ORBIT = 2.3
+/** Taille de la pastille du butin, en rayons de note : celle du mode classique. */
+const LOOT_SIZE = 1
+/**
+ * Butin d'une note à venir : presque aussi vif que celui de la note à jouer,
+ * pour se repérer de loin, quand son fantôme est encore atténué.
+ */
+const UPCOMING_LOOT_OPACITY = 0.9
+/** Butin remporté : la pastille s'envole en grossissant, puis s'éteint (ms). */
+const LOOT_TAKEN_MS = 600
 
 const LABEL: Record<BossJudgement, string> = {
   perfect: 'Parfait',
@@ -446,6 +464,18 @@ function BossNoteView({
           />
         </g>
       )}
+      {note.loot && (
+        <BossLoot
+          id={note.loot}
+          ghost={ghostPx}
+          target={targetPx}
+          hit={hit}
+          opacity={hit === null ? appear * (current ? 1 : UPCOMING_LOOT_OPACITY) : ghostOpacity}
+          now={now}
+          r={r}
+          reduceMotion={reduceMotion}
+        />
+      )}
       {hint && (
         <text
           data-slot="boss-hint"
@@ -504,6 +534,89 @@ function BossNoteView({
         </text>
       )}
     </g>
+  )
+}
+
+/** Position de la pastille du butin sur son orbite à l'instant `at`, autour de `center`. */
+function lootOffset(at: number, r: number, reduceMotion: boolean): { x: number; y: number } {
+  // Animations réduites : immobile, en haut à droite du fantôme, comme en partie classique.
+  const angle = reduceMotion ? -Math.PI / 4 : (at / LOOT_ORBIT_MS) * Math.PI * 2 - Math.PI / 2
+  return { x: Math.cos(angle) * r * LOOT_ORBIT, y: Math.sin(angle) * r * LOOT_ORBIT }
+}
+
+/**
+ * Butin d'une note du boss : la pastille du consommable gravite autour du
+ * fantôme, le langage de la partie classique, et monte avec lui. Remporté (note
+ * frappée à temps), elle s'envole de la cible en grossissant ; manqué, elle
+ * suit le fantôme qui s'efface ; sur une fausse note, elle s'éteint avec lui.
+ * Calculée à chaque image, sans rotation : l'icône reste droite.
+ */
+function BossLoot({
+  id,
+  ghost,
+  target,
+  hit,
+  opacity,
+  now,
+  r,
+  reduceMotion,
+}: {
+  id: NonNullable<BossNote['loot']>
+  ghost: { x: number; y: number }
+  target: { x: number; y: number }
+  hit: BossHit | null
+  /** Opacité tant qu'il n'est pas remporté (celle du fantôme, ou presque). */
+  opacity: number
+  now: number
+  r: number
+  reduceMotion: boolean
+}) {
+  if (hit?.loot) {
+    const t = clamp01((now - hit.at) / LOOT_TAKEN_MS)
+    if (t >= 1) return null
+    const from = lootOffset(hit.at, r, reduceMotion)
+    const rise = reduceMotion ? 0 : r * 3 * (1 - (1 - t) ** 2)
+    return (
+      <g
+        data-slot="boss-loot"
+        data-loot-state="taken"
+        opacity={1 - t * t}
+        transform={`translate(${target.x + from.x} ${target.y + from.y - rise}) scale(${reduceMotion ? 1 : 1 + 0.6 * t})`}
+      >
+        <LootBadge r={r} id={id} />
+      </g>
+    )
+  }
+  if (opacity <= 0) return null
+  const offset = lootOffset(now, r, reduceMotion)
+  return (
+    <g
+      data-slot="boss-loot"
+      data-loot-state={hit ? 'lost' : 'carried'}
+      opacity={opacity}
+      transform={`translate(${ghost.x + offset.x} ${ghost.y + offset.y})`}
+    >
+      <LootBadge r={r} id={id} />
+    </g>
+  )
+}
+
+/**
+ * Pastille du butin, cerclée d'un fin liseré clair : sous le manche, sur le
+ * noir de la piste, une pastille sombre (cordes neuves) se lirait mal sans lui.
+ */
+function LootBadge({ r, id }: { r: number; id: NonNullable<BossNote['loot']> }) {
+  return (
+    <>
+      <circle
+        r={r * (LOOT_SIZE + 0.16)}
+        fill="none"
+        stroke="var(--foreground)"
+        strokeOpacity={0.6}
+        strokeWidth={r * 0.1}
+      />
+      <LootGlyph r={r * LOOT_SIZE} id={id} />
+    </>
   )
 }
 

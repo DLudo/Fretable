@@ -148,8 +148,8 @@ function HeartGlyph({ r }: { r: number }) {
   )
 }
 
-/** Butin : pastille aux couleurs du consommable, son icône au centre. */
-function LootGlyph({ r, id }: { r: number; id: ConsumableId }) {
+/** Butin : pastille aux couleurs du consommable, son icône au centre (aussi sur les fantômes du boss). */
+export function LootGlyph({ r, id }: { r: number; id: ConsumableId }) {
   const look = consumableLook(id)
   const Icon = look.icon
   const radius = r * 1.0
