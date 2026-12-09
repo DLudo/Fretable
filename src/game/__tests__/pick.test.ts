@@ -147,13 +147,13 @@ describe('médiator neuf : inventaire', () => {
     resetWallet()
   })
 
-  it('coûte 20 000 pièces, et ne se consume qu’au moment où il sert', () => {
-    expect(ITEM_RULES.pick.price).toBe(20_000)
+  it('coûte 30 000 pièces, et ne se consume qu’au moment où il sert', () => {
+    expect(ITEM_RULES.pick.price).toBe(30_000)
     creditWallet('test:pick', {
-      fromScore: 25_000,
+      fromScore: 35_000,
       completion: 0,
       stars: 0,
-      total: 25_000,
+      total: 35_000,
     })
     expect(buyItem('pick')).toBe('bought')
     expect(readWallet().balance).toBe(5_000)

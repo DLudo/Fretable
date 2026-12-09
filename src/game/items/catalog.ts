@@ -48,7 +48,7 @@ export const CONSUMABLES: readonly ItemInfo<ConsumableId>[] = [
     id: 'strings',
     kind: 'consumable',
     name: 'Cordes neuves',
-    effect: `Pendant les ${seconds(ITEM_RULES.strings.revealMs)} premières secondes de jeu (contre le boss, dès l’arrivée de la première note), toutes les notes s’inscrivent sur le manche : la devinette devient évidente.`,
+    effect: `Quand la partie tourne mal et que le liseré rouge s’allume (fin du chrono, dernier cœur ; contre le boss, vie basse), chaque note à trouver se nomme sur sa case pendant ${seconds(ITEM_RULES.strings.revealMs)} secondes : la devinette devient évidente.`,
     price: ITEM_RULES.strings.price,
   },
   {
@@ -88,7 +88,7 @@ export const UPGRADES: readonly ItemInfo<UpgradeId>[] = [
     id: 'humbucker',
     kind: 'upgrade',
     name: 'Double humbucker',
-    effect: `Les cordes neuves révèlent le manche ${seconds(ITEM_RULES.humbucker.revealBonusMs)} s de plus : ${seconds(ITEM_RULES.strings.revealMs + ITEM_RULES.humbucker.revealBonusMs)} s au lieu de ${seconds(ITEM_RULES.strings.revealMs)}.`,
+    effect: `Les cordes neuves nomment les notes ${seconds(ITEM_RULES.humbucker.revealBonusMs)} s de plus : ${seconds(ITEM_RULES.strings.revealMs + ITEM_RULES.humbucker.revealBonusMs)} s au lieu de ${seconds(ITEM_RULES.strings.revealMs)}.`,
     price: ITEM_RULES.humbucker.price,
   },
   {

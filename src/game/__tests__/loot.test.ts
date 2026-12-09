@@ -78,6 +78,8 @@ describe('butin', () => {
     expect(lootCandidates(perks, false)).toEqual(['lamps', 'pick', 'strings', 'beer', 'echo'])
     const active = { ...perks, scoreFactor: 3, echo: true, triadChance: 2, revive: true }
     expect(lootCandidates(active, false)).toEqual(['strings'])
+    // Cordes neuves déjà armées : elles ne servent qu'une fois par partie.
+    expect(lootCandidates({ ...active, revealMs: 5000 }, false)).toEqual([])
     expect(lootCandidates(NO_PERKS, false)).toEqual([])
   })
 
@@ -100,8 +102,10 @@ describe('butin', () => {
     expect(hit('pick').perks.revive).toBe(true)
     expect(hit('beer').perks.triadChance).toBe(ITEM_RULES.beer.triadChanceMultiplier)
     expect(hit('echo').perks.echo).toBe(true)
-    // Cordes neuves : la révélation part de l'instant présent (2 s de jeu écoulées).
-    expect(hit('strings').perks.revealMs).toBe(2000 + 5000)
+    // Cordes neuves : armées, elles attendent le premier danger.
+    const strings = hit('strings')
+    expect(strings.perks.revealMs).toBe(5000)
+    expect(strings.revealFromMs).toBeNull()
     // Note manquée : le consommable est perdu.
     const missed = gameReducer(start('echo'), { type: 'guess', pc: 6 as PitchClass, now: 3000 })
     expect(missed.perks.echo).toBe(false)

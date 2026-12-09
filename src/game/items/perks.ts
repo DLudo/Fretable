@@ -23,8 +23,9 @@ export function perksFor(inventory: Inventory): Perks {
 }
 
 /**
- * Durée des noms des cordes neuves (ms), prolongée par le double humbucker ;
- * 0 si les cordes neuves ne servent pas à cette partie.
+ * Durée pendant laquelle les cordes neuves nomment les notes (ms), une fois
+ * déclenchées, prolongée par le double humbucker ; 0 si les cordes neuves ne
+ * servent pas à cette partie.
  */
 export function revealMsFor(inventory: Inventory, strings: boolean): number {
   if (!strings) return 0
