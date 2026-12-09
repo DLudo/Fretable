@@ -17,24 +17,24 @@ describe("réglages de l'orbe", () => {
 
   it('écrivent une valeur bornée sans toucher au reste', () => {
     const next = writeOrbField(VORTEX_ORB, field('twist'), 99)
-    expect(next.vortex.twist).toBe(12)
+    expect(next.vortex.twist).toBe(10)
     expect(next.vortex.spin).toBe(VORTEX_ORB.vortex.spin)
-    expect(VORTEX_ORB.vortex.twist).not.toBe(12)
+    expect(VORTEX_ORB.vortex.twist).not.toBe(10)
   })
 
   it('arrondissent les réglages entiers', () => {
-    expect(writeOrbField(VORTEX_ORB, field('arms'), 3.6).vortex.arms).toBe(4)
+    expect(writeOrbField(VORTEX_ORB, field('tilt'), 30.6).vortex.tilt).toBe(31)
     expect(writeOrbField(VORTEX_ORB, field('count'), 12.4).particles.count).toBe(12)
   })
 
   it('écartent ce qui est stocké de travers', () => {
     const t = sanitizeOrb({
-      vortex: { twist: 'x', warp: 0.9, rim: Infinity },
+      vortex: { twist: 'x', turbulence: 0.9, rim: Infinity },
       particles: { count: -5 },
       colors: { deep: 'url(evil);}', light: '#ffffff' },
     })
     expect(t.vortex.twist).toBe(VORTEX_ORB.vortex.twist)
-    expect(t.vortex.warp).toBe(0.9)
+    expect(t.vortex.turbulence).toBe(0.9)
     expect(t.vortex.rim).toBe(VORTEX_ORB.vortex.rim)
     expect(t.particles.count).toBe(0)
     expect(t.colors.deep).toBe(VORTEX_ORB.colors.deep)
@@ -54,15 +54,20 @@ describe("paliers de qualité de l'orbe", () => {
     const { high, balanced, low } = ORB_QUALITY_TIERS
     expect(high.dpr).toBeGreaterThan(balanced.dpr)
     expect(balanced.dpr).toBeGreaterThan(low.dpr)
+    expect(high.steps).toBeGreaterThan(balanced.steps)
+    expect(balanced.steps).toBeGreaterThan(low.steps)
     expect(high.octaves).toBeGreaterThan(low.octaves)
     expect(low.particleShare).toBeLessThan(high.particleShare)
   })
 
   it('compilent un shader à la mesure du palier', () => {
-    expect(orbFragment(3, true)).toContain('#define OCTAVES 3')
-    expect(orbFragment(3, true)).toContain('#define WARP 1')
-    expect(orbFragment(1, false)).toContain('#define OCTAVES 1')
-    expect(orbFragment(1, false)).not.toContain('#define WARP')
-    expect(orbFragment(9, false)).toContain('#define OCTAVES 4')
+    const shader = orbFragment(10, 3, 2)
+    expect(shader).toContain('#define STEPS 10')
+    expect(shader).toContain('#define OCTAVES 3')
+    expect(shader).toContain('#define WARP_OCTAVES 2')
+    // Bornes : jamais de boucle vide ni démesurée.
+    expect(orbFragment(99, 9, 0)).toContain('#define STEPS 16')
+    expect(orbFragment(99, 9, 0)).toContain('#define OCTAVES 4')
+    expect(orbFragment(99, 9, 0)).toContain('#define WARP_OCTAVES 1')
   })
 })

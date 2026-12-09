@@ -94,6 +94,7 @@ export class OrbRenderer {
   private readonly quad: WebGLBuffer
   private readonly indices: WebGLBuffer
   private readonly samples: number
+  private readonly segments: number
   private colors: OrbColors | null = null
   private backdrop: WebGLTexture | null = null
 
@@ -111,6 +112,7 @@ export class OrbRenderer {
     this.quad = quad
     this.indices = indices
     this.samples = tier.trailSamples
+    this.segments = Math.max(1, tier.trailSamples - 1)
   }
 
   /** `null` sans WebGL (ou contexte refusé) : l'appelant se passe de l'orbe. */
@@ -128,7 +130,11 @@ export class OrbRenderer {
       (canvas.getContext('webgl2', options) as WebGL2RenderingContext | null) ??
       (canvas.getContext('webgl', options) as WebGLRenderingContext | null)
     if (!gl || gl.isContextLost()) return null
-    const orb = link(gl, ORB_VERTEX, orbFragment(tier.octaves, tier.domainWarp))
+    const orb = link(
+      gl,
+      ORB_VERTEX,
+      orbFragment(tier.steps, tier.octaves, tier.warpOctaves, tier.lightTap),
+    )
     const dots = link(gl, PARTICLE_VERTEX, PARTICLE_FRAGMENT)
     const quad = gl.createBuffer()
     const indices = gl.createBuffer()
@@ -138,14 +144,18 @@ export class OrbRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, quad)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
 
-    // Particules : (identifiant, rang dans la traînée), la tête en dernier.
-    const samples = tier.trailSamples
-    const data = new Float32Array(ORB_MAX_PARTICLES * samples * 2)
+    // Traînées en rubans : (particule, segment, coin) pour deux triangles par
+    // segment, la tête en dernier.
+    const segments = Math.max(1, tier.trailSamples - 1)
+    const data = new Float32Array(ORB_MAX_PARTICLES * segments * 6 * 3)
+    let i = 0
     for (let id = 0; id < ORB_MAX_PARTICLES; id++) {
-      for (let k = 0; k < samples; k++) {
-        const i = (id * samples + k) * 2
-        data[i] = id
-        data[i + 1] = samples - 1 - k
+      for (let s = segments - 1; s >= 0; s--) {
+        for (let corner = 0; corner < 6; corner++) {
+          data[i++] = id
+          data[i++] = s
+          data[i++] = corner
+        }
       }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, indices)
@@ -231,15 +241,18 @@ export class OrbRenderer {
     gl.uniform1f(u('uVanish'), frame.vanish)
     gl.uniform1f(u('uSpin'), vortex.spin)
     gl.uniform1f(u('uTwist'), vortex.twist)
-    gl.uniform1f(u('uArms'), Math.round(vortex.arms))
-    gl.uniform1f(u('uSharp'), vortex.sharpness)
-    gl.uniform1f(u('uWarp'), vortex.warp)
+    gl.uniform1f(u('uShear'), vortex.shear)
+    gl.uniform1f(u('uTurb'), vortex.turbulence)
     gl.uniform1f(u('uDetail'), vortex.detail)
     gl.uniform1f(u('uFlow'), vortex.flow)
-    gl.uniform1f(u('uIntensity'), vortex.intensity)
+    gl.uniform1f(u('uRagged'), vortex.ragged)
+    gl.uniform1f(u('uDensity'), vortex.density)
     gl.uniform1f(u('uVeil'), vortex.veil)
+    gl.uniform1f(u('uWisps'), vortex.wisps)
+    gl.uniform1f(u('uCore'), vortex.core)
+    gl.uniform1f(u('uTilt'), (vortex.tilt * Math.PI) / 180)
+    gl.uniform1f(u('uIntensity'), vortex.intensity)
     gl.uniform1f(u('uRim'), vortex.rim)
-    gl.uniform1f(u('uShell'), vortex.shell)
     gl.uniform1f(u('uGlow'), vortex.glow)
     gl.uniform1f(u('uSigil'), vortex.sigil)
     gl.uniform1f(u('uBreath'), frame.breath)
@@ -268,7 +281,7 @@ export class OrbRenderer {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.indices)
     const index = gl.getAttribLocation(dots.program, 'aIndex')
     gl.enableVertexAttribArray(index)
-    gl.vertexAttribPointer(index, 2, gl.FLOAT, false, 0, 0)
+    gl.vertexAttribPointer(index, 3, gl.FLOAT, false, 0, 0)
     gl.uniform2f(d('uRes'), width, height)
     gl.uniform1f(d('uR'), geometry.radius)
     gl.uniform1f(d('uTime'), frame.time)
@@ -277,15 +290,18 @@ export class OrbRenderer {
     gl.uniform1f(d('uSamples'), this.samples)
     gl.uniform1f(d('uSpeed'), particles.speed)
     gl.uniform1f(d('uSize'), geometry.pointPx)
-    gl.uniform1f(d('uTrail'), this.samples > 1 ? (particles.trail * 6) / (this.samples - 1) : 0)
+    // Retard entre deux points d'une traînée : sa longueur ne dépend pas de la qualité.
+    gl.uniform1f(d('uLag'), this.samples > 1 ? (particles.trail * 0.36) / (this.samples - 1) : 0)
     gl.uniform1f(d('uInflow'), particles.inflow)
-    gl.uniform1f(d('uTilt'), particles.tilt)
+    gl.uniform1f(d('uEjecta'), particles.ejecta)
+    gl.uniform1f(d('uChaos'), particles.chaos)
+    gl.uniform1f(d('uTilt'), (vortex.tilt * Math.PI) / 180)
     gl.uniform1f(d('uSpin'), vortex.spin)
     gl.uniform1f(d('uAppear'), frame.appear)
     gl.uniform1f(d('uVanish'), frame.vanish)
     gl.uniform3fv(d('uMid'), colors.mid)
     gl.uniform3fv(d('uLight'), colors.light)
-    gl.drawArrays(gl.POINTS, 0, count * this.samples)
+    gl.drawArrays(gl.TRIANGLES, 0, count * this.segments * 6)
     gl.disableVertexAttribArray(index)
   }
 

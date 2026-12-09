@@ -31,28 +31,32 @@ const f = (
 
 export const ORB_FIELDS: readonly OrbField[] = [
   f('vortex', 'size', 'Rayon (× rayon de la note)', 2, 6, 0.05),
-  f('vortex', 'spin', 'Rotation (tours/s)', -1.5, 1.5, 0.01),
-  f('vortex', 'twist', 'Torsion des bras', 0, 12, 0.1),
-  f('vortex', 'arms', 'Bras', 1, 7, 1),
-  f('vortex', 'sharpness', 'Finesse des bras', 0.5, 8, 0.1),
-  f('vortex', 'warp', 'Déformation', 0, 1.6, 0.01),
-  f('vortex', 'detail', 'Finesse des volutes', 0.5, 6, 0.05),
-  f('vortex', 'flow', 'Courant de matière', 0, 3, 0.01),
+  f('vortex', 'spin', 'Rotation (tours/s)', -1, 1, 0.01),
+  f('vortex', 'twist', 'Torsion vers la note', 0, 10, 0.1),
+  f('vortex', 'shear', 'Cisaillement des couches', 0, 3, 0.01),
+  f('vortex', 'turbulence', 'Déplacement', 0, 2.5, 0.01),
+  f('vortex', 'ragged', 'Silhouette déchiquetée', 0, 1.5, 0.01),
+  f('vortex', 'detail', 'Finesse des volutes', 0.8, 5, 0.05),
+  f('vortex', 'flow', 'Bouillonnement', 0, 3, 0.01),
+  f('vortex', 'density', 'Densité de la fumée', 0, 3, 0.01),
+  f('vortex', 'veil', 'Opacité de la fumée sombre', 0, 1, 0.01),
+  f('vortex', 'wisps', 'Filaments lumineux', 0, 2, 0.01),
+  f('vortex', 'core', 'Lumière de la note', 0, 3, 0.01),
+  f('vortex', 'tilt', "Inclinaison de l'axe (°)", 0, 70, 1),
   f('vortex', 'intensity', 'Éclat', 0, 3, 0.01),
-  f('vortex', 'veil', 'Voile sombre', 0, 1, 0.01),
   f('vortex', 'rim', 'Liseré de la note', 0, 2, 0.01),
-  f('vortex', 'shell', "Coque de l'orbe", 0, 1.5, 0.01),
   f('vortex', 'glow', 'Halo diffus', 0, 1.5, 0.01),
-  f('vortex', 'lens', 'Déformation du manche', 0, 1.5, 0.01),
+  f('vortex', 'lens', 'Déformation du manche', 0, 2, 0.01),
   f('vortex', 'sigil', 'Cercle de sort', 0, 1.5, 0.01),
   f('vortex', 'pulseHz', 'Respiration (Hz)', 0, 4, 0.05),
   f('vortex', 'pulseDepth', 'Amplitude de respiration', 0, 0.8, 0.01),
   f('particles', 'count', 'Particules', 0, 96, 1),
   f('particles', 'speed', 'Vitesse', 0.1, 3, 0.01),
   f('particles', 'size', 'Taille (px au bureau)', 0.5, 6, 0.05),
-  f('particles', 'trail', 'Traînées', 0, 1, 0.01),
+  f('particles', 'trail', 'Traînées', 0, 1.5, 0.01),
   f('particles', 'inflow', 'Part aspirée vers la note', 0, 1, 0.01),
-  f('particles', 'tilt', 'Inclinaison des orbites (°)', 0, 85, 1),
+  f('particles', 'ejecta', 'Part crachée par la note', 0, 1, 0.01),
+  f('particles', 'chaos', 'Désordre des trajectoires', 0, 2, 0.01),
   f('motion', 'appearMs', 'Apparition (ms)', 0, 1500, 10),
   f('motion', 'vanishMs', 'Implosion (ms)', 0, 1000, 10),
 ]
@@ -60,10 +64,10 @@ export const ORB_FIELDS: readonly OrbField[] = [
 export const ORB_COLOR_KEYS = ['deep', 'mid', 'light', 'veil'] as const
 
 export const ORB_COLOR_NAMES: Record<(typeof ORB_COLOR_KEYS)[number], string> = {
-  deep: 'Fond du tourbillon',
-  mid: 'Bras',
-  light: 'Crêtes et liseré',
-  veil: 'Voile sombre',
+  deep: 'Fumée',
+  mid: 'Fumée éclairée',
+  light: 'Cœur et filaments',
+  veil: 'Fumée dans l’ombre',
 }
 
 /** Couleur acceptée : hexadécimale, ou expression CSS simple (`var(--…)`, `oklch(…)`). */
@@ -103,7 +107,8 @@ export function sanitizeOrb(raw: unknown): VortexOrbConfig {
 }
 
 const store = createStoredState<VortexOrbConfig>(
-  'fretslayer.orb-tuning',
+  // v2 : la fumée en volume ; les réglages de la première orbe n'ont plus le même sens.
+  'fretslayer.orb-tuning.v2',
   (raw) => (raw === null ? VORTEX_ORB : sanitizeOrb(JSON.parse(raw))),
   VORTEX_ORB,
 )

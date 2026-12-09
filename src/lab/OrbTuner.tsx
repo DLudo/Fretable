@@ -31,7 +31,7 @@ import { useOrbStats } from './orb-stats'
  */
 
 const GROUPS: { id: OrbField['group']; title: string }[] = [
-  { id: 'vortex', title: 'Tourbillon' },
+  { id: 'vortex', title: 'Fumée et tourbillon' },
   { id: 'particles', title: 'Particules' },
   { id: 'motion', title: 'Apparition et implosion' },
 ]
