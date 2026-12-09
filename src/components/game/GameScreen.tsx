@@ -17,6 +17,7 @@ import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
 import { gameKey as progressKey, readProgress, rememberWin } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
+import { isNightmareNote } from '@/game/engine/hero'
 import { heroPerksFor, selectedHero } from '@/game/heroes'
 import { comboTier, endScreenAt } from '@/game/engine/selectors'
 import type { GameState } from '@/game/engine/types'
@@ -305,7 +306,9 @@ export function GameScreen({
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
               ? ('triad' as const)
-              : ('default' as const),
+              : isNightmareNote(state.perks, state.challenge)
+                ? ('nightmare' as const)
+                : ('default' as const),
           // Chaque note de la triade, à son tour, égrène son délai autour du point ;
           // l'anneau vide passe au gris : le « ×2 » est perdu pour cette note.
           ...(state.challenge.triad && state.triad

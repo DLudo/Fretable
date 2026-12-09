@@ -27,7 +27,7 @@ export function heroFactor(
         ? 0
         : HERO_RULES.eaterOfSanity.scoreFactor
     case 'nightmares-bearer':
-      return ordinary && isAmong(perks.heroFocus, challenge)
+      return ordinary && isNightmareNote(perks, challenge)
         ? HERO_RULES.nightmaresBearer.scoreFactor
         : 1
     case 'malignant-monstrosity':
@@ -41,6 +41,20 @@ export function heroFactor(
 
 const isAmong = (positions: readonly FretPosition[], at: FretPosition) =>
   positions.some((p) => p.stringIndex === at.stringIndex && p.fret === at.fret)
+
+/**
+ * Nightmares Bearer : la note à trouver est-elle l'une des cases fragiles du
+ * joueur ? Note ordinaire seulement (ni triade, ni parcours de gamme, ni coup
+ * de pouce) : elle rapporte plus, et le manche la nimbe de violet.
+ */
+export function isNightmareNote(
+  perks: Pick<Perks, 'hero' | 'heroFocus'>,
+  challenge: Challenge,
+): boolean {
+  if (perks.hero !== 'nightmares-bearer') return false
+  if (challenge.triad || challenge.scale || challenge.assist) return false
+  return isAmong(perks.heroFocus, challenge)
+}
 
 /**
  * Aura Crusher : tonique de la tonalité majeure que suivent les notes, celle

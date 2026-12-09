@@ -93,7 +93,7 @@ export const HEROES: readonly HeroInfo[] = [
     name: 'Nightmares Bearer',
     tier: 6,
     power: 'Cauchemars récurrents',
-    effect: `Tes ${nightmaresBearer.notes} notes les moins mémorisées sortent ${nightmaresBearer.weight === 2 ? 'deux' : nightmaresBearer.weight} fois plus souvent, et rapportent ${percent(nightmaresBearer.scoreFactor)}.`,
+    effect: `Tes ${nightmaresBearer.notes} notes les moins mémorisées, nimbées de violet, sortent ${nightmaresBearer.weight === 2 ? 'deux' : nightmaresBearer.weight} fois plus souvent, et rapportent ${percent(nightmaresBearer.scoreFactor)}.`,
   },
   {
     id: 'malignant-monstrosity',

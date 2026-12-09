@@ -35,11 +35,14 @@ interface MarkerDotProps {
   haloId: string
   /** Identifiant du dégradé de lueur de la triade (couleur `--triad-glow`). */
   triadGlowId?: string
+  /** Identifiant du dégradé de lueur des cauchemars (couleur `--boss-violet-glow`). */
+  nightmareGlowId?: string
   /**
    * `assist` : note du coup de pouce, cerclée d'un anneau ambré (`--assist`) ;
-   * `triad` : note d'une triade, nimbée de vert acide et semée d'étincelles (`--triad`).
+   * `triad` : note d'une triade, nimbée de vert acide et semée d'étincelles (`--triad`) ;
+   * `nightmare` : case fragile de Nightmares Bearer, nimbée du violet des boss (`--boss-violet-glow`).
    */
-  variant?: 'default' | 'assist' | 'triad'
+  variant?: 'default' | 'assist' | 'triad' | 'nightmare'
   /**
    * Temps imparti pour répondre (ms) : un anneau vert acide se vide autour du
    * point, depuis midi et dans le sens des aiguilles d'une montre. Il renseigne,
@@ -205,6 +208,7 @@ export function MarkerDot({
   r,
   haloId,
   triadGlowId,
+  nightmareGlowId,
   variant = 'default',
   countdownMs,
   countdownEndsAt,
@@ -250,6 +254,18 @@ export function MarkerDot({
         />
       )}
       {variant === 'triad' && !reduceMotion && <TriadSparks cx={cx} cy={cy} r={r} />}
+      {variant === 'nightmare' && nightmareGlowId && (
+        <motion.circle
+          data-slot="fretboard-marker-nightmare-glow"
+          cx={cx}
+          cy={cy}
+          r={r * 3.2}
+          fill={`url(#${nightmareGlowId})`}
+          style={CENTERED}
+          animate={reduceMotion ? undefined : { scale: [1, 1.15, 1], opacity: [0.75, 1, 0.75] }}
+          transition={PULSE}
+        />
+      )}
       <motion.circle
         data-slot="fretboard-marker-halo"
         cx={cx}

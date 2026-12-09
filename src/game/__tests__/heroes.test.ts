@@ -8,6 +8,7 @@ import {
   heroHints,
   heroKeyRoot,
   heroPool,
+  isNightmareNote,
   levelPositions,
 } from '@/game/engine/hero'
 import { noteWindowFor } from '@/game/engine/modifiers'
@@ -271,6 +272,21 @@ describe('Nightmares Bearer : cauchemars récurrents', () => {
     expect(pool.weights.filter((w) => w === 2)).toHaveLength(2)
     expect(heroFactor(hero, note(1, 0, 1), 900, { assisted: false })).toBe(1.3)
     expect(heroFactor(hero, note(1, 0, 2), 900, { assisted: false })).toBe(1)
+  })
+
+  it('désigne les notes fragiles ordinaires, que le manche nimbe de violet', () => {
+    const hero = perks({ hero: 'nightmares-bearer', heroFocus: weak })
+    expect(isNightmareNote(hero, note(1, 0, 1))).toBe(true)
+    expect(isNightmareNote(hero, note(1, 5, 12))).toBe(true)
+    expect(isNightmareNote(hero, note(1, 0, 2))).toBe(false)
+    // Ni triade, ni parcours de gamme, ni coup de pouce : ils ne rapportent pas plus.
+    expect(isNightmareNote(hero, note(1, 0, 1, { triad: true }))).toBe(false)
+    expect(isNightmareNote(hero, note(1, 0, 1, { scale: true }))).toBe(false)
+    expect(isNightmareNote(hero, note(1, 0, 1, { assist: true }))).toBe(false)
+    // Mêmes cases, autre héros : rien.
+    expect(
+      isNightmareNote(perks({ hero: 'mentor-of-satan', heroFocus: weak }), note(1, 0, 1)),
+    ).toBe(false)
   })
 
   it('tire les notes fragiles environ deux fois plus souvent', () => {
