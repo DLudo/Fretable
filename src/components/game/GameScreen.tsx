@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -56,8 +58,19 @@ import { TunerBanner } from './TunerBanner'
 import { TriadIntro } from './TriadIntro'
 import { useBoardFit } from './useBoardFit'
 import { useBoardImpact } from './useBoardImpact'
+import type { VioletOrbTarget } from './violet-orbs'
 
 const NO_GHOSTS: readonly FretboardGhost[] = []
+const NO_VIOLET: readonly VioletOrbTarget[] = []
+
+/**
+ * Orbe des notes violettes : chargée à part, et seulement avec les héros qui en
+ * font apparaître (Nightmares Bearer, Aura Crusher), dès l'écran de jeu, avant le
+ * décompte.
+ */
+const VioletOrbLayer = lazy(() =>
+  import('./VioletOrbLayer').then((module) => ({ default: module.VioletOrbLayer })),
+)
 
 /**
  * Aura Crusher : la réponse d'une note double, rapportée à sa voisine (même
@@ -307,6 +320,14 @@ export function GameScreen({
   // Anneau de la note de triade en cours : il pilote l'anneau du manche et la pastille « ×2 ».
   const ringRunning = useTriadRing(state)
   const noteWindow = noteWindowFor(state)
+  // Notes violettes (case fragile de Nightmares Bearer, note double d'Aura
+  // Crusher) : l'orbe tourbillonnante les nimbe, glissée sous la note. Sans
+  // WebGL, l'ancien halo violet revient.
+  const violetHero = state.perks.hero === 'nightmares-bearer' || state.perks.hero === 'aura-crusher'
+  // Deux orbes par note violette : la suivante peut paraître pendant que la
+  // précédente explose encore (une note double en compte deux).
+  const orbCapacity = state.perks.hero === 'aura-crusher' ? 4 : 2
+  const [orbUnsupported, setOrbUnsupported] = useState(false)
   // En pause, la note à deviner se cache : pas question de la chercher à loisir.
   const marker =
     playing && !suspended && !state.locked && state.challenge
@@ -340,7 +361,8 @@ export function GameScreen({
             ? ('assist' as const)
             : state.challenge.triad || state.challenge.scale
               ? ('triad' as const)
-              : state.challenge.pair || isNightmareNote(state.perks, state.challenge)
+              : (state.challenge.pair || isNightmareNote(state.perks, state.challenge)) &&
+                  orbUnsupported
                 ? ('boss' as const)
                 : ('default' as const),
           // Chaque note de la triade, à son tour, égrène son délai autour du point ;
@@ -479,6 +501,40 @@ export function GameScreen({
   const nameTarget = marker ? state.challenge : null
   const nameOpacity = revealing || hinted ? 1 : nameHint
   const sanity = state.perks.hero === 'eater-of-sanity'
+  // Les notes violettes en attente (case fragile, note double et sa voisine), que
+  // l'orbe nimbe ; trouvées, elles la font exploser.
+  const violetNote =
+    violetHero &&
+    marker !== null &&
+    state.challenge !== null &&
+    (state.challenge.pair !== undefined || isNightmareNote(state.perks, state.challenge))
+  const violetId = violetNote ? (marker?.id ?? null) : null
+  const violetString = marker?.stringIndex ?? 0
+  const violetFret = marker?.fret ?? 1
+  const pairString = violetNote ? (marker?.pair?.stringIndex ?? null) : null
+  const pairFret = violetNote ? (marker?.pair?.fret ?? null) : null
+  const violetTargets = useMemo<readonly VioletOrbTarget[]>(() => {
+    if (violetId === null) return NO_VIOLET
+    const main = { key: `${violetId}`, id: violetId, stringIndex: violetString, fret: violetFret }
+    return pairString === null || pairFret === null
+      ? [main]
+      : [main, { key: `${violetId}:pair`, id: violetId, stringIndex: pairString, fret: pairFret }]
+  }, [violetId, violetString, violetFret, pairString, pairFret])
+  const underlay = useCallback(
+    (projection: BoardProjection) => (
+      <Suspense fallback={null}>
+        <VioletOrbLayer
+          layout={layout}
+          projection={projection}
+          targets={violetTargets}
+          capacity={orbCapacity}
+          result={state.lastResult}
+          onUnsupported={setOrbUnsupported}
+        />
+      </Suspense>
+    ),
+    [layout, violetTargets, orbCapacity, state.lastResult, setOrbUnsupported],
+  )
   const pairResult = useMemo(
     () => (state.lastResult?.challenge.pair ? pairOf(state.lastResult) : null),
     [state.lastResult],
@@ -555,7 +611,14 @@ export function GameScreen({
             run ? { maxWidth: boardMaxWidth, ...SCALE_RUN_BOARD } : { maxWidth: boardMaxWidth }
           }
         >
-          <Fretboard layout={layout} marker={marker} ghosts={ghosts} overlay={overlay} />
+          <Fretboard
+            layout={layout}
+            marker={marker}
+            ghosts={ghosts}
+            overlay={overlay}
+            // Monté dès l'écran de jeu : les shaders de l'orbe se compilent avant le décompte.
+            underlay={violetHero ? underlay : undefined}
+          />
           <StartCountdown state={state} />
         </div>
         {/* Hors partie, le piano sort du parcours clavier et de l'arbre d'accessibilité. */}

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
+import { AnimatePresence, motion } from 'motion/react'
 
+import { MarkerDot } from '@/components/game/fretboard/MarkerDot'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +18,14 @@ import {
 } from '@/effects'
 import { ComboAura, useAuraTuning, type AuraKind } from '@/effects/ambient'
 import { HIT_TIERS, type HitTier } from '@/effects/impact'
+import {
+  ORB_QUALITIES,
+  snapshotSvg,
+  useOrbTuning,
+  VortexOrb,
+  type OrbBackdrop,
+  type OrbQuality,
+} from '@/effects/orb'
 import { hitImpactEffect } from '@/effects/presets/hit-impact'
 import type { RevealEffect, RevealOutcome } from '@/effects/types'
 import { COMBO_RULES, GAME_FEEL } from '@/game/config'
@@ -23,10 +33,13 @@ import { createNeckLayout, type NeckLayout, type Point } from '@/game/fretboard/
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { NOTES, toPitchClass, type PitchClass } from '@/game/music/notes'
 import { useElementSize } from '@/hooks/useElementSize'
+import { duration, ease } from '@/theme/motion'
 import { TIER_SAMPLE_REACTION_MS } from './impact-tuning'
 import { AuraTuner } from './AuraTuner'
 import { GrainTuner } from './GrainTuner'
 import { ImpactTuner } from './ImpactTuner'
+import { publishOrbStats } from './orb-stats'
+import { OrbTuner } from './OrbTuner'
 
 /**
  * Lab d'effets — banc d'essai isolé pour concevoir et régler les révélations,
@@ -35,7 +48,10 @@ import { ImpactTuner } from './ImpactTuner'
  *   `effect=<id>` `outcome=correct|wrong` `streak=<n>` `label=<texte>` `autoplay=1` `delay=<ms>`
  *   `marker=desktop|paysage` `string=<1-6>` `fret=<1-12>` `reduced=1` `timeout=1`
  *   `impact=spark|slash|nova|surge|all` : joue un impact de frappe (ou les quatre) au chargement
- *   `aura=combo|fire` : allume l'aura de combo ; `panel=impacts|aura|grain` : onglet ouvert
+ *   `aura=combo|fire` : allume l'aura de combo ; `panel=impacts|aura|grain|orb` : onglet ouvert
+ *   `orb=1` : allume l'orbe tourbillonnante ; `compare=0` : sans le halo classique à côté ;
+ *   `quality=high|balanced|low` : palier de qualité de l'orbe ; `marker=loupe` : gros plan ;
+ *   `orbImpact=spark|slash|nova|surge` : impact de frappe joué par-dessus l'explosion de l'orbe
  */
 
 interface MarkerPreset {
@@ -48,6 +64,8 @@ interface MarkerPreset {
 const MARKER_PRESETS = {
   desktop: { name: 'Bureau', pxPerMm: 3.38 },
   paysage: { name: 'Paysage', pxPerMm: 2.25 },
+  /** Gros plan (≈ 44 px) : pour juger le détail d'un effet, pas son échelle. */
+  loupe: { name: 'Loupe', pxPerMm: 7 },
 } as const satisfies Record<string, MarkerPreset>
 
 type MarkerId = keyof typeof MARKER_PRESETS
@@ -71,6 +89,8 @@ const STRING_COUNT = LAYOUT.tuning.strings.length
 /** Position de la note : corde 3 (Sol), case 5 par défaut, au milieu des frettes. */
 const STRING_INDEX = STRING_COUNT - clampInt(params.get('string'), 1, STRING_COUNT, 3)
 const FRET = clampInt(params.get('fret'), 1, LAYOUT.spec.lastFret, 5)
+/** Note témoin du halo classique, deux cases plus loin sur la même corde. */
+const COMPARE_FRET = FRET > 2 ? FRET - 2 : FRET + 2
 
 /** Écart entre deux frappes de la démonstration « lent → critique » (ms). */
 const LADDER_STEP_MS = 1000
@@ -83,6 +103,7 @@ const PANELS = [
   ['impacts', 'Impacts'],
   ['aura', 'Aura du combo'],
   ['grain', 'Grain'],
+  ['orb', 'Orbe'],
 ] as const
 
 type Panel = (typeof PANELS)[number][0]
@@ -175,6 +196,49 @@ export default function EffectsLab() {
   if (aura && aura !== auraShown) setAuraShown(aura)
   const auraTuning = useAuraTuning()
 
+  // Orbe tourbillonnante : à l'essai, dans le lab seulement.
+  const [orbOn, setOrbOn] = useState(() => params.get('orb') === '1')
+  const [orbCompare, setOrbCompare] = useState(() => params.get('compare') !== '0')
+  const [orbQuality, setOrbQuality] = useState<OrbQuality>(() => {
+    const value = params.get('quality')
+    return ORB_QUALITIES.find((q) => q === value) ?? 'high'
+  })
+  const [orbUnsupported, setOrbUnsupported] = useState(false)
+  const orbTuning = useOrbTuning()
+  const orbBurstMs = orbTuning.burst.anticipationMs + orbTuning.burst.durationMs
+  const orbReplay = useRef(0)
+  const replayOrb = useCallback(() => {
+    window.clearTimeout(orbReplay.current)
+    setOrbOn(false)
+    orbReplay.current = window.setTimeout(() => setOrbOn(true), orbBurstMs + 150)
+  }, [orbBurstMs])
+  useEffect(() => () => window.clearTimeout(orbReplay.current), [])
+  const orbMounted = orbOn || panel === 'orb'
+  // Note trouvée : l'orbe explose (avec, au choix, un impact de frappe par-dessus),
+  // puis revient comme pour la note suivante.
+  const [orbHit, setOrbHit] = useState(false)
+  const [orbImpact, setOrbImpact] = useState<HitTier | null>(() => {
+    const value = params.get('orbImpact')
+    return HIT_TIERS.find((tier) => tier === value) ?? null
+  })
+  const orbHitTimer = useRef(0)
+  useEffect(() => () => window.clearTimeout(orbHitTimer.current), [])
+
+  // Instantané du manche de la scène (sans la note), que l'orbe déforme.
+  const [backdrop, setBackdrop] = useState<OrbBackdrop | null>(null)
+  useEffect(() => {
+    const svg = stageRef.current?.querySelector<SVGSVGElement>('[data-slot="lab-neck"]')
+    if (!orbMounted || !geometry || !svg) return
+    let cancelled = false
+    const scale = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+    void snapshotSvg(svg, scale).then((image) => {
+      if (!cancelled) setBackdrop(image && { image, scale })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [orbMounted, orbOn, geometry, stageRef])
+
   const play = useCallback(
     (effect: RevealEffect, outcome: RevealOutcome, reactionMs: number | null = null) => {
       const key = ++counter.current
@@ -201,6 +265,12 @@ export default function EffectsLab() {
     (tier: HitTier) => play(hitImpactEffect, 'correct', TIER_SAMPLE_REACTION_MS[tier]),
     [play],
   )
+  const hitOrb = useCallback(() => {
+    window.clearTimeout(orbHitTimer.current)
+    setOrbHit(true)
+    if (orbImpact) playImpact(orbImpact)
+    orbHitTimer.current = window.setTimeout(() => setOrbHit(false), orbBurstMs + 700)
+  }, [orbImpact, orbBurstMs, playImpact])
   const ladder = useRef<number[]>([])
   const playLadder = useCallback(() => {
     ladder.current.forEach((timer) => window.clearTimeout(timer))
@@ -364,7 +434,7 @@ export default function EffectsLab() {
                 layout={LAYOUT}
                 size={stage}
                 preset={preset}
-                hideMarker={runs.length > 0}
+                hideMarker={runs.length > 0 || orbOn}
               />
             )}
           </div>
@@ -374,6 +444,31 @@ export default function EffectsLab() {
               layout={LAYOUT}
               projection={projection}
               config={auraTuning[auraShown]}
+            />
+          )}
+          {projection && orbMounted && (
+            // Monté dès l'onglet ouvert : le shader est compilé avant d'allumer l'orbe.
+            <VortexOrb
+              active={orbOn && !orbHit && runs.length === 0}
+              x={stage.width / 2}
+              y={stage.height / 2}
+              noteRadius={LAYOUT.markerRadius * preset.pxPerMm}
+              config={orbTuning}
+              quality={orbQuality}
+              backdrop={backdrop}
+              reducedMotion={reducedMotion}
+              onStats={publishOrbStats}
+              onUnsupported={setOrbUnsupported}
+            />
+          )}
+          {geometry && orbOn && (
+            <StageNotes
+              layout={LAYOUT}
+              size={stage}
+              preset={preset}
+              showMain={runs.length === 0}
+              compare={orbCompare}
+              reduceMotion={reducedMotion}
             />
           )}
           {geometry &&
@@ -457,7 +552,7 @@ export default function EffectsLab() {
         data-slot="lab-sidebar"
         className="flex flex-col gap-4 rounded-xl border bg-card p-4 text-sm lg:sticky lg:top-6 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
       >
-        <div role="tablist" aria-label="Réglages" className="grid grid-cols-3 gap-1">
+        <div role="tablist" aria-label="Réglages" className="grid grid-cols-2 gap-1">
           {PANELS.map(([id, name]) => (
             <Button
               key={id}
@@ -477,6 +572,25 @@ export default function EffectsLab() {
         )}
         {panel === 'aura' && <AuraTuner preview={aura} onPreview={setAura} />}
         {panel === 'grain' && <GrainTuner onPreview={playLadder} />}
+        {panel === 'orb' && (
+          <OrbTuner
+            on={orbOn}
+            onToggle={(on) => {
+              window.clearTimeout(orbReplay.current)
+              setOrbOn(on)
+            }}
+            onReplay={replayOrb}
+            onHit={hitOrb}
+            impact={orbImpact}
+            onImpact={setOrbImpact}
+            compare={orbCompare}
+            onCompare={setOrbCompare}
+            quality={orbQuality}
+            onQuality={setOrbQuality}
+            unsupported={orbUnsupported}
+            disabled={!geometry}
+          />
+        )}
       </aside>
     </div>
   )
@@ -495,11 +609,7 @@ function StageNeck({
   hideMarker: boolean
 }) {
   const anchor = layout.position(STRING_INDEX, FRET)
-  const transform = [
-    `translate(${size.width / 2} ${size.height / 2})`,
-    `scale(${preset.pxPerMm})`,
-    `translate(${-anchor.x} ${-anchor.y})`,
-  ].join(' ')
+  const transform = neckTransform(layout, size, preset)
   const { outline, nut, frets, inlays, strings, spec } = layout
   return (
     <svg data-slot="lab-neck" className="absolute inset-0 size-full" aria-hidden>
@@ -555,6 +665,114 @@ function StageNeck({
             r={layout.markerRadius}
           />
         )}
+      </g>
+    </svg>
+  )
+}
+
+/** Transformation qui place le manche (en mm) à l'échelle du format, la note au centre. */
+function neckTransform(
+  layout: NeckLayout,
+  size: { width: number; height: number },
+  preset: MarkerPreset,
+): string {
+  const anchor = layout.position(STRING_INDEX, FRET)
+  return [
+    `translate(${size.width / 2} ${size.height / 2})`,
+    `scale(${preset.pxPerMm})`,
+    `translate(${-anchor.x} ${-anchor.y})`,
+  ].join(' ')
+}
+
+const CENTERED = { transformBox: 'fill-box', transformOrigin: 'center' } as const
+/** Respiration du halo violet classique, la même qu'en jeu (`MarkerDot`). */
+const CLASSIC_PULSE = { duration: duration.pulse, ease: ease.inOut, repeat: Infinity }
+
+/**
+ * Notes posées au-dessus de l'orbe (comme en jeu, le point passe devant son
+ * halo) : la note de la scène, et à côté, pour comparer, une note nimbée du
+ * halo violet classique des boss.
+ */
+function StageNotes({
+  layout,
+  size,
+  preset,
+  showMain,
+  compare,
+  reduceMotion,
+}: {
+  layout: NeckLayout
+  size: { width: number; height: number }
+  preset: MarkerPreset
+  showMain: boolean
+  compare: boolean
+  reduceMotion: boolean
+}) {
+  const main = layout.position(STRING_INDEX, FRET)
+  const other = layout.position(STRING_INDEX, COMPARE_FRET)
+  const r = layout.markerRadius
+  const label = (x: number, y: number, text: string) => (
+    <text
+      x={x}
+      y={y + r * 4.4}
+      textAnchor="middle"
+      fontSize={11 / preset.pxPerMm}
+      className="fill-muted-foreground"
+    >
+      {text}
+    </text>
+  )
+  return (
+    <svg
+      data-slot="lab-notes"
+      className="pointer-events-none absolute inset-0 size-full overflow-visible"
+      aria-hidden
+    >
+      <defs>
+        <radialGradient id="lab-marker-halo">
+          <stop offset={0.45} style={{ stopColor: 'var(--marker-halo)', stopOpacity: 1 }} />
+          <stop offset={1} style={{ stopColor: 'var(--marker-halo)', stopOpacity: 0 }} />
+        </radialGradient>
+        <radialGradient id="lab-violet-glow">
+          <stop offset={0.25} style={{ stopColor: 'var(--boss-violet-glow)', stopOpacity: 1 }} />
+          <stop offset={1} style={{ stopColor: 'var(--boss-violet-glow)', stopOpacity: 0 }} />
+        </radialGradient>
+      </defs>
+      <g transform={neckTransform(layout, size, preset)}>
+        {compare && (
+          <g data-slot="lab-classic-glow">
+            <motion.circle
+              cx={other.x}
+              cy={other.y}
+              r={r * 3.2}
+              fill="url(#lab-violet-glow)"
+              style={CENTERED}
+              animate={reduceMotion ? undefined : { scale: [1, 1.15, 1], opacity: [0.75, 1, 0.75] }}
+              transition={CLASSIC_PULSE}
+            />
+            <MarkerDot
+              cx={other.x}
+              cy={other.y}
+              r={r}
+              haloId="lab-marker-halo"
+              reduceMotion={reduceMotion}
+            />
+            {label(other.x, other.y, 'Halo classique')}
+            {label(main.x, main.y, 'Orbe')}
+          </g>
+        )}
+        <AnimatePresence>
+          {showMain && (
+            <MarkerDot
+              key="main"
+              cx={main.x}
+              cy={main.y}
+              r={r}
+              haloId="lab-marker-halo"
+              reduceMotion={reduceMotion}
+            />
+          )}
+        </AnimatePresence>
       </g>
     </svg>
   )

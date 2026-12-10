@@ -74,6 +74,11 @@ export interface FretboardProps {
   ghosts?: readonly FretboardGhost[]
   /** Calque HTML posé au-dessus du manche, en px ; reçoit la projection mm → px. */
   overlay?: (projection: BoardProjection) => ReactNode
+  /**
+   * Calque HTML glissé entre le bois et les notes (l'orbe des notes violettes) :
+   * il recouvre le manche, mais la note et son anneau restent par-dessus.
+   */
+  underlay?: (projection: BoardProjection) => ReactNode
   /** Numéros de cases le long du manche (défaut : `true`). */
   showFretNumbers?: boolean
   className?: string
@@ -93,12 +98,16 @@ const clamp = (value: number, min: number, max: number) => Math.min(max, Math.ma
  * l'échelle par le navigateur, à l'horizontale, numéros de cases dessous. Le
  * calque `overlay` reçoit la projection mm → px pour y placer des éléments
  * HTML exactement sur le manche.
+ *
+ * Deux SVG superposés, au même viewBox : le bois (`fretboard-svg`), puis les
+ * notes (`fretboard-notes`). Entre les deux, le calque `underlay`.
  */
 export function Fretboard({
   layout,
   marker,
   ghosts = NO_GHOSTS,
   overlay,
+  underlay,
   showFretNumbers = true,
   className,
 }: FretboardProps) {
@@ -165,10 +174,28 @@ export function Fretboard({
         style={{ aspectRatio: vb.width / vb.height }}
       >
         {showFretNumbers && <FretNumbers layout={layout} fontSize={fretNumberSize} />}
+        <CoveredInlaysContext value={covered}>
+          <NeckBoard layout={layout} uid={uid} />
+        </CoveredInlaysContext>
+      </svg>
+
+      {underlay && size.width > 0 && (
+        <div
+          data-slot="fretboard-underlay"
+          className="pointer-events-none absolute inset-0 overflow-visible"
+        >
+          {underlay(projection)}
+        </div>
+      )}
+
+      <svg
+        data-slot="fretboard-notes"
+        aria-hidden
+        viewBox={`${vb.x} ${vb.y} ${vb.width} ${vb.height}`}
+        preserveAspectRatio="xMidYMid meet"
+        className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      >
         <g>
-          <CoveredInlaysContext value={covered}>
-            <NeckBoard layout={layout} uid={uid} />
-          </CoveredInlaysContext>
           <defs>
             <radialGradient id={haloId}>
               <stop offset={0.45} style={{ stopColor: 'var(--marker-halo)', stopOpacity: 1 }} />
