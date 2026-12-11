@@ -43,6 +43,11 @@ export interface BossOverlayProps {
   onBeatBonus?: boolean
   /** Deux notes successives jamais sur la même case (derniers paliers) : les règles le disent. */
   distinctFret?: boolean
+  /**
+   * Essai d'un morceau de l'éditeur : le panneau de départ le nomme, sans
+   * inventaire ni portefeuille, et la fin ramène à l'éditeur.
+   */
+  practice?: { title: string }
   className?: string
 }
 
@@ -61,6 +66,7 @@ export function BossOverlay({
   scoreBoost = 1,
   onBeatBonus = false,
   distinctFret = false,
+  practice,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -93,6 +99,7 @@ export function BossOverlay({
                 looted={looted}
                 onBeatBonus={onBeatBonus}
                 distinctFret={distinctFret}
+                practice={practice}
                 onStart={onStart}
               />
             ) : (
@@ -102,6 +109,7 @@ export function BossOverlay({
                 scoreBoost={scoreBoost}
                 onStart={onStart}
                 onHome={onHome}
+                homeLabel={practice ? 'Retour à l’éditeur' : undefined}
               />
             )}
           </PresenceLayer>
@@ -116,14 +124,17 @@ function ReadyPanel({
   looted,
   onBeatBonus,
   distinctFret,
+  practice,
   onStart,
 }: {
   touch: boolean
   looted: boolean
   onBeatBonus: boolean
   distinctFret: boolean
+  practice?: { title: string }
   onStart: () => void
 }) {
+  if (practice) return <PracticePanel title={practice.title} onStart={onStart} />
   return (
     <Panel
       title={
@@ -186,6 +197,45 @@ function ReadyPanel({
   )
 }
 
+/** Essai d'un morceau de l'éditeur : ses règles, sans inventaire ni portefeuille. */
+function PracticePanel({ title, onStart }: { title: string; onStart: () => void }) {
+  return (
+    <Panel
+      title={
+        <span className="inline-flex items-center gap-2">
+          <Skull aria-hidden className="size-5 text-feedback-error" />
+          Essai du morceau
+        </span>
+      }
+      description={title}
+      describeContent
+      actions={
+        <>
+          <Button size="lg" className="w-full" autoFocus onClick={blurThen(onStart)}>
+            <Play />
+            Commencer
+          </Button>
+          <p className="text-xs text-muted-foreground pointer-coarse:hidden short:hidden">
+            ou appuie sur <Kbd>Entrée</Kbd>
+          </p>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+        <p>
+          Ta partition, écrite à la main, aux règles du boss : touche-le {BOSS_RULES.bossLife} fois
+          pour le vaincre. Si le morceau s’achève avant, sa boucle reprend jusqu’à sa chute.
+        </p>
+        <p>
+          Un essai ne verse ni pièces ni progression, et ne consume rien de l’inventaire : seul le
+          butin posé sur tes notes agit.
+        </p>
+        <KeyboardMap onTouch />
+      </div>
+    </Panel>
+  )
+}
+
 /** Notes du boss (hors bonus) jugées ainsi. */
 function count(state: BossState, ...judgements: BossJudgement[]): number {
   return state.hits.filter(
@@ -211,12 +261,14 @@ function EndPanel({
   scoreBoost,
   onStart,
   onHome,
+  homeLabel,
 }: {
   state: BossState
   coins: CoinReceipt | null
   scoreBoost: number
   onStart: () => void
   onHome?: () => void
+  homeLabel?: string
 }) {
   const won = state.phase === 'won'
   return (
@@ -233,7 +285,7 @@ function EndPanel({
             <RotateCcw />
             {won ? 'Rejouer' : 'Réessayer'}
           </Button>
-          {onHome && <HomeAction onHome={onHome} />}
+          {onHome && <HomeAction onHome={onHome} label={homeLabel} />}
         </>
       }
     >

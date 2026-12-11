@@ -38,8 +38,11 @@ import {
   type BossJudgement,
   type BossNote,
   type BossState,
+  type ChartRules,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
+import { playTrack } from '@/audio/track'
+import { songLoop, songStartTick, songToBossNotes, ticksToMs, type BossSong } from '@/game/song'
 import { coinShareOf, WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
@@ -125,8 +128,22 @@ export interface BossScreenProps {
   modeSwitch?: ReactNode
   /** Retour à l'accueil, proposé à la fin du combat. */
   onHome?: () => void
+  /**
+   * Essai d'un morceau de l'éditeur : sa partition écrite à la main remplace
+   * celle du boss. Un essai ne verse ni pièces ni progression, et ne consume
+   * aucun objet de l'inventaire ; seul le butin posé sur ses notes agit.
+   */
+  song?: BossSong
+  /** Bande audio du morceau essayé, jouée en synchronie de sa partition (et de sa boucle). */
+  track?: AudioBuffer | null
   className?: string
 }
+
+/** Vie que rendra le médiator neuf d'un morceau, s'il tombe en butin. */
+const songExtraLife = (song: BossSong) =>
+  song.notes.some((note) => note.loot === 'pick' && !note.bonus)
+    ? BOSS_RULES.life.max * ITEM_RULES.pick.bossLifeShare
+    : 0
 
 /**
  * Écran du boss final : HUD avec barre de vie, et le manche. Au clavier, il
@@ -135,8 +152,23 @@ export interface BossScreenProps {
  * partis du même bas d'écran, jaillissent de son bord. Toute la logique vit
  * dans `useBossGame`.
  */
-export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenProps) {
-  const boss = useBossGame({ world })
+export function BossScreen({
+  world,
+  modeSwitch,
+  onHome,
+  song,
+  track = null,
+  className,
+}: BossScreenProps) {
+  const chart = useMemo(
+    () =>
+      song
+        ? (startAt: number, rules: ChartRules) =>
+            songToBossNotes(song, { startAt, rules, extraLife: songExtraLife(song) })
+        : undefined,
+    [song],
+  )
+  const boss = useBossGame({ world, chart })
   const { state, start, press, release, suspend, resume } = boss
   const playing = state.phase === 'playing'
   const layout = useMemo(() => createNeckLayout({ tuning: boss.tuning }), [boss.tuning])
@@ -171,9 +203,13 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   const { scoreBoost } = loadout
   const worldTier = (world ?? WORLD).tier
   // Le boss était-il encore invaincu au départ du combat ? (relu à chaque départ)
-  const [firstWin, setFirstWin] = useState(() => !bossBeaten(readProgress(), worldTier))
+  // Un essai de morceau ne compte pas : ni pièces, ni victoire retenue, ni héros.
+  const practice = song !== undefined
+  const [firstWin, setFirstWin] = useState(
+    () => !practice && !bossBeaten(readProgress(), worldTier),
+  )
   const coins = useCoinReward(
-    ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
+    !practice && ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
     {
       score: state.score * scoreBoost,
       stars: rateBossFight(state).stars,
@@ -184,12 +220,13 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     },
   )
   // Avant le combat, le panneau de départ dit si le butin est déjà remporté.
-  const looted = bossBeaten(useProgress(), worldTier)
+  const progress = useProgress()
+  const looted = !practice && bossBeaten(progress, worldTier)
 
   // Victoire : le boss vaincu rejoint les héros de l'inventaire (la meilleure note reste).
   // Première victoire : une modale façon coffre de butin annonce le nouveau héros,
   // une fois l'écran de fin affiché.
-  const bossStars = state.phase === 'won' ? rateBossFight(state).stars : null
+  const bossStars = state.phase === 'won' && !practice ? rateBossFight(state).stars : null
   useEffect(() => {
     if (bossStars !== null && bossStars > 0) rememberBossWin(worldTier, bossStars)
   }, [bossStars, worldTier, state.endedAt])
@@ -242,14 +279,50 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
 
   // Combat suspendu (écran en portrait, page quittée) : tout attend la reprise.
   const suspended = state.suspendedAt !== null
+
+  // Essai d'un morceau : sa bande audio joue calée sur la partition (le tick 0
+  // de son MIDI est son début), boucle comprise ; une suspension l'arrête, la
+  // reprise la recale sur les notes décalées.
+  const songOrigin =
+    song && state.notes.length > 0
+      ? state.notes[0].hitAt - ticksToMs(song, songStartTick(song) ?? 0)
+      : null
+  useEffect(() => {
+    if (!song || !track || !playing || suspended || songOrigin === null) return
+    const loop = songLoop(song)
+    return playTrack(track, {
+      at: songOrigin,
+      offsetMs: 0,
+      loop: loop
+        ? { startMs: ticksToMs(song, loop.start), endMs: ticksToMs(song, loop.end) }
+        : undefined,
+    })
+  }, [song, track, playing, suspended, songOrigin])
   const blocked = usePortraitBlocked()
   useAutoSuspend(playing && !suspended, suspend)
 
   // Lancer ou reprendre, d'un geste du joueur : sur écran tactile, plein écran
   // et paysage verrouillé quand l'appareil le permet.
   const startFight = () => {
-    setFirstWin(!bossBeaten(readProgress(), worldTier))
+    setFirstWin(!practice && !bossBeaten(readProgress(), worldTier))
     void requestLandscape()
+    if (practice) {
+      // Essai : aucun objet de l'inventaire ; le butin des notes agit seul.
+      setLoadout({ scoreBoost: 1 })
+      start({
+        perks: NO_BOSS_PERKS,
+        loot: {
+          pool: [],
+          partition: partitionPositions(
+            readStats(),
+            boardPositions([boss.level]),
+            ITEM_RULES.partition.notes,
+          ),
+          revealMs: revealMsFor(inventory, true),
+        },
+      })
+      return
+    }
     const used = consumeArmed(['lamps', 'partition', 'strings', 'beer', 'echo'])
     // Partoche : les cases les plus fragiles du joueur, sur tout le manche du boss.
     const positions = used.includes('partition')
@@ -572,6 +645,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           touch={touch}
           scoreBoost={scoreBoost}
           onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}
+          practice={song ? { title: song.title } : undefined}
           distinctFret={worldTier >= BOSS_RULES.distinctFretFromTier}
           onStart={startFight}
           onHome={onHome}

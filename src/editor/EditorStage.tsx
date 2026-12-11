@@ -1,0 +1,603 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react'
+
+import { Fretboard } from '@/components/game/fretboard'
+import { LootGlyph } from '@/components/game/fretboard/MarkerDot'
+import { createNeckLayout, type NeckLayout } from '@/game/fretboard/geometry'
+import type { BoardProjection } from '@/game/fretboard/projection'
+import { itemInfo } from '@/game/items/catalog'
+import { noteName } from '@/game/music/notes'
+import { pitchClassAt, stringNumber } from '@/game/music/tuning'
+import {
+  barTicks,
+  chordLabel,
+  formatPosition,
+  snapNearest,
+  SONG_FRETS,
+  songLoop,
+  SONG_PPQ,
+  type BossSong,
+  type Position,
+  type SongNote,
+} from '@/game/song'
+import { useElementSize } from '@/hooks/useElementSize'
+
+/** Écart entre le bas du manche (numéros de cases compris) et la ligne de frappe (px). */
+const HIT_GAP = 16
+/** Lignes de subdivision plus serrées que cela (px) : seules mesures et temps restent tracés. */
+const MIN_ROW_PX = 5
+/** Une note passée reste éclairée sur le manche, le temps d'un éclair, pendant la lecture (ms). */
+const FLASH_MS = 260
+/** Part de la hauteur de la vue que peut prendre le manche. */
+const BOARD_SHARE = 0.34
+
+export interface EditorStageProps {
+  song: BossSong
+  /** Instant à la ligne de frappe (ticks) : le curseur, ou la tête de lecture. */
+  now: number
+  playing: boolean
+  /** Pas de la grille (ticks). */
+  step: number
+  /** Échelle du temps : pixels par noire. */
+  pxPerBeat: number
+  /** Note de la ligne du curseur (sélection). */
+  activeId: number | null
+  /** Clic dans les couloirs : le curseur va à cette ligne. */
+  onSeek: (tick: number) => void
+  /** Clic sur une case du manche : la note de la ligne s'y pose. */
+  onPick: (position: Position) => void
+  /** Molette sur la vue (défilement, zoom avec Ctrl). */
+  onWheel: (event: WheelEvent) => void
+  /** Petit clavier, posé au bas de la vue. */
+  piano?: ReactNode
+}
+
+/**
+ * Vue du haut de l'éditeur : le manche, et sous lui les couloirs des cases
+ * où montent les notes, rayés des lignes de la grille (mesures, temps,
+ * subdivisions). La ligne de frappe, juste sous le manche, est l'instant
+ * présent : les notes à venir l'attendent plus bas, et celle de la ligne du
+ * curseur s'allume aussi sur sa case.
+ */
+export function EditorStage({
+  song,
+  now,
+  playing,
+  step,
+  pxPerBeat,
+  activeId,
+  onSeek,
+  onPick,
+  onWheel,
+  piano,
+}: EditorStageProps) {
+  const layout = useMemo(() => createNeckLayout(), [])
+  const [stageRef, stage] = useElementSize<HTMLDivElement>()
+  const pianoRef = useRef<HTMLDivElement>(null)
+  const aspect = layout.viewBox.width / layout.viewBox.height
+  const boardMax = stage.height > 0 ? Math.floor(stage.height * BOARD_SHARE * aspect) : 0
+
+  // Molette : écouteur natif, pour pouvoir empêcher le zoom du navigateur (Ctrl).
+  const wheel = useRef(onWheel)
+  useEffect(() => {
+    wheel.current = onWheel
+  })
+  useEffect(() => {
+    const element = stageRef.current
+    if (!element) return
+    const listener = (event: WheelEvent) => {
+      event.preventDefault()
+      wheel.current(event)
+    }
+    element.addEventListener('wheel', listener, { passive: false })
+    return () => element.removeEventListener('wheel', listener)
+  }, [stageRef])
+
+  const floorRef = piano ? pianoRef : stageRef
+  const overlay = useCallback(
+    (projection: BoardProjection) => (
+      <LanesLayer
+        song={song}
+        now={now}
+        playing={playing}
+        step={step}
+        pxPerBeat={pxPerBeat}
+        activeId={activeId}
+        layout={layout}
+        projection={projection}
+        floorRef={floorRef}
+        floorKey={`${stage.width}x${stage.height}:${piano ? 1 : 0}`}
+        onSeek={onSeek}
+        onPick={onPick}
+      />
+    ),
+    [
+      song,
+      now,
+      playing,
+      step,
+      pxPerBeat,
+      activeId,
+      layout,
+      floorRef,
+      stage.width,
+      stage.height,
+      piano,
+      onSeek,
+      onPick,
+    ],
+  )
+
+  return (
+    <div
+      ref={stageRef}
+      data-slot="editor-stage"
+      className="relative min-h-0 flex-1 overflow-hidden select-none"
+    >
+      <div className="absolute inset-x-0 top-0 flex justify-center px-32 pt-3">
+        <div
+          data-slot="editor-board"
+          className="relative w-full"
+          style={{ maxWidth: boardMax > 0 ? `min(72rem, ${boardMax}px)` : '72rem' }}
+        >
+          <Fretboard layout={layout} marker={null} overlay={overlay} />
+        </div>
+      </div>
+      {piano && (
+        <div
+          ref={pianoRef}
+          data-slot="editor-piano"
+          className="absolute inset-x-0 bottom-0 flex justify-center border-t bg-background/85 px-4 pt-2 pb-3 backdrop-blur-sm"
+        >
+          <div className="w-full max-w-md">{piano}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface LanesLayerProps {
+  song: BossSong
+  now: number
+  playing: boolean
+  step: number
+  pxPerBeat: number
+  activeId: number | null
+  layout: NeckLayout
+  projection: BoardProjection
+  /** Élément dont le bord haut (piano) ou bas (vue) borne les couloirs. */
+  floorRef: RefObject<HTMLElement | null>
+  /** Change quand la vue ou le piano changent de taille : les bornes se remesurent. */
+  floorKey: string
+  onSeek: (tick: number) => void
+  onPick: (position: Position) => void
+}
+
+function LanesLayer({
+  song,
+  now,
+  playing,
+  step,
+  pxPerBeat,
+  activeId,
+  layout,
+  projection,
+  floorRef,
+  floorKey,
+  onSeek,
+  onPick,
+}: LanesLayerProps) {
+  const svgRef = useRef<SVGSVGElement>(null)
+  const [bottom, setBottom] = useState(0)
+  useLayoutEffect(() => {
+    const measure = () => {
+      const svg = svgRef.current
+      const floor = floorRef.current
+      if (!svg || !floor) return
+      const origin = svg.getBoundingClientRect().top
+      const box = floor.getBoundingClientRect()
+      const piano = floor.dataset.slot === 'editor-piano'
+      setBottom((piano ? box.top : box.bottom) - origin)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [floorRef, floorKey, projection.width, projection.height])
+
+  const r = Math.max(7, layout.markerRadius * projection.pxPerMm)
+  const y0 = projection.height + HIT_GAP
+  const pxPerTick = pxPerBeat / SONG_PPQ
+  const yOf = (tick: number) => y0 + (tick - now) * pxPerTick
+  const xOfFret = (fret: number) => projection.toPx({ x: layout.fretCenterX(fret), y: 0 }).x
+  const x0 = projection.toPx({ x: layout.nut.x1, y: 0 }).x
+  const x1 = projection.toPx({ x: layout.frets.at(-1)?.x ?? layout.nut.x1, y: 0 }).x
+  const from = now - (r * 2) / pxPerTick
+  const to = now + Math.max(0, bottom - y0) / pxPerTick
+  const visible = (tick: number, length = 0) => tick + length >= from && tick <= to
+  const clipTop = y0 - r * 1.7
+  const clipId = 'editor-lanes-clip'
+
+  // Lignes de la grille : mesures, temps, puis subdivisions, tant qu'elles restent lisibles.
+  const bar = barTicks(song)
+  const rows = useMemo(() => {
+    const lines = new Map<number, 'bar' | 'beat' | 'sub'>()
+    const add = (unit: number, kind: 'bar' | 'beat' | 'sub') => {
+      if (unit * pxPerTick < MIN_ROW_PX && kind !== 'bar') return
+      for (let t = Math.max(0, Math.ceil(from / unit) * unit); t <= to; t += unit) {
+        if (!lines.has(t)) lines.set(t, kind)
+      }
+    }
+    add(bar, 'bar')
+    if (step <= SONG_PPQ) add(SONG_PPQ, 'beat')
+    add(step, 'sub')
+    return [...lines]
+  }, [bar, step, from, to, pxPerTick])
+
+  const loop = songLoop(song)
+  const backing = song.backing
+  const chords = (backing?.chords ?? []).filter((c) => visible(c.tick, c.endTick - c.tick))
+  const texts = [
+    ...(backing?.markers ?? [])
+      .filter((m) => !/^loop_(start|end)$/i.test(m.text))
+      .map((m) => ({ ...m, kind: 'marker' as const })),
+    ...(backing?.keys ?? []).map((k) => ({ ...k, kind: 'key' as const })),
+  ].filter((t) => visible(t.tick))
+  const notes = song.notes.filter((note) => visible(note.tick, note.holdTicks ?? 0))
+
+  // Sur le manche : la note de la ligne (à l'arrêt), ou celles qui viennent de
+  // passer la ligne de frappe (en lecture), le temps d'un éclair.
+  const flashTicks = (FLASH_MS / 60_000) * song.bpm * SONG_PPQ
+  const onNeck = song.notes.flatMap((note) => {
+    if (!playing) return note.tick === now ? [{ note, glow: 1 }] : []
+    const since = now - note.tick
+    const held = since >= 0 && since <= (note.holdTicks ?? 0)
+    if (held) return [{ note, glow: 1 }]
+    const after = since - (note.holdTicks ?? 0)
+    return after >= 0 && after < flashTicks ? [{ note, glow: 1 - after / flashTicks }] : []
+  })
+
+  const seekFrom = (clientY: number) => {
+    const top = svgRef.current?.getBoundingClientRect().top ?? 0
+    const y = clientY - top
+    onSeek(Math.max(0, snapNearest(now + (y - y0) / pxPerTick, step)))
+  }
+
+  return (
+    <svg
+      ref={svgRef}
+      data-slot="editor-lanes"
+      className="absolute inset-0 overflow-visible"
+      width={projection.width}
+      height={projection.height}
+    >
+      <defs>
+        <clipPath id={clipId}>
+          <rect x={-10_000} y={clipTop} width={20_000} height={Math.max(0, bottom - clipTop)} />
+        </clipPath>
+      </defs>
+
+      {/* Zone cliquable des couloirs : le curseur va à la ligne visée. */}
+      {!playing && bottom > y0 && (
+        <rect
+          data-slot="editor-lanes-hit"
+          x={x0}
+          y={y0 - r}
+          width={Math.max(0, x1 - x0)}
+          height={bottom - y0 + r}
+          fill="transparent"
+          style={{ pointerEvents: 'auto', cursor: 'row-resize' }}
+          onPointerDown={(event) => seekFrom(event.clientY)}
+        />
+      )}
+
+      <g clipPath={`url(#${clipId})`} className="pointer-events-none">
+        {/* Couloirs : un par case, à l'aplomb de son milieu. */}
+        {Array.from({ length: SONG_FRETS.max - SONG_FRETS.min + 1 }, (_, i) => {
+          const x = xOfFret(SONG_FRETS.min + i)
+          return (
+            <line
+              key={i}
+              x1={x}
+              x2={x}
+              y1={y0}
+              y2={bottom}
+              stroke="var(--foreground)"
+              strokeOpacity={0.07}
+              strokeWidth={r * 1.6}
+            />
+          )
+        })}
+
+        {/* Lignes de la grille. */}
+        {rows.map(([tick, kind]) => {
+          const y = yOf(tick)
+          return (
+            <g key={tick} data-row={kind}>
+              <line
+                x1={x0}
+                x2={x1}
+                y1={y}
+                y2={y}
+                stroke="var(--foreground)"
+                strokeOpacity={kind === 'bar' ? 0.38 : kind === 'beat' ? 0.17 : 0.08}
+                strokeWidth={kind === 'bar' ? 1.5 : 1}
+              />
+              {kind === 'bar' && (
+                <text
+                  x={x1 + 10}
+                  y={y + 4}
+                  fontSize={11}
+                  className="fill-muted-foreground font-mono tabular-nums"
+                >
+                  {Math.round(tick / bar) + 1}
+                </text>
+              )}
+            </g>
+          )
+        })}
+
+        {/* Grille d'accords du MIDI : un filet à gauche, le nom à son départ. */}
+        {chords.map((chord, i) => {
+          const top = Math.max(yOf(chord.tick), clipTop)
+          return (
+            <g key={chord.tick} data-slot="editor-chord">
+              <line
+                x1={x0 - 8}
+                x2={x0 - 8}
+                y1={top + 2}
+                y2={yOf(chord.endTick) - 2}
+                stroke="var(--triad)"
+                strokeOpacity={i % 2 === 0 ? 0.55 : 0.3}
+                strokeWidth={3}
+                strokeLinecap="round"
+              />
+              {chord.tick >= from && (
+                <text
+                  x={x0 - 16}
+                  y={yOf(chord.tick) + 4}
+                  textAnchor="end"
+                  fontSize={12}
+                  fontWeight={600}
+                  className="fill-foreground"
+                >
+                  {chordLabel(chord)}
+                </text>
+              )}
+            </g>
+          )
+        })}
+
+        {/* Sections et gammes du MIDI. */}
+        {texts.map((text) => (
+          <text
+            key={`${text.kind}-${text.tick}-${text.text}`}
+            x={x0 - 16}
+            y={yOf(text.tick) + (text.kind === 'key' ? 18 : 32)}
+            textAnchor="end"
+            fontSize={10}
+            className="fill-muted-foreground"
+          >
+            {text.kind === 'key' ? `Gamme : ${text.text}` : text.text}
+          </text>
+        ))}
+
+        {/* Boucle : là où le combat reprend tant que le boss tient debout. */}
+        {loop &&
+          (['start', 'end'] as const).map((edge) => {
+            const tick = loop[edge]
+            if (!visible(tick)) return null
+            const y = yOf(tick)
+            return (
+              <g key={edge} data-slot="editor-loop" data-edge={edge}>
+                <line
+                  x1={x0 - 4}
+                  x2={x1 + 4}
+                  y1={y}
+                  y2={y}
+                  stroke="var(--triad)"
+                  strokeWidth={2}
+                  strokeDasharray="6 5"
+                />
+                <text x={x1 + 34} y={y + 4} fontSize={10} className="fill-triad font-medium">
+                  {edge === 'start' ? 'Boucle' : 'Fin de boucle'}
+                </text>
+              </g>
+            )
+          })}
+
+        {/* Notes posées. */}
+        {notes.map((note) => (
+          <LaneNote
+            key={note.id}
+            note={note}
+            x={xOfFret(note.fret)}
+            y={yOf(note.tick)}
+            tailY={note.holdTicks ? yOf(note.tick + note.holdTicks) : null}
+            r={r}
+            active={note.id === activeId}
+            layout={layout}
+          />
+        ))}
+      </g>
+
+      {/* Ligne de frappe : l'instant présent. */}
+      <g data-slot="editor-hit-line" className="pointer-events-none">
+        <line
+          x1={x0 - 4}
+          x2={x1 + 4}
+          y1={y0}
+          y2={y0}
+          stroke={playing ? 'var(--combo)' : 'var(--marker)'}
+          strokeWidth={2}
+          strokeLinecap="round"
+        />
+        <text
+          x={x1 + 10}
+          y={y0 - 8}
+          fontSize={11}
+          className="fill-foreground font-mono tabular-nums"
+        >
+          {formatPosition(song, Math.max(0, Math.round(now)), step)}
+        </text>
+      </g>
+
+      {/* Sur le manche : la note de la ligne, ou celles qui sonnent. */}
+      <g data-slot="editor-neck-notes" className="pointer-events-none">
+        {onNeck.map(({ note, glow }) => {
+          const at = projection.toPx(layout.position(note.stringIndex, note.fret))
+          const tint = note.bonus ? 'var(--assist)' : 'var(--marker)'
+          return (
+            <g key={note.id} opacity={glow}>
+              <circle cx={at.x} cy={at.y} r={r * 2.1} fill={tint} opacity={0.22} />
+              <circle
+                cx={at.x}
+                cy={at.y}
+                r={r}
+                fill={tint}
+                stroke="var(--background)"
+                strokeWidth={r * 0.14}
+              />
+              <text
+                x={at.x}
+                y={at.y + r * 0.38}
+                textAnchor="middle"
+                fontSize={r * 1.0}
+                fontWeight={700}
+                fill="var(--background)"
+              >
+                {noteName(pitchClassAt(layout.tuning, note.stringIndex, note.fret))}
+              </text>
+            </g>
+          )
+        })}
+      </g>
+
+      {/* Cases du manche, cliquables : la note de la ligne s'y pose. */}
+      {!playing && (
+        <g data-slot="editor-neck-picks">
+          {layout.strings.map((string) =>
+            Array.from({ length: SONG_FRETS.max - SONG_FRETS.min + 1 }, (_, i) => {
+              const fret = SONG_FRETS.min + i
+              const at = projection.toPx(layout.position(string.index, fret))
+              const pc = pitchClassAt(layout.tuning, string.index, fret)
+              return (
+                <circle
+                  key={`${string.index}:${fret}`}
+                  data-string={string.index}
+                  data-fret={fret}
+                  cx={at.x}
+                  cy={at.y}
+                  r={r * 1.1}
+                  className="fill-foreground opacity-0 transition-opacity hover:opacity-25"
+                  style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                  onPointerDown={(event) => {
+                    event.preventDefault()
+                    onPick({ stringIndex: string.index, fret })
+                  }}
+                >
+                  <title>{`${noteName(pc)} · corde ${stringNumber(layout.tuning, string.index)}, case ${fret}`}</title>
+                </circle>
+              )
+            }),
+          )}
+        </g>
+      )}
+    </svg>
+  )
+}
+
+/** Une note dans son couloir : point, numéro de corde, nom, maintien et butin. */
+function LaneNote({
+  note,
+  x,
+  y,
+  tailY,
+  r,
+  active,
+  layout,
+}: {
+  note: SongNote
+  x: number
+  y: number
+  tailY: number | null
+  r: number
+  active: boolean
+  layout: NeckLayout
+}) {
+  const bonus = note.bonus === true
+  const tint = bonus ? 'var(--assist)' : 'var(--boss-ghost)'
+  const pc = pitchClassAt(layout.tuning, note.stringIndex, note.fret)
+  return (
+    <g
+      data-slot="editor-note"
+      data-tick={note.tick}
+      data-string={note.stringIndex}
+      data-fret={note.fret}
+      data-bonus={bonus || undefined}
+      data-hold={note.holdTicks || undefined}
+      data-active={active || undefined}
+    >
+      {tailY !== null && (
+        <g data-slot="editor-note-hold">
+          <line
+            x1={x}
+            x2={x}
+            y1={y}
+            y2={tailY}
+            stroke="var(--combo-fire)"
+            strokeOpacity={0.75}
+            strokeWidth={r * 1.7}
+            strokeLinecap="round"
+          />
+          <line
+            x1={x}
+            x2={x}
+            y1={y}
+            y2={tailY}
+            stroke="var(--combo-fire-spark)"
+            strokeOpacity={0.6}
+            strokeWidth={r * 0.5}
+            strokeLinecap="round"
+          />
+        </g>
+      )}
+      {active && (
+        <circle cx={x} cy={y} r={r * 1.6} fill="none" stroke="var(--marker)" strokeWidth={2} />
+      )}
+      <circle cx={x} cy={y} r={r} fill={tint} stroke="var(--background)" strokeWidth={r * 0.14} />
+      <text
+        x={x}
+        y={y + r * 0.38}
+        textAnchor="middle"
+        fontSize={r * 1.05}
+        fontWeight={700}
+        fill="var(--background)"
+      >
+        {stringNumber(layout.tuning, note.stringIndex)}
+      </text>
+      <text
+        x={x + r * 1.45}
+        y={y + 4}
+        fontSize={11}
+        fontWeight={active ? 600 : 500}
+        className={active ? 'fill-foreground' : 'fill-muted-foreground'}
+      >
+        {noteName(pc)}
+      </text>
+      {note.loot && (
+        <g transform={`translate(${x - r * 2.2} ${y})`}>
+          <LootGlyph r={r * 0.85} id={note.loot} />
+          <title>{itemInfo(note.loot).name}</title>
+        </g>
+      )}
+    </g>
+  )
+}

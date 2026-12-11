@@ -15,6 +15,7 @@ import {
   NO_BOSS_LOOT,
   NO_BOSS_PERKS,
   type BossAction,
+  type BossNote,
   type BossLootStock,
   type BossPerks,
   type BossState,
@@ -62,6 +63,12 @@ export interface BossGameOptions {
   levelIndex?: number
   /** Monde dont on affronte le boss : il règle la cadence (palier 4 par défaut). */
   world?: World
+  /**
+   * Partition écrite à la main (éditeur de morceaux) : elle remplace celle que
+   * tire `createBossChart`, au départ `startAt`, selon les règles du monde.
+   * Son butin est celui des notes ; rien ne la retaille en cours de combat.
+   */
+  chart?: (startAt: number, rules: ChartRules) => BossNote[]
 }
 
 /**
@@ -103,6 +110,7 @@ export function useBossGame(options: BossGameOptions = {}) {
   const bossRules = useMemo(() => bossRulesFor(world, speed), [world, speed])
   // Le boss se joue sur tout le manche de son monde, sauf niveau imposé.
   const level = getLevel(options.levelIndex ?? bossLevelIndex(world))
+  const written = options.chart
   const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
   // Butin du combat et allonge de la partition, fixés au départ : une partition
   // retaillée en reprend les mêmes.
@@ -121,6 +129,12 @@ export function useBossGame(options: BossGameOptions = {}) {
         bonusChance,
         loot: loot ? { partition: loot.partition, revealMs: loot.revealMs } : NO_BOSS_LOOT,
       }
+      // Partition écrite à la main : ses notes, et le butin qu'elles portent.
+      if (written) {
+        plan.current = { loot: [], extraLife: 0 }
+        dispatch({ type: 'start', now: t, notes: written(t, rules), perks: armed })
+        return
+      }
       // Butin : réparti au départ sur les notes du boss (voir `planBossLoot`).
       const drops = planBossLoot(rules, bossLootCandidates(armed, loot?.pool ?? []), random)
       // Médiator neuf : la vie qu'il rendra allonge la partition d'autant, qu'il
@@ -137,7 +151,7 @@ export function useBossGame(options: BossGameOptions = {}) {
       })
       dispatch({ type: 'start', now: t, notes, perks: armed })
     },
-    [level, tuning, random, bossRules],
+    [level, tuning, random, bossRules, written],
   )
 
   // Bière ou partoche tombées en butin : les notes pas encore parties se
@@ -146,6 +160,11 @@ export function useBossGame(options: BossGameOptions = {}) {
   const { reshapeDue, phase, suspendedAt, notes: chart, perks: current } = state
   useEffect(() => {
     if (!reshapeDue || phase !== 'playing' || suspendedAt !== null) return
+    // Une partition écrite à la main ne se retaille pas : elle reste telle quelle.
+    if (written) {
+      dispatch({ type: 'reshape', base: chart, notes: chart })
+      return
+    }
     const t = now()
     const notes = createBossChart(
       level,
@@ -161,7 +180,7 @@ export function useBossGame(options: BossGameOptions = {}) {
       },
     )
     dispatch({ type: 'reshape', base: chart, notes })
-  }, [reshapeDue, phase, suspendedAt, chart, current, level, tuning, random, bossRules])
+  }, [reshapeDue, phase, suspendedAt, chart, current, level, tuning, random, bossRules, written])
 
   const press = useCallback((pc: PitchClass) => dispatch({ type: 'press', pc, at: now() }), [])
   const release = useCallback((pc: PitchClass) => dispatch({ type: 'release', pc, at: now() }), [])
