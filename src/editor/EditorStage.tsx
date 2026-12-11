@@ -31,8 +31,14 @@ import {
 import { useElementSize } from '@/hooks/useElementSize'
 import { cn } from '@/lib/utils'
 
-/** Écart entre le bas du manche (numéros de cases compris) et la ligne de frappe (px). */
+/** Écart entre le bas du manche (numéros de cases compris) et le haut des couloirs (px). */
 const HIT_GAP = 16
+/**
+ * Lignes de la grille gardées au-dessus de la ligne de frappe, pour voir ce
+ * qui vient de passer ; bornées en pixels pour rester lisibles à toutes les
+ * échelles, et pour laisser l'essentiel de la vue à ce qui vient.
+ */
+const PAST = { rows: 3, minPx: 36, maxShare: 0.5 } as const
 /** Lignes de subdivision plus serrées que cela (px) : seules mesures et temps restent tracés. */
 const MIN_ROW_PX = 5
 /** Une note passée reste éclairée sur le manche, le temps d'un éclair, pendant la lecture (ms). */
@@ -82,9 +88,10 @@ export interface EditorStageProps {
 /**
  * Vue du haut de l'éditeur : le manche, et sous lui les couloirs des cases
  * où montent les notes, rayés des lignes de la grille (mesures, temps,
- * subdivisions). La ligne de frappe, juste sous le manche, est l'instant
- * présent : les notes à venir l'attendent plus bas, et celle de la ligne du
- * curseur s'allume aussi sur sa case.
+ * subdivisions). La ligne de frappe, trois lignes de grille sous le haut des
+ * couloirs, est l'instant présent : les notes à venir l'attendent plus bas,
+ * celles qui viennent de passer s'estompent au-dessus, et celle de la ligne
+ * du curseur s'allume aussi sur sa case.
  */
 export function EditorStage({
   song,
@@ -295,16 +302,22 @@ function LanesLayer({
   }, [floorRef, floorKey, projection.width, projection.height])
 
   const r = Math.max(7, layout.markerRadius * projection.pxPerMm)
-  const y0 = projection.height + HIT_GAP
   const pxPerTick = pxPerBeat / SONG_PPQ
+  // Haut des couloirs, puis ligne de frappe, quelques lignes plus bas.
+  const lanesTop = projection.height + HIT_GAP
+  const past = Math.min(
+    Math.max(PAST.minPx, (bottom - lanesTop) * PAST.maxShare),
+    Math.max(PAST.minPx, PAST.rows * step * pxPerTick),
+  )
+  const y0 = lanesTop + past
   const yOf = (tick: number) => y0 + (tick - now) * pxPerTick
   const xOfFret = (fret: number) => projection.toPx({ x: layout.fretCenterX(fret), y: 0 }).x
   const x0 = projection.toPx({ x: layout.nut.x1, y: 0 }).x
   const x1 = projection.toPx({ x: layout.frets.at(-1)?.x ?? layout.nut.x1, y: 0 }).x
-  const from = now - (r * 2) / pxPerTick
+  const from = now - (past + r * 2) / pxPerTick
   const to = now + Math.max(0, bottom - y0) / pxPerTick
   const visible = (tick: number, length = 0) => tick + length >= from && tick <= to
-  const clipTop = y0 - r * 1.7
+  const clipTop = lanesTop - r * 1.7
   const clipId = 'editor-lanes-clip'
 
   // Lignes de la grille : mesures, temps, puis subdivisions, tant qu'elles restent lisibles.
@@ -386,13 +399,13 @@ function LanesLayer({
       </defs>
 
       {/* Zone cliquable des couloirs : le curseur va à la ligne visée. */}
-      {!playing && bottom > y0 && (
+      {!playing && bottom > lanesTop && (
         <rect
           data-slot="editor-lanes-hit"
           x={x0}
-          y={y0 - r}
+          y={lanesTop - r}
           width={Math.max(0, x1 - x0)}
-          height={bottom - y0 + r}
+          height={bottom - lanesTop + r}
           fill="transparent"
           style={{ pointerEvents: 'auto', cursor: dragging ? 'crosshair' : 'row-resize' }}
           onPointerDown={(event) => {
@@ -443,6 +456,17 @@ function LanesLayer({
       )}
 
       <g clipPath={`url(#${clipId})`} className="pointer-events-none">
+        {/* Ce qui vient de passer, au-dessus de la ligne de frappe. */}
+        <rect
+          data-slot="editor-past"
+          x={x0}
+          y={lanesTop}
+          width={Math.max(0, x1 - x0)}
+          height={past}
+          fill="var(--foreground)"
+          fillOpacity={0.025}
+        />
+
         {/* Couloirs : un par case, à l'aplomb de son milieu. */}
         {Array.from({ length: SONG_FRETS.max - SONG_FRETS.min + 1 }, (_, i) => {
           const x = xOfFret(SONG_FRETS.min + i)
@@ -451,7 +475,7 @@ function LanesLayer({
               key={i}
               x1={x}
               x2={x}
-              y1={y0}
+              y1={lanesTop}
               y2={bottom}
               stroke="var(--foreground)"
               strokeOpacity={0.07}
@@ -491,6 +515,11 @@ function LanesLayer({
         {/* Grille d'accords du MIDI : un filet à gauche, le nom à son départ. */}
         {chords.map((chord, i) => {
           const top = Math.max(yOf(chord.tick), clipTop)
+          // Nommé à son départ ; l'accord en cours le reste à la ligne de frappe.
+          const current = chord.tick <= now && yOf(chord.endTick) > y0 + 14
+          const labelY = current ? y0 : yOf(chord.tick)
+          const labelled =
+            current || (labelY >= lanesTop && labelY <= bottom && yOf(chord.endTick) > labelY + 14)
           return (
             <g key={chord.tick} data-slot="editor-chord">
               <line
@@ -503,15 +532,14 @@ function LanesLayer({
                 strokeWidth={3}
                 strokeLinecap="round"
               />
-              {/* L'accord en cours reste nommé à la ligne de frappe. */}
-              {yOf(chord.endTick) > y0 + 14 && (
+              {labelled && (
                 <text
                   x={x0 - 16}
-                  y={Math.max(yOf(chord.tick), y0) + 4}
+                  y={labelY + 4}
                   textAnchor="end"
                   fontSize={12}
                   fontWeight={600}
-                  className="fill-foreground"
+                  className={current ? 'fill-foreground' : 'fill-muted-foreground'}
                 >
                   {chordLabel(chord)}
                 </text>
@@ -569,6 +597,7 @@ function LanesLayer({
             r={r}
             active={note.id === activeId}
             selected={isSelected(note.id)}
+            past={note.tick + (note.holdTicks ?? 0) < now}
             layout={layout}
           />
         ))}
@@ -686,6 +715,7 @@ function LaneNote({
   r,
   active,
   selected,
+  past,
   layout,
 }: {
   note: SongNote
@@ -695,6 +725,8 @@ function LaneNote({
   r: number
   active: boolean
   selected: boolean
+  /** Passée la ligne de frappe : estompée. */
+  past: boolean
   layout: NeckLayout
 }) {
   const bonus = note.bonus === true
@@ -710,6 +742,8 @@ function LaneNote({
       data-hold={note.holdTicks || undefined}
       data-active={active || undefined}
       data-selected={selected || undefined}
+      data-past={past || undefined}
+      opacity={past && !selected ? 0.45 : 1}
     >
       {tailY !== null && (
         <g data-slot="editor-note-hold">
