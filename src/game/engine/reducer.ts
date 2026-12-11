@@ -6,7 +6,7 @@ import {
   SCALE_RULES,
   TRIAD_RULES,
 } from '@/game/config'
-import { getLevel } from '@/game/levels/levels'
+import { getLevel, type LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { shouldOfferAssist } from './assist'
 import { heroFactor } from './hero'
@@ -26,10 +26,17 @@ import {
 import { applyLoot } from './loot'
 import { inDanger } from './danger'
 
-export function createInitialState(levelIndex = 0): GameState {
+/**
+ * État de départ sur le niveau `levelIndex` (index dans `LEVELS`), ou sur
+ * `level`, un niveau hors du monde (l'arcade, voir `@/game/arcade`).
+ */
+export function createInitialState(
+  levelIndex = 0,
+  level: LevelConfig = getLevel(levelIndex),
+): GameState {
   return {
     levelIndex,
-    level: getLevel(levelIndex),
+    level,
     phase: 'ready',
     challenge: null,
     challengeShownAt: null,
@@ -141,8 +148,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     // Le niveau porté par l'état est conservé (`load` seul en change).
     case 'prepare':
       return {
-        ...createInitialState(state.levelIndex),
-        level: state.level,
+        ...createInitialState(state.levelIndex, state.level),
         phase: 'starting',
         startingAt: action.now,
         perks: action.perks ?? NO_PERKS,
@@ -150,8 +156,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case 'start':
       return {
-        ...createInitialState(state.levelIndex),
-        level: state.level,
+        ...createInitialState(state.levelIndex, state.level),
         phase: 'playing',
         locked: false,
         challenge: action.challenge,

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { Backpack, ChartColumn, GraduationCap, Play, Settings } from 'lucide-react'
+import { Backpack, ChartColumn, GraduationCap, Joystick, Play, Settings } from 'lucide-react'
 
 import neckslayerLogo from '@/assets/neckslayer-logo.webp'
 import { CoinBalance } from '@/components/game/coins'
@@ -10,6 +10,8 @@ import { useTapBurst } from '@/hooks/useTapBurst'
 
 export interface HomeScreenProps {
   onPlay: () => void
+  /** Arcade : une partie rapide d'une minute, calée sur le temps de réaction moyen du joueur. */
+  onArcade: () => void
   /** Entraînement : le prologue de l'initiation (clavier, puis notes naturelles corde par corde). */
   onTraining: () => void
   onInventory: () => void
@@ -17,11 +19,9 @@ export interface HomeScreenProps {
   onSettings: () => void
 }
 
-/**
- * Écran d'accueil : jouer, ouvrir l'inventaire pour acheter et activer des
- * objets avec les pièces gagnées, ou les statistiques pour voir sa progression
- * sur le manche. Le solde et les objets actifs y sont rappelés.
- */
+/** Bouton du menu : sur écran bas, trois par ligne (deux écarts de `gap-2` à partager). */
+const BUTTON = 'short:flex-1 short:basis-[calc((100%-1rem)/3)]'
+
 /** Pièces offertes par le raccourci de test caché du titre. */
 const TEST_COINS = 1_000_000
 
@@ -29,8 +29,15 @@ const TEST_COINS = 1_000_000
 const grantTestCoins = () =>
   updateWallet((state) => ({ ...state, balance: state.balance + TEST_COINS }))
 
+/**
+ * Écran d'accueil : jouer (le monde, ou une partie d'arcade d'une minute),
+ * ouvrir l'inventaire pour acheter et activer des objets avec les pièces
+ * gagnées, ou les statistiques pour voir sa progression sur le manche. Le
+ * solde et les objets actifs y sont rappelés.
+ */
 export function HomeScreen({
   onPlay,
+  onArcade,
   onTraining,
   onInventory,
   onStats,
@@ -63,28 +70,32 @@ export function HomeScreen({
       </header>
       {/* En colonne, chaque bouton garde sa hauteur (`lg`, 40 px) ; `flex-1` ne
           répartit la largeur que lorsqu'ils sont côte à côte, sur écran bas, où
-          un téléphone trop étroit pour les cinq les replie sur deux lignes. */}
+          les six se rangent par trois, sur deux lignes égales (`BUTTON`). */}
       <nav
         aria-label="Menu principal"
         className="flex w-full max-w-xs flex-col gap-3 short:max-w-3xl short:flex-row short:flex-wrap short:justify-center short:gap-2"
       >
-        <Button size="lg" className="short:flex-1" autoFocus onClick={onPlay}>
+        <Button size="lg" className={BUTTON} autoFocus onClick={onPlay}>
           <Play aria-hidden />
           Jouer
         </Button>
-        <Button size="lg" variant="outline" className="short:flex-1" onClick={onTraining}>
+        <Button size="lg" variant="outline" className={BUTTON} onClick={onArcade}>
+          <Joystick aria-hidden />
+          Arcade
+        </Button>
+        <Button size="lg" variant="outline" className={BUTTON} onClick={onTraining}>
           <GraduationCap aria-hidden />
           Entraînement
         </Button>
-        <Button size="lg" variant="outline" className="short:flex-1" onClick={onInventory}>
+        <Button size="lg" variant="outline" className={BUTTON} onClick={onInventory}>
           <Backpack aria-hidden />
           Inventaire
         </Button>
-        <Button size="lg" variant="outline" className="short:flex-1" onClick={onStats}>
+        <Button size="lg" variant="outline" className={BUTTON} onClick={onStats}>
           <ChartColumn aria-hidden />
           Statistiques
         </Button>
-        <Button size="lg" variant="outline" className="short:flex-1" onClick={onSettings}>
+        <Button size="lg" variant="outline" className={BUTTON} onClick={onSettings}>
           <Settings aria-hidden />
           Réglages
         </Button>

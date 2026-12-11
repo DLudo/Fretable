@@ -6,6 +6,7 @@ export {
   masteryMap,
   masteryOf,
   partitionPositions,
+  playerPace,
   positionKey,
   recordAnswer,
   summarize,
@@ -17,6 +18,7 @@ export {
   type GameRecord,
   type Mastery,
   type MasteryLevel,
+  type PlayerPace,
   type RecordedAnswer,
   type StatsSummary,
 } from './mastery'
