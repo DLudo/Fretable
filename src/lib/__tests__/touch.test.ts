@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { isPhone, isTouchDevice } from '@/lib/touch'
+import { isHandheld, isPhone, isTouchDevice } from '@/lib/touch'
 
 /** Navigateur simulé : pointeur tactile ou non, points de contact, agent utilisateur. */
 function browser({
@@ -70,5 +70,29 @@ describe('téléphone ou tablette', () => {
       height: 1280,
     })
     expect(isPhone()).toBe(false)
+  })
+})
+
+describe('appareil de poche', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('garde pour ordinateur un écran tactile ou un stylet de bureau', () => {
+    browser({
+      coarse: true,
+      touchPoints: 10,
+      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+    })
+    expect(isHandheld()).toBe(false)
+    browser({ userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
+    expect(isHandheld()).toBe(false)
+  })
+
+  it('reconnaît téléphones et tablettes, iPad compris', () => {
+    browser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148' })
+    expect(isHandheld()).toBe(true)
+    browser({ userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-X710) Chrome/126.0 Safari/537.36' })
+    expect(isHandheld()).toBe(true)
+    browser({ touchPoints: 5, userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
+    expect(isHandheld()).toBe(true)
   })
 })

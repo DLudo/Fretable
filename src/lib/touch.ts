@@ -66,6 +66,21 @@ export function isPhone(): boolean {
   return width > 0 && height > 0 && Math.min(width, height) < 600
 }
 
+/**
+ * Un téléphone ou une tablette, d'après le navigateur seul : son agent, ou
+ * l'iPad qui se présente en Mac mais annonce plusieurs points de contact. Plus
+ * strict qu'`isTouchDevice` : un ordinateur à écran tactile, ou dont un pilote
+ * (tablette graphique, stylet) annonce des points de contact, n'en est pas un.
+ */
+export function isHandheld(): boolean {
+  if (typeof navigator === 'undefined') return false
+  const hints = (navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData
+  if (hints?.mobile === true) return true
+  const agent = navigator.userAgent ?? ''
+  if (MOBILE_AGENT.test(agent)) return true
+  return /Macintosh/i.test(agent) && (navigator.maxTouchPoints ?? 0) > 1
+}
+
 /** `isTouchDevice`, suivi : passe à vrai au premier toucher, ou quand un écran tactile se branche. */
 export function useTouchDevice(): boolean {
   return useSyncExternalStore(subscribe, isTouchDevice, () => false)

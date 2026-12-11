@@ -35,10 +35,14 @@ import {
 } from '@/game/progress'
 
 const EffectsLab = lazy(() => import('@/lab/EffectsLab'))
+const SongEditor = lazy(() => import('@/editor/SongEditor'))
 
 // `?lab` en développement ; `#lab` là où la chaîne de requête n'est pas transmise (page publiée).
 const isLab =
   new URLSearchParams(window.location.search).has('lab') || window.location.hash === '#lab'
+// `?editor` / `#editor` : l'éditeur de morceaux de boss (outil de bureau, comme le lab).
+const isEditor =
+  new URLSearchParams(window.location.search).has('editor') || window.location.hash === '#editor'
 // `?boss` / `#boss` : ouvre directement le boss final (testeurs).
 const startsInBoss =
   new URLSearchParams(window.location.search).has('boss') || window.location.hash === '#boss'
@@ -170,6 +174,14 @@ export default function App() {
     return (
       <Suspense fallback={null}>
         <EffectsLab />
+        <GrainOverlay />
+      </Suspense>
+    )
+  }
+  if (isEditor) {
+    return (
+      <Suspense fallback={null}>
+        <SongEditor />
         <GrainOverlay />
       </Suspense>
     )

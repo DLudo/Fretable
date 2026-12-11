@@ -146,16 +146,19 @@ export function KeyboardMap({ onTouch = false }: { onTouch?: boolean }) {
 export function HomeAction({
   onHome,
   variant = 'ghost',
+  label = 'Retour à l’accueil',
   className,
 }: {
   onHome: () => void
   variant?: 'ghost' | 'outline'
+  /** Libellé, quand le retour mène ailleurs qu'à l'accueil (l'éditeur de morceaux). */
+  label?: string
   className?: string
 }) {
   return (
     <Button variant={variant} className={cn('w-full', className)} onClick={blurThen(onHome)}>
       <House aria-hidden />
-      Retour à l’accueil
+      {label}
     </Button>
   )
 }

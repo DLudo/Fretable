@@ -1,4 +1,10 @@
-export { blockedByHold, bossChartLength, createBossChart, type BossChartOptions } from './chart'
+export {
+  blockedByHold,
+  bossChartLength,
+  createBossChart,
+  type BossChartOptions,
+  type ChartRules,
+} from './chart'
 export { bossComboTier, bossMultiplier, type BossComboTier } from './combo'
 export { bossInCriticalDanger, bossInDanger } from './danger'
 export { ghostProgress, lerpPoint } from './lanes'
