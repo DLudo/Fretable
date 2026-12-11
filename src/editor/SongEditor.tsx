@@ -47,6 +47,7 @@ import {
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { isHandheld } from '@/lib/touch'
 import { clearAudio, saveAudio } from './audio-store'
+import { BossSpeedControl } from './BossSpeedControl'
 import { ZOOM } from './config'
 import { EditorControls, type ZoneState } from './EditorControls'
 import { EditorStage, type SelectMode } from './EditorStage'
@@ -548,7 +549,9 @@ function Editor() {
             Jeu
           </a>
         </Button>
-        <h1 className="text-sm font-semibold whitespace-nowrap">Éditeur de morceaux</h1>
+        <h1 className="hidden text-sm font-semibold whitespace-nowrap xl:block">
+          Éditeur de morceaux
+        </h1>
         <input
           aria-label="Titre du morceau"
           value={song.title}
@@ -560,7 +563,7 @@ function Editor() {
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
           }}
-          className="h-8 w-64 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="h-8 w-40 min-w-0 rounded-md border bg-background px-2 text-sm outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 xl:w-56"
         />
         <label className="flex items-center gap-2 text-sm text-muted-foreground">
           <Skull className="size-4" aria-hidden />
@@ -572,7 +575,7 @@ function Editor() {
               change((s) => ({ ...s, worldId }))
               event.currentTarget.blur()
             }}
-            className="h-8 rounded-md border bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            className="h-8 max-w-44 rounded-md border bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 xl:max-w-56"
           >
             {WORLDS.map((w) => (
               <option key={w.id} value={w.id}>
@@ -617,25 +620,30 @@ function Editor() {
           <Button
             size="sm"
             variant="ghost"
+            aria-label="Importer un morceau"
+            title="Importer un morceau (.neckslayer.json)"
             onClick={(event) => {
               event.currentTarget.blur()
               importInput.current?.click()
             }}
           >
             <Upload />
-            Importer
+            <span className="hidden xl:inline">Importer</span>
           </Button>
           <Button
             size="sm"
             variant="ghost"
+            aria-label="Exporter le morceau"
+            title="Exporter le morceau (.neckslayer.json)"
             onClick={(event) => {
               event.currentTarget.blur()
               exportSong()
             }}
           >
             <Download />
-            Exporter
+            <span className="hidden xl:inline">Exporter</span>
           </Button>
+          <BossSpeedControl className="ml-2" />
           <Button
             size="sm"
             className="ml-2"
@@ -771,6 +779,7 @@ function ResetButton({ onReset }: { onReset: () => void }) {
     <Button
       size="sm"
       variant={armed ? 'destructive' : 'ghost'}
+      aria-label={armed ? 'Confirmer la remise à zéro' : 'Tout réinitialiser'}
       title="Efface notes, titre, MIDI et bande audio. Ctrl Z rend le morceau, mais la bande audio sera à déposer à nouveau."
       onClick={(event) => {
         event.currentTarget.blur()
@@ -780,7 +789,7 @@ function ResetButton({ onReset }: { onReset: () => void }) {
       }}
     >
       <RotateCcw />
-      {armed ? 'Confirmer la remise à zéro' : 'Tout réinitialiser'}
+      {armed ? 'Confirmer ?' : <span className="hidden 2xl:inline">Tout réinitialiser</span>}
     </Button>
   )
 }
