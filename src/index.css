@@ -103,6 +103,26 @@
 }
 
 /*
+ * Décor des parties (`game-backdrop`, voir `src/components/game/backdrop.ts`) :
+ * le marais brumeux, en `cover`, peint comme fond de la racine de l'écran de
+ * jeu, donc derrière tout le reste. Ses 40 % d'opacité viennent d'un voile de
+ * la couleur du fond (60 %) posé dans le même `background` : rendu identique à
+ * `opacity: 0.4` sur le fond du jeu, mais en une seule peinture, sans calque
+ * transparent plein écran à composer à chaque image ni `will-change`.
+ */
+.game-backdrop {
+  --game-backdrop-opacity: 40%;
+  --game-backdrop-veil: color-mix(
+    in srgb,
+    var(--background) calc(100% - var(--game-backdrop-opacity)),
+    transparent
+  );
+  background:
+    linear-gradient(var(--game-backdrop-veil), var(--game-backdrop-veil)),
+    url('./assets/backdrops/marais.webp') center / cover no-repeat var(--background);
+}
+
+/*
  * Liseré de danger (`DangerGlow` : fin de chrono, dernier cœur, vie basse) : une vignette rouge peinte une
  * fois (ombres intérieures statiques), dont seule l'opacité varie — animation
  * prise en charge par le compositeur, sans repeinture image après image.

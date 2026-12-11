@@ -41,6 +41,7 @@ import type { PitchClass } from '@/game/music/notes'
 import { requestLandscape } from '@/lib/landscape'
 import { cn } from '@/lib/utils'
 import { AssistBanner } from './AssistBanner'
+import { GAME_BACKDROP_CLASS } from './backdrop'
 import { Fretboard, type FretboardGhost } from './fretboard'
 import { NoteNamesLayer } from './fretboard/NoteNamesLayer'
 import { LevelHud } from './hud'
@@ -587,7 +588,7 @@ export function GameScreen({
     <div
       data-slot="game-screen"
       data-hero={state.perks.hero === 'none' ? undefined : state.perks.hero}
-      className={cn('flex h-dvh flex-col overflow-hidden', className)}
+      className={cn(GAME_BACKDROP_CLASS, 'flex h-dvh flex-col overflow-hidden', className)}
     >
       <LevelHud
         state={state}

@@ -48,6 +48,7 @@ import { stringNumber } from '@/game/music/tuning'
 import { requestLandscape } from '@/lib/landscape'
 import { useTouchDevice } from '@/lib/touch'
 import { cn } from '@/lib/utils'
+import { GAME_BACKDROP_CLASS } from '../backdrop'
 import { BossHud } from './BossHud'
 import { BossLayer } from './BossLayer'
 import { BossOverlay } from './BossOverlay'
@@ -499,7 +500,10 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
         : `dans ${launched.ahead} notes`
 
   return (
-    <div data-slot="boss-screen" className={cn('flex h-dvh flex-col overflow-hidden', className)}>
+    <div
+      data-slot="boss-screen"
+      className={cn(GAME_BACKDROP_CLASS, 'flex h-dvh flex-col overflow-hidden', className)}
+    >
       <BossHud
         state={state}
         leading={modeSwitch}
