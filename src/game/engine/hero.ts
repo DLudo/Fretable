@@ -97,7 +97,7 @@ export function createPair(
  * niveau à notes naturelles.
  */
 export function levelPositions(
-  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly'>,
+  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly' | 'notes'>,
   tuning?: Tuning,
 ): FretPosition[] {
   return level.strings.flatMap((stringIndex) =>
@@ -120,7 +120,7 @@ export function heroDraws(perks: Pick<Perks, 'hero'>): boolean {
  * comprise). Nightmares Bearer pèse plus lourd sur ses cases fragiles.
  */
 export function heroPool(
-  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly'>,
+  level: Pick<LevelConfig, 'strings' | 'frets' | 'naturalsOnly' | 'notes'>,
   tuning: Tuning,
   perks: Pick<Perks, 'hero' | 'heroFocus' | 'partition' | 'focus'>,
 ): { positions: FretPosition[]; weights: number[] } {

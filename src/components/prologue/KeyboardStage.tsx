@@ -5,29 +5,22 @@ import { CornerDownLeft } from 'lucide-react'
 import { playMuted, playNote } from '@/audio'
 import { Button } from '@/components/ui/button'
 import { INITIATION_RULES, NOTATION } from '@/game/config'
-import { DEFAULT_FINGERS, FINGER_NAMES, NATURAL_PCS } from '@/game/initiation'
-import { isDefaultBindings, keyLabel, resolveKey } from '@/game/input/keymap'
+import { NATURAL_PCS } from '@/game/initiation'
+import { keyLabel, resolveKey } from '@/game/input/keymap'
 import { readKeyBindings, useKeyBindings } from '@/game/input/store'
 import { noteName, type PitchClass } from '@/game/music/notes'
 import { useElementSize } from '@/hooks/useElementSize'
 import { cn } from '@/lib/utils'
 import { ease } from '@/theme/motion'
 import { KeyImpact } from './KeyImpact'
-import {
-  handShapes,
-  KEY_SIZE,
-  KEYBOARD_KEYS,
-  KEYBOARD_SIZE,
-  type FingerShape,
-} from './keyboard-layout'
+import { KEY_SIZE, KEYBOARD_KEYS, KEYBOARD_SIZE } from './keyboard-layout'
 
 /**
  * Premier écran du prologue. Une description en deux phrases, puis le clavier,
- * les touches des notes en surbrillance et, dessous, les doigts qui les
- * tiennent. « Suivant » efface le reste du clavier : les sept touches se
- * rangent en ligne, chacune coiffant sa note, et le joueur les frappe dans
- * l'ordre, de Do à Si, la touche attendue en focus. La dernière frappée,
- * « Suivant » (ou Entrée) ouvre le manche.
+ * les touches des notes en surbrillance. « Suivant » efface le reste du
+ * clavier : les sept touches se rangent en ligne, chacune coiffant sa note, et
+ * le joueur les frappe dans l'ordre, de Do à Si, la touche attendue en focus.
+ * La dernière frappée, « Suivant » (ou Entrée) ouvre le manche.
  */
 
 /** Une touche de note : sa note, la touche qui la joue, et sa place sur le clavier dessiné (s'il l'a). */
@@ -38,14 +31,8 @@ interface NoteKey {
   cap: (typeof KEYBOARD_KEYS)[number] | null
 }
 
-/** Hauteur de la scène, en unités de touche : clavier, mains et légendes. */
-const STAGE_HEIGHT = 7.5
-/** Haut des doigts, en unités, et longueur du plus long (le majeur). */
-const HANDS_TOP = KEYBOARD_SIZE.height + 0.45
-const FINGER_MAX = 1.3
-const FINGER_WIDTH = 0.56
-const PALM_TOP = HANDS_TOP + FINGER_MAX - 0.15
-const PALM_HEIGHT = 1
+/** Hauteur de la scène, en unités de touche : le clavier et ses marges. */
+const STAGE_HEIGHT = KEYBOARD_SIZE.height + 1.2
 /** Ligne des touches de l'exercice : taille et espacement, en unités. */
 const LINE_KEY = 1.4
 const LINE_GAP = 0.4
@@ -80,8 +67,6 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
       }),
     [bindings],
   )
-  // Les doigts ne se dessinent que sur les touches d'origine : ailleurs, ils tromperaient.
-  const showHands = isDefaultBindings(bindings)
 
   const [mode, setMode] = useState<'intro' | 'drill'>('intro')
   // Touches frappées (dans l'ordre) ; la suivante est en focus.
@@ -171,8 +156,7 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
 
   const introDelay = appearDelay
   const keyboardDelay = appearDelay + (reduceMotion ? 0 : 0.7)
-  const handsDelay = keyboardDelay + (reduceMotion ? 0 : 0.45)
-  const buttonDelay = handsDelay + (reduceMotion ? 0 : 0.5)
+  const buttonDelay = keyboardDelay + (reduceMotion ? 0 : 0.6)
 
   return (
     <div className="flex h-full w-full flex-col items-center gap-4 px-6 pt-[clamp(1.5rem,7vh,4rem)] pb-6 short:gap-2 short:pt-4 short:pb-3">
@@ -224,7 +208,7 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
             className="relative shrink-0"
             style={{ width: stageWidth, height: STAGE_HEIGHT * u }}
           >
-            {/* Le reste du clavier et les mains : ils s'effacent au passage à l'exercice. */}
+            {/* Le reste du clavier : il s'efface au passage à l'exercice. */}
             <AnimatePresence>
               {mode === 'intro' && (
                 <motion.div
@@ -264,7 +248,6 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
                       </span>
                     ))}
                   </motion.div>
-                  {showHands && <Hands u={u} delay={handsDelay} reduceMotion={reduceMotion} />}
                 </motion.div>
               )}
             </AnimatePresence>
@@ -423,132 +406,5 @@ export function KeyboardStage({ appearDelay, onComplete }: KeyboardStageProps): 
         </AnimatePresence>
       </footer>
     </div>
-  )
-}
-
-/** Les deux mains, sous le clavier : les doigts des touches de note ressortent. */
-function Hands({ u, delay, reduceMotion }: { u: number; delay: number; reduceMotion: boolean }) {
-  const fingers = handShapes()
-  const palms = (['left', 'right'] as const).map((hand) => {
-    const xs = fingers.filter((f) => f.hand === hand && f.finger !== 'thumb').map((f) => f.x)
-    return { hand, from: Math.min(...xs) - 0.42, to: Math.max(...xs) + 0.42 }
-  })
-  return (
-    <motion.div
-      aria-hidden
-      data-slot="prologue-hands"
-      className="absolute inset-0"
-      initial={{ opacity: 0, y: reduceMotion ? 0 : 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.7, ease: ease.outQuart }}
-    >
-      {palms.map(({ hand, from, to }) => (
-        <span
-          key={hand}
-          className="absolute rounded-t-[0.35em] rounded-b-[1.1em] border border-foreground/12 bg-foreground/[0.04]"
-          style={{
-            left: from * u,
-            top: PALM_TOP * u,
-            width: (to - from) * u,
-            height: PALM_HEIGHT * u,
-            fontSize: u,
-          }}
-        />
-      ))}
-      {fingers.map((finger) => (
-        <FingerCap
-          key={`${finger.hand}-${finger.finger}`}
-          finger={finger}
-          u={u}
-          // Petit écran : les noms, trop serrés, se répartissent sur deux lignes.
-          stagger={u < 48 && finger.key !== null && rankInHand(fingers, finger) % 2 === 1}
-        />
-      ))}
-      {palms.map(({ hand, from, to }) => (
-        <span
-          key={`${hand}-caption`}
-          className="absolute text-center font-medium tracking-[0.14em] text-muted-foreground/70 uppercase"
-          style={{
-            left: from * u,
-            top: (PALM_TOP + PALM_HEIGHT + 0.12) * u,
-            width: (to - from) * u,
-            fontSize: Math.max(9, 0.19 * u),
-          }}
-        >
-          {hand === 'left' ? 'Main gauche' : 'Main droite'}
-        </span>
-      ))}
-    </motion.div>
-  )
-}
-
-/** Rang d'un doigt parmi ceux de sa main qui tiennent une touche, de gauche à droite. */
-const rankInHand = (fingers: readonly FingerShape[], finger: FingerShape) =>
-  fingers
-    .filter((f) => f.hand === finger.hand && f.key !== null)
-    .sort((a, b) => a.x - b.x)
-    .indexOf(finger)
-
-/** Un doigt : une gélule dressée vers sa touche, son nom dans la paume. */
-function FingerCap({ finger, u, stagger }: { finger: FingerShape; u: number; stagger: boolean }) {
-  const playing = finger.key !== null && finger.key in DEFAULT_FINGERS
-  if (finger.finger === 'thumb') {
-    // Le pouce part du bas de la paume, côté intérieur, et se dresse vers la barre d'espace.
-    const height = FINGER_MAX * finger.length * 1.45
-    const baseY = PALM_TOP + PALM_HEIGHT * 0.92
-    return (
-      <span
-        className="absolute rounded-full border border-foreground/12 bg-foreground/[0.05]"
-        style={{
-          left: (finger.x - FINGER_WIDTH / 2) * u,
-          top: (baseY - height) * u,
-          width: FINGER_WIDTH * u,
-          height: height * u,
-          transform: `rotate(${finger.hand === 'left' ? 38 : -38}deg)`,
-          transformOrigin: '50% 100%',
-        }}
-      />
-    )
-  }
-  const height = FINGER_MAX * finger.length
-  const top = HANDS_TOP + (FINGER_MAX - height)
-  return (
-    <>
-      <span
-        data-finger={finger.finger}
-        className={cn(
-          'absolute rounded-full border',
-          playing
-            ? 'border-foreground/60 bg-foreground/[0.14]'
-            : 'border-foreground/12 bg-foreground/[0.05]',
-        )}
-        style={{
-          left: (finger.x - FINGER_WIDTH / 2) * u,
-          top: top * u,
-          width: FINGER_WIDTH * u,
-          height: (PALM_TOP - top + 0.35) * u,
-        }}
-      >
-        {/* Le bout du doigt, qui se pose sur la touche. */}
-        {playing && (
-          <span
-            className="absolute top-[0.12em] left-1/2 -translate-x-1/2 rounded-full bg-marker shadow-[0_0_10px_var(--marker)]"
-            style={{ width: 0.16 * u, height: 0.16 * u, fontSize: u }}
-          />
-        )}
-      </span>
-      {playing && (
-        <span
-          className="absolute -translate-x-1/2 leading-tight font-medium whitespace-nowrap text-foreground/80"
-          style={{
-            left: finger.x * u,
-            top: (PALM_TOP + (stagger ? 0.62 : 0.4)) * u,
-            fontSize: Math.max(8, 0.18 * u),
-          }}
-        >
-          {FINGER_NAMES[finger.finger]}
-        </span>
-      )}
-    </>
   )
 }

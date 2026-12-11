@@ -4,11 +4,10 @@ import { pitchClassAt, STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import type { FretPosition } from '@/game/engine/types'
 
 /**
- * Prologue de l'initiation : après le clavier, les notes naturelles se
- * dévoilent corde par corde, l'une après l'autre. La corde de La ouvre le
- * bal, de Do (case 3) à La (case 12), la gamme de Do dans l'ordre ; viennent
- * ensuite toutes les notes naturelles du Mi grave, puis du Ré, du Sol, du Si
- * et du Mi aigu.
+ * Prologue de l'initiation : après le clavier, les notes naturelles de la
+ * corde de La se dévoilent l'une après l'autre, de Do (case 3) à La (case 12),
+ * la gamme de Do dans l'ordre. Vient ensuite la question du niveau du joueur
+ * (débutant : le Learning basics du Training camp ; intermédiaire : l'accueil).
  */
 
 /** Une corde du parcours : ses notes, dans l'ordre où elles se révèlent. */
@@ -19,8 +18,8 @@ export interface PrologueRun {
   notes: readonly (FretPosition & { pc: PitchClass })[]
 }
 
-/** Cordes du parcours, dans l'ordre (0 = Mi grave). */
-export const PROLOGUE_STRINGS = [1, 0, 2, 3, 4, 5] as const
+/** Cordes du parcours, dans l'ordre (0 = Mi grave) : la corde de La seulement. */
+export const PROLOGUE_STRINGS = [1] as const
 
 /** Cases jouables du manche dessiné. */
 const FRETS = { min: 1, max: 12 } as const
@@ -57,32 +56,6 @@ export function prologueRuns(tuning: Tuning = STANDARD_TUNING): readonly Prologu
     name: openStringName(stringIndex, tuning),
     notes: naturalsOn(stringIndex, FIRST_FRET[stringIndex], tuning),
   }))
-}
-
-/**
- * Doigts posés sur les touches par défaut : annulaire, majeur et index de la
- * main gauche sur q s d ; index, majeur, annulaire et petit doigt de la main
- * droite sur j k l m.
- */
-export type Finger = 'pinky' | 'ring' | 'middle' | 'index' | 'thumb'
-export type Hand = 'left' | 'right'
-
-export const FINGER_NAMES: Record<Finger, string> = {
-  pinky: 'Petit doigt',
-  ring: 'Annulaire',
-  middle: 'Majeur',
-  index: 'Index',
-  thumb: 'Pouce',
-}
-
-export const DEFAULT_FINGERS: Readonly<Record<string, { hand: Hand; finger: Finger }>> = {
-  q: { hand: 'left', finger: 'ring' },
-  s: { hand: 'left', finger: 'middle' },
-  d: { hand: 'left', finger: 'index' },
-  j: { hand: 'right', finger: 'index' },
-  k: { hand: 'right', finger: 'middle' },
-  l: { hand: 'right', finger: 'ring' },
-  m: { hand: 'right', finger: 'pinky' },
 }
 
 /** Les sept notes naturelles, dans l'ordre des touches (Do → Si). */

@@ -92,6 +92,11 @@ export interface NeckLayoutOptions {
   highStringOnTop?: boolean
   /** Marges autour de la touche (mm) — la marge basse accueille les numéros de frettes. */
   padding?: Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>
+  /**
+   * Cordes à vide jouables (Learning basics) : la case 0 se place à gauche du
+   * sillet, dans une marge élargie d'autant. Sans elles, la case 0 tombe sur le sillet.
+   */
+  openStrings?: boolean
 }
 
 export interface NeckLayout {
@@ -119,7 +124,7 @@ export interface NeckLayout {
   halfWidthAt(x: number): number
   /** Ordonnée de la corde `stringIndex` à l'abscisse `x`. */
   stringY(stringIndex: number, x: number): number
-  /** Position du repère pour une note (corde, case). */
+  /** Position du repère pour une note (corde, case) ; la case 0, à gauche du sillet avec `openStrings`. */
   position(stringIndex: number, fret: number): Point
 }
 
@@ -146,9 +151,21 @@ export function createNeckLayout(options: NeckLayoutOptions = {}): NeckLayout {
   const spec = options.spec ?? DEFAULT_NECK
   const tuning = options.tuning ?? STANDARD_TUNING
   const highStringOnTop = options.highStringOnTop ?? true
-  const padding = { top: 2, right: 0, bottom: 9, left: 1, ...options.padding }
-
   const stringCount = tuning.strings.length
+  // Espacement entre cordes voisines au plus serré (au sillet).
+  const minSpacing = spec.stringSpreadNut / Math.max(1, stringCount - 1)
+  const markerRadius = minSpacing * 0.44
+  // Cordes à vide : leur repère se tient à gauche du sillet, un peu détaché de lui.
+  const openGap = 1.2
+  const openX = options.openStrings ? -spec.nutThickness - openGap - markerRadius : 0
+  const padding = {
+    top: 2,
+    right: 0,
+    bottom: 9,
+    left: options.openStrings ? openGap + markerRadius * 2 + 2 : 1,
+    ...options.padding,
+  }
+
   const L = spec.scaleLength
   const x12 = fretDistance(12, L)
 
@@ -189,8 +206,6 @@ export function createNeckLayout(options: NeckLayoutOptions = {}): NeckLayout {
     wound: s.wound,
   }))
 
-  // Espacement entre cordes voisines au plus serré (au sillet).
-  const minSpacing = spec.stringSpreadNut / Math.max(1, stringCount - 1)
   const inlayOffset = minSpacing // double repère : une corde de part et d'autre du centre
   const inlays: InlayDot[] = spec.inlays
     .filter((i) => i.fret <= spec.lastFret)
@@ -227,13 +242,13 @@ export function createNeckLayout(options: NeckLayoutOptions = {}): NeckLayout {
     strings,
     inlays,
     endX,
-    markerRadius: minSpacing * 0.44,
+    markerRadius,
     fretX,
     fretCenterX,
     halfWidthAt,
     stringY,
     position(stringIndex: number, fret: number): Point {
-      const x = fretCenterX(fret)
+      const x = fret === 0 && options.openStrings ? openX : fretCenterX(fret)
       return { x, y: stringY(stringIndex, x) }
     },
   }

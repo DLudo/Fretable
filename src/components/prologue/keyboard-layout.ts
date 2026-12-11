@@ -1,5 +1,3 @@
-import { DEFAULT_FINGERS, type Finger, type Hand } from '@/game/initiation'
-
 /**
  * Clavier AZERTY du prologue, en unités de touche (1 = une touche) : les trois
  * rangées de lettres, décalées comme sur un vrai clavier, puis la barre
@@ -47,49 +45,4 @@ export const KEYBOARD_KEYS: readonly KeyCap[] = [
 export const KEYBOARD_SIZE = {
   width: Math.max(...KEYBOARD_KEYS.map((k) => k.x + k.width)),
   height: 3 * ROW_STEP + KEY_SIZE,
-}
-
-/** Centre horizontal d'une touche, en unités. */
-export const keyCenter = (cap: KeyCap) => cap.x + cap.width / 2
-
-/** Doigt dessiné sous le clavier : sa colonne, sa longueur, et s'il joue une note. */
-export interface FingerShape {
-  hand: Hand
-  finger: Finger
-  /** Centre horizontal, en unités. */
-  x: number
-  /** Longueur relative (le majeur, le plus long, vaut 1). */
-  length: number
-  /** Touche qu'il tient, s'il en tient une. */
-  key: string | null
-}
-
-const LENGTHS: Record<Finger, number> = {
-  pinky: 0.62,
-  ring: 0.86,
-  middle: 1,
-  index: 0.84,
-  thumb: 0.5,
-}
-
-/**
- * Les deux mains, doigts à l'aplomb de leurs touches : ceux qui jouent une
- * note (voir `DEFAULT_FINGERS`), et les autres, en retrait, pour que la main
- * se lise.
- */
-export function handShapes(): FingerShape[] {
-  const at = (key: string) => keyCenter(KEYBOARD_KEYS.find((cap) => cap.key === key)!)
-  const playing: FingerShape[] = Object.entries(DEFAULT_FINGERS).map(([key, { hand, finger }]) => ({
-    hand,
-    finger,
-    key,
-    x: at(key),
-    length: LENGTHS[finger],
-  }))
-  const resting: FingerShape[] = [
-    { hand: 'left', finger: 'pinky', key: null, x: at('q') - 1, length: LENGTHS.pinky },
-    { hand: 'left', finger: 'thumb', key: null, x: at('d') + 0.55, length: LENGTHS.thumb },
-    { hand: 'right', finger: 'thumb', key: null, x: at('j') - 0.55, length: LENGTHS.thumb },
-  ]
-  return [...resting, ...playing]
 }

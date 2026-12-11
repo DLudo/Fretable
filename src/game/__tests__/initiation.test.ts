@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 
 import { INITIATION_RULES } from '@/game/config'
 import {
-  DEFAULT_FINGERS,
   EMPTY_HINTS,
   hintKey,
   hintLevel,
@@ -19,39 +18,37 @@ import { isSharp } from '@/game/music/notes'
 
 const frets = (stringIndex: number) => prologueRuns()[stringIndex].notes.map((note) => note.fret)
 
-describe('prologue : notes naturelles, corde par corde', () => {
-  it('ouvre sur la corde de La, de Do (case 3) à La (case 12), puis Mi grave, Ré, Sol, Si et Mi aigu', () => {
+describe('prologue : notes naturelles de la corde de La', () => {
+  it('se limite à la corde de La, de Do (case 3) à La (case 12), la gamme de Do dans l’ordre', () => {
     const runs = prologueRuns()
-    expect(runs.map((run) => run.name)).toEqual(['La', 'Mi grave', 'Ré', 'Sol', 'Si', 'Mi aigu'])
+    expect(runs.map((run) => run.name)).toEqual(['La'])
     expect(runs[0].notes.map((note) => note.pc)).toEqual([0, 2, 4, 5, 7, 9])
     expect(frets(0)).toEqual([3, 5, 7, 8, 10, 12])
   })
 
-  it('révèle toutes les notes naturelles des autres cordes, cases 1 à 12', () => {
-    expect(frets(1)).toEqual([1, 3, 5, 7, 8, 10, 12])
-    expect(frets(2)).toEqual([2, 3, 5, 7, 9, 10, 12])
-    expect(frets(3)).toEqual([2, 4, 5, 7, 9, 10, 12])
-    expect(frets(4)).toEqual([1, 3, 5, 6, 8, 10, 12])
-    expect(frets(5)).toEqual([1, 3, 5, 7, 8, 10, 12])
-    for (const run of prologueRuns()) {
-      expect(run.notes.every((note) => !isSharp(note.pc))).toBe(true)
-      expect(run.notes.every((note) => note.stringIndex === run.stringIndex)).toBe(true)
+  it('sait lister les notes naturelles de n’importe quelle corde, cases 1 à 12', () => {
+    const on = (stringIndex: number) => naturalsOn(stringIndex).map((note) => note.fret)
+    expect(on(0)).toEqual([1, 3, 5, 7, 8, 10, 12])
+    expect(on(2)).toEqual([2, 3, 5, 7, 9, 10, 12])
+    expect(on(5)).toEqual([1, 3, 5, 7, 8, 10, 12])
+    for (const stringIndex of [0, 1, 2, 3, 4, 5]) {
+      const notes = naturalsOn(stringIndex)
+      expect(notes.every((note) => !isSharp(note.pc))).toBe(true)
+      expect(notes.every((note) => note.stringIndex === stringIndex)).toBe(true)
     }
     expect(naturalsOn(0, 13)).toEqual([])
   })
 
-  it('pose annulaire, majeur et index gauches sur q s d, index, majeur, annulaire et petit doigt droits sur j k l m', () => {
-    expect(Object.keys(DEFAULT_FINGERS)).toEqual(
-      NATURAL_PCS.map((pc) => DEFAULT_KEY_BINDINGS.notes[pc]!.key),
-    )
-    expect(Object.values(DEFAULT_FINGERS)).toEqual([
-      { hand: 'left', finger: 'ring' },
-      { hand: 'left', finger: 'middle' },
-      { hand: 'left', finger: 'index' },
-      { hand: 'right', finger: 'index' },
-      { hand: 'right', finger: 'middle' },
-      { hand: 'right', finger: 'ring' },
-      { hand: 'right', finger: 'pinky' },
+  it('range les sept notes naturelles dans l’ordre des touches, de Do à Si', () => {
+    expect(NATURAL_PCS).toEqual([0, 2, 4, 5, 7, 9, 11])
+    expect(NATURAL_PCS.map((pc) => DEFAULT_KEY_BINDINGS.notes[pc]!.key)).toEqual([
+      'q',
+      's',
+      'd',
+      'j',
+      'k',
+      'l',
+      'm',
     ])
   })
 })
