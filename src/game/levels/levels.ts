@@ -360,7 +360,20 @@ function ratingFor(
   targetCount: number,
   reactionMs: number,
 ): Partial<RatingRules> | undefined {
-  if (spec === BASE) return undefined
+  return spec === BASE ? undefined : paceRating(durationMs, targetCount, reactionMs)
+}
+
+/**
+ * Notation d'une partie calée sur l'allure `reactionMs` (voir `ratingFor`) :
+ * l'allure étalon des trois étoiles suit la racine de cette allure, et la part
+ * de temps à garder en réserve est celle que laisse l'allure étalon, sans
+ * erreur. Sert aussi l'arcade, calée sur l'allure du joueur.
+ */
+export function paceRating(
+  durationMs: number,
+  targetCount: number,
+  reactionMs: number,
+): Pick<RatingRules, 'referencePaceMs' | 'referenceTimeShare'> {
   const hold = GAME_FEEL.holdAfterCorrectMs
   const referencePaceMs = Math.round(
     RATING_RULES.referencePaceMs * Math.sqrt(reactionMs / BASE.fromMs),

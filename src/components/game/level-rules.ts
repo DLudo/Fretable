@@ -2,6 +2,7 @@ import {
   Coins,
   Columns3,
   Crosshair,
+  Gauge,
   Heart,
   Music2,
   PackageOpen,
@@ -11,7 +12,8 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 
-import { COMBO_RULES, GUARDIAN_RULES } from '@/game/config'
+import type { ArcadePace } from '@/game/arcade'
+import { ARCADE_RULES, COMBO_RULES, GUARDIAN_RULES } from '@/game/config'
 import { isUntimed } from '@/game/engine/modifiers'
 import type { LevelConfig } from '@/game/levels/levels'
 
@@ -33,6 +35,8 @@ const ORDINAL_WORDS: Record<number, string> = { 3: 'troisième', 4: 'quatrième'
 const SECONDS = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 })
 /** Durée en secondes, sans décimale superflue (« 5 s », « 4,9 s »). */
 const seconds = (ms: number) => `${SECONDS.format(ms / 1000)} s`
+/** Part en pour cent, à la française (« 10 % »). */
+const percent = (share: number) => `${Math.round(share * 100)}\u00a0%`
 
 /**
  * Règles d'un niveau, dans l'ordre où les annoncer : le gardien d'abord, puis
@@ -134,4 +138,34 @@ export function levelRules(
     })
   }
   return rules
+}
+
+/** Allure de l'arcade ramenée dans les bornes du jeu : on le dit, pour que le calcul tombe juste. */
+const BOUNDS = {
+  fastest: ', l’allure la plus vive du jeu',
+  slowest: ', l’allure la plus lente du jeu',
+  none: '',
+} as const
+
+/**
+ * Règle d'une partie d'arcade, annoncée sur son panneau de départ : l'allure
+ * visée, et d'où elle vient (la moyenne du joueur, ou, faute de réponses,
+ * l'allure d'entrée de son palier).
+ */
+export function arcadeRules(pace: ArcadePace): LevelRule[] {
+  const margin =
+    ARCADE_RULES.margin > 0
+      ? `, avec ${percent(ARCADE_RULES.margin)} de marge pour les erreurs`
+      : ''
+  return [
+    {
+      id: 'arcade',
+      icon: Gauge,
+      title: 'Arcade',
+      text:
+        pace.source === 'average' && pace.averageMs !== null
+          ? `Calée sur ton temps de réaction moyen, ${seconds(pace.averageMs)} (écran Statistiques)${margin} : ${seconds(pace.reactionMs)} par note${BOUNDS[pace.bound ?? 'none']}. Chaque partie affine la moyenne et recale la suivante.`
+          : `Pas encore assez de réponses pour mesurer ta moyenne : l’allure d’entrée de ton palier, ${seconds(pace.reactionMs)} par note, en attendant. Chaque partie l’affine et recale la suivante.`,
+    },
+  ]
 }

@@ -241,6 +241,35 @@ export const STATS_RULES = {
 } as const
 
 /**
+ * Arcade (bouton de l'accueil) : des parties rapides d'une minute sur tout le
+ * manche, hors de la progression, calées sur le temps de réaction moyen du
+ * joueur (celui de l'écran Statistiques) comme les niveaux du monde le sont sur
+ * l'allure de leur palier : une partie se gagne tout juste à l'allure visée,
+ * sans erreur (voir `notesForPace`). Chaque partie nourrit à son tour la
+ * moyenne, si bien que la suivante se recale.
+ */
+export const ARCADE_RULES = {
+  /** Durée d'une partie (ms). */
+  durationMs: 60_000,
+  /**
+   * Bonnes réponses chronométrées en deçà desquelles la moyenne ne dit encore
+   * rien : l'allure d'entrée du palier en cours la remplace.
+   */
+  minAnswers: 5,
+  /**
+   * Marge accordée sur la moyenne, pour les erreurs (0,1 : l'allure visée est
+   * de 10 % plus lente). La moyenne ne compte que les bonnes réponses, or une
+   * erreur coûte sa réponse et une révélation plus longue : visée telle quelle,
+   * elle ne se tient qu'à peine une partie sur quatre (joueurs simulés, 92 à
+   * 96 % de réussite). Avec 10 %, une sur deux environ ; avec 20 %, deux sur trois.
+   */
+  margin: 0.1,
+  /** Allure la plus rapide et la plus lente qu'une partie peut viser (ms par note) : celles des paliers 8 et 0. */
+  minReactionMs: 700,
+  maxReactionMs: 9500,
+} as const
+
+/**
  * Boss final, façon StepMania (prototype) : les notes, tirées au hasard, partent
  * du bas de l'écran à intervalle régulier (`intervalMs`) et montent lentement
  * jusqu'à leur cible (`travelMs`) : plusieurs sont en vol à la fois, la suivante

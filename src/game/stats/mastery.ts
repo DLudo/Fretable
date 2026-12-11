@@ -187,24 +187,43 @@ export interface StatsSummary {
   total: number
 }
 
+/** Temps de réaction moyen des parties retenues (voir `reactionAverage`). */
+export interface ReactionAverage {
+  /** Moyenne des réponses justes chronométrées (ms), `null` sans réponse juste. */
+  averageMs: number | null
+  /** Réponses justes chronométrées sur lesquelles elle repose. */
+  samples: number
+}
+
+/**
+ * Temps de réaction moyen du joueur sur les parties retenues : celui des
+ * réponses justes chronométrées (une erreur n'a rien trouvé). C'est le temps
+ * moyen du bilan de l'écran Statistiques ; il cale aussi l'arcade.
+ */
+export function reactionAverage(stats: FretboardStats): ReactionAverage {
+  let samples = 0
+  let totalMs = 0
+  for (const game of stats.games) {
+    for (const [, , right, ms] of game.answers) {
+      if (right === 1 && ms !== null) {
+        samples++
+        totalMs += ms
+      }
+    }
+  }
+  return { averageMs: samples ? totalMs / samples : null, samples }
+}
+
 export function summarize(
   stats: FretboardStats,
   positions: readonly BoardPosition[],
 ): StatsSummary {
   let answers = 0
   let correct = 0
-  let timed = 0
-  let totalMs = 0
   for (const game of stats.games) {
-    for (const [, , right, ms] of game.answers) {
+    for (const [, , right] of game.answers) {
       answers++
-      if (right === 1) {
-        correct++
-        if (ms !== null) {
-          timed++
-          totalMs += ms
-        }
-      }
+      if (right === 1) correct++
     }
   }
   const masteries = masteryMap(stats)
@@ -213,7 +232,7 @@ export function summarize(
     games: stats.games.length,
     answers,
     accuracy: answers ? correct / answers : null,
-    averageMs: timed ? totalMs / timed : null,
+    averageMs: reactionAverage(stats).averageMs,
     played: onBoard.filter(Boolean).length,
     mastered: onBoard.filter((mastery) => mastery?.level === 'mastered').length,
     total: positions.length,

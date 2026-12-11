@@ -9,6 +9,7 @@ import {
   SCALE_RULES,
   TRIAD_RULES,
 } from '@/game/config'
+import type { LevelConfig } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import {
   createHarmony,
@@ -70,6 +71,11 @@ export interface UseGameOptions {
   tuning?: Tuning
   random?: Random
   initialLevel?: number
+  /**
+   * Niveau hors du monde (l'arcade), joué à la place de celui d'`initialLevel` ;
+   * lu au montage seulement.
+   */
+  level?: LevelConfig
 }
 
 export interface GameController {
@@ -100,7 +106,9 @@ const now = () => performance.now()
 export function useGame(options: UseGameOptions = {}): GameController {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
-  const [state, dispatch] = useReducer(gameReducer, options.initialLevel ?? 0, createInitialState)
+  const [state, dispatch] = useReducer(gameReducer, options, ({ initialLevel = 0, level }) =>
+    createInitialState(initialLevel, level),
+  )
   const events = useMemo(() => createGameEventBus(), [])
 
   // Identifiants uniques sur toute la session : deux révélations ne partagent jamais une clé.
