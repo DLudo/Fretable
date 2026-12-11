@@ -34,7 +34,10 @@ import {
   setNoteLoot,
   songIssues,
   songLoop,
+  songEntry,
+  songStartTick,
   songToBossNotes,
+  describePosition,
   SONG_PPQ,
   tickToMs,
   withMidiTiming,
@@ -266,6 +269,46 @@ describe('morceau de boss', () => {
     expect(songLoop(s)).toEqual(backing.loop)
     const chart = songToBossNotes(s, { startAt: 0, rules })
     expect(chart.slice(0, 5).map((n) => n.fret)).toEqual([5, 6, 7, 6, 7])
+  })
+
+  it('se joue depuis le curseur, la bande audio calée sur le même départ', () => {
+    const notes = [0, 4, 8, 10].map((beat, i) => ({
+      id: i + 1,
+      tick: beat * SONG_PPQ,
+      stringIndex: 1,
+      fret: 5 + i,
+    }))
+    const backing = {
+      fileName: 'a.mid',
+      bpm: 120,
+      tempoChanges: false,
+      beatsPerBar: 4,
+      chords: [],
+      markers: [],
+      keys: [],
+      loop: { start: 4 * SONG_PPQ, end: 12 * SONG_PPQ },
+      endTick: 12 * SONG_PPQ,
+    }
+    const s = song(notes, { backing })
+    const origin = rules.startDelayMs + rules.travelMs
+    // Depuis le troisième temps de la boucle : l'introduction et la première note sont omises.
+    const chart = songToBossNotes(s, { startAt: 0, rules, from: 6 * SONG_PPQ })
+    expect(chart.slice(0, 4).map((n) => n.fret)).toEqual([7, 8, 6, 7])
+    // Le départ compte comme le début : la première note arrive dès son trajet fait.
+    expect(chart[0].hitAt).toBe(origin)
+    expect(chart[2].hitAt - chart[0].hitAt).toBe(2000)
+    expect(songEntry(s, 6 * SONG_PPQ)).toBe(6 * SONG_PPQ)
+    expect(songStartTick(s, 6 * SONG_PPQ)).toBe(8 * SONG_PPQ)
+    // Après la dernière note de la boucle, la première note jouée est celle du tour suivant.
+    expect(songStartTick(s, 11 * SONG_PPQ)).toBe(12 * SONG_PPQ)
+    expect(songToBossNotes(s, { startAt: 0, rules, from: 11 * SONG_PPQ })[0]).toMatchObject({
+      fret: 6,
+      hitAt: origin,
+    })
+    // Passé la fin de la boucle (rien n'y est joué), l'essai part du début de la boucle.
+    expect(songEntry(s, 20 * SONG_PPQ)).toBe(4 * SONG_PPQ)
+    expect(songToBossNotes(s, { startAt: 0, rules, from: 20 * SONG_PPQ })[0].fret).toBe(6)
+    expect(describePosition(s, 6 * SONG_PPQ)).toBe('mesure 2, temps 3')
   })
 
   it('pose les notes bonus sur le temps quand le monde le veut', () => {

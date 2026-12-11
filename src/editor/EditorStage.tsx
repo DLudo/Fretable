@@ -29,6 +29,7 @@ import {
   type SongNote,
 } from '@/game/song'
 import { useElementSize } from '@/hooks/useElementSize'
+import { cn } from '@/lib/utils'
 
 /** Écart entre le bas du manche (numéros de cases compris) et la ligne de frappe (px). */
 const HIT_GAP = 16
@@ -68,6 +69,12 @@ export interface EditorStageProps {
   onPick: (position: Position) => void
   /** Molette sur la vue (défilement, zoom avec Ctrl). */
   onWheel: (event: WheelEvent) => void
+  /**
+   * Bouton du milieu maintenu : la partie suit le pointeur, comme une planche
+   * saisie à la main. `tick` est l'instant à mettre à la ligne de frappe ;
+   * `done` au relâchement.
+   */
+  onPan: (tick: number, done: boolean) => void
   /** Petit clavier, posé au bas de la vue. */
   piano?: ReactNode
 }
@@ -91,9 +98,18 @@ export function EditorStage({
   onSeek,
   onPick,
   onWheel,
+  onPan,
   piano,
 }: EditorStageProps) {
   const layout = useMemo(() => createNeckLayout(), [])
+  // Main : appui du bouton du milieu, d'où la partie est saisie.
+  const grip = useRef<{ pointerId: number; y: number; tick: number } | null>(null)
+  const [grabbing, setGrabbing] = useState(false)
+  const panTo = (clientY: number, done: boolean) => {
+    const held = grip.current
+    if (!held) return
+    onPan(held.tick - ((clientY - held.y) * SONG_PPQ) / pxPerBeat, done)
+  }
   const [stageRef, stage] = useElementSize<HTMLDivElement>()
   const pianoRef = useRef<HTMLDivElement>(null)
   const aspect = layout.viewBox.width / layout.viewBox.height
@@ -158,7 +174,36 @@ export function EditorStage({
     <div
       ref={stageRef}
       data-slot="editor-stage"
-      className="relative min-h-0 flex-1 overflow-hidden select-none"
+      data-grabbing={grabbing || undefined}
+      className={cn(
+        'relative min-h-0 flex-1 overflow-hidden select-none',
+        grabbing && 'cursor-grabbing **:cursor-grabbing!',
+      )}
+      onPointerDown={(event) => {
+        if (event.button !== 1) return
+        event.preventDefault()
+        event.currentTarget.setPointerCapture(event.pointerId)
+        grip.current = { pointerId: event.pointerId, y: event.clientY, tick: now }
+        setGrabbing(true)
+      }}
+      onPointerMove={(event) => {
+        if (grip.current?.pointerId === event.pointerId) panTo(event.clientY, false)
+      }}
+      onPointerUp={(event) => {
+        if (grip.current?.pointerId !== event.pointerId) return
+        panTo(event.clientY, true)
+        grip.current = null
+        setGrabbing(false)
+      }}
+      onPointerCancel={() => {
+        grip.current = null
+        setGrabbing(false)
+      }}
+      // Le bouton du milieu ne lance ni le défilement automatique ni le collage du navigateur.
+      onMouseDown={(event) => {
+        if (event.button === 1) event.preventDefault()
+      }}
+      onAuxClick={(event) => event.preventDefault()}
     >
       <div className="absolute inset-x-0 top-0 flex justify-center px-32 pt-3">
         <div
@@ -616,6 +661,7 @@ function LanesLayer({
                   className="fill-foreground opacity-0 transition-opacity hover:opacity-25"
                   style={{ pointerEvents: 'auto', cursor: 'pointer' }}
                   onPointerDown={(event) => {
+                    if (event.button !== 0) return
                     event.preventDefault()
                     onPick({ stringIndex: string.index, fret })
                   }}

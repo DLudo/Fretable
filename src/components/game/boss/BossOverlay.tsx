@@ -47,7 +47,7 @@ export interface BossOverlayProps {
    * Essai d'un morceau de l'éditeur : le panneau de départ le nomme, sans
    * inventaire ni portefeuille, et la fin ramène à l'éditeur.
    */
-  practice?: { title: string }
+  practice?: { title: string; from: string | null }
   className?: string
 }
 
@@ -131,10 +131,10 @@ function ReadyPanel({
   looted: boolean
   onBeatBonus: boolean
   distinctFret: boolean
-  practice?: { title: string }
+  practice?: { title: string; from: string | null }
   onStart: () => void
 }) {
-  if (practice) return <PracticePanel title={practice.title} onStart={onStart} />
+  if (practice) return <PracticePanel {...practice} onStart={onStart} />
   return (
     <Panel
       title={
@@ -198,7 +198,16 @@ function ReadyPanel({
 }
 
 /** Essai d'un morceau de l'éditeur : ses règles, sans inventaire ni portefeuille. */
-function PracticePanel({ title, onStart }: { title: string; onStart: () => void }) {
+function PracticePanel({
+  title,
+  from,
+  onStart,
+}: {
+  title: string
+  /** Départ choisi dans le morceau (« mesure 5, temps 1 »), ou `null` depuis le début. */
+  from: string | null
+  onStart: () => void
+}) {
   return (
     <Panel
       title={
@@ -207,7 +216,7 @@ function PracticePanel({ title, onStart }: { title: string; onStart: () => void 
           Essai du morceau
         </span>
       }
-      description={title}
+      description={from ? `${title} · depuis la ${from}` : title}
       describeContent
       actions={
         <>

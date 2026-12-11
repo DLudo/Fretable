@@ -181,6 +181,13 @@ export function formatPosition(
   return `${bar + 1}.${beat + 1}.${sub + 1}`
 }
 
+/** Position en toutes lettres, à la noire près : « mesure 5, temps 2 ». */
+export function describePosition(song: Pick<BossSong, 'beatsPerBar'>, tick: number): string {
+  const bar = Math.floor(tick / barTicks(song))
+  const beat = Math.floor((tick - bar * barTicks(song)) / SONG_PPQ)
+  return `mesure ${bar + 1}, temps ${beat + 1}`
+}
+
 /* ------------------------------------------------------------------------ */
 /* Partition de boss.                                                       */
 /* ------------------------------------------------------------------------ */
@@ -217,6 +224,52 @@ export interface SongChartOptions {
   /** Vie rendue en cours de combat (médiator neuf) : il faut d'autant plus de notes. */
   extraLife?: number
   tuning?: Tuning
+  /**
+   * Départ dans le morceau (ticks) : l'essai depuis le curseur de l'éditeur.
+   * Les notes d'avant sont omises ; passé la fin de la boucle, le départ
+   * revient à son début. 0 par défaut.
+   */
+  from?: number
+}
+
+/** Départ réel d'un morceau joué depuis `from` (voir `SongChartOptions.from`). */
+export function songEntry(song: BossSong, from = 0): number {
+  const loop = songLoop(song)
+  if (loop && from >= loop.end) return loop.start
+  return Math.max(0, from)
+}
+
+/**
+ * Notes jouées depuis `from`, dans l'ordre, avec leur instant déroulé
+ * (ticks) : l'introduction, puis la boucle répétée jusqu'à compter `needed`
+ * notes du boss.
+ */
+function songTimeline(
+  song: BossSong,
+  needed: number,
+  from: number,
+): { note: SongNote; tick: number }[] {
+  const notes = sortedNotes(song.notes)
+  const loop = songLoop(song)
+  const timeline: { note: SongNote; tick: number }[] = []
+  let regular = 0
+  const push = (note: SongNote, tick: number) => {
+    timeline.push({ note, tick })
+    if (!note.bonus) regular++
+  }
+  if (!loop) {
+    notes.filter((note) => note.tick >= from).forEach((note) => push(note, note.tick))
+    return timeline
+  }
+  notes
+    .filter((note) => note.tick >= from && note.tick < loop.end)
+    .forEach((note) => push(note, note.tick))
+  const looped = notes.filter((note) => note.tick >= loop.start && note.tick < loop.end)
+  const span = loop.end - loop.start
+  for (let lap = 1; regular < needed && looped.some((n) => !n.bonus); lap++) {
+    looped.forEach((note) => push(note, note.tick + lap * span))
+  }
+  return timeline
 }
 
 /**
@@ -234,27 +287,12 @@ export interface SongChartOptions {
 export function songToBossNotes(song: BossSong, options: SongChartOptions): BossNote[] {
   const { rules, startAt } = options
   const tuning = options.tuning ?? STANDARD_TUNING
-  const notes = sortedNotes(song.notes)
-  if (!notes.some((note) => !note.bonus)) return []
-  const needed = bossChartLength(rules, options.extraLife)
-  const loop = songLoop(song)
+  if (!song.notes.some((note) => !note.bonus)) return []
+  const entry = songEntry(song, options.from)
   // Introduction, puis boucle répétée jusqu'à compter assez de notes du boss.
-  const timeline: { note: SongNote; tick: number }[] = []
-  let regular = 0
-  const push = (note: SongNote, tick: number) => {
-    timeline.push({ note, tick })
-    if (!note.bonus) regular++
-  }
-  if (!loop) {
-    notes.forEach((note) => push(note, note.tick))
-  } else {
-    notes.filter((note) => note.tick < loop.end).forEach((note) => push(note, note.tick))
-    const looped = notes.filter((note) => note.tick >= loop.start && note.tick < loop.end)
-    const span = loop.end - loop.start
-    for (let lap = 1; regular < needed && looped.some((n) => !n.bonus); lap++) {
-      looped.forEach((note) => push(note, note.tick + lap * span))
-    }
-  }
+  const timeline = songTimeline(song, bossChartLength(rules, options.extraLife), entry)
+  // Instant d'une note compté depuis le départ choisi.
+  const msOf = (tick: number) => ticksToMs(song, tick - entry)
   const onBeat = rules.bonus.onBeat === true
   const travelOf = (bonus: boolean) => (bonus && !onBeat ? rules.bonus.travelMs : rules.travelMs)
   // Le morceau démarre au départ du combat, ou plus tard s'il le faut : aucun
@@ -262,14 +300,13 @@ export function songToBossNotes(song: BossSong, options: SongChartOptions): Boss
   const lead = Math.max(
     0,
     ...timeline.map(
-      ({ note, tick }) =>
-        rules.startDelayMs + travelOf(note.bonus === true) - ticksToMs(song, tick),
+      ({ note, tick }) => rules.startDelayMs + travelOf(note.bonus === true) - msOf(tick),
     ),
   )
   const origin = startAt + lead
   return timeline.map(({ note, tick }, index) => {
     const bonus = note.bonus === true
-    const hitAt = origin + ticksToMs(song, tick)
+    const hitAt = origin + msOf(tick)
     const holdMs = !bonus && note.holdTicks ? ticksToMs(song, note.holdTicks) : 0
     return {
       id: index + 1,
@@ -286,12 +323,13 @@ export function songToBossNotes(song: BossSong, options: SongChartOptions): Boss
 }
 
 /**
- * Premier instant de la partition d'un morceau (ticks) : celui de sa première
- * note jouée. La bande audio se cale dessus (voir `songToBossNotes`).
+ * Premier instant de la partition d'un morceau joué depuis `from` (ticks,
+ * déroulé si la première note jouée tombe au tour suivant de la boucle) :
+ * celui de sa première note. La bande audio se cale dessus (voir
+ * `songToBossNotes`).
  */
-export function songStartTick(song: BossSong): number | null {
-  const loop = songLoop(song)
-  return sortedNotes(song.notes).find((note) => !loop || note.tick < loop.end)?.tick ?? null
+export function songStartTick(song: BossSong, from = 0): number | null {
+  return songTimeline(song, 1, songEntry(song, from))[0]?.tick ?? null
 }
 
 /** Notes du boss (hors bonus) que le morceau joue d'une traite, sans boucler. */

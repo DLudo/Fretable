@@ -42,7 +42,15 @@ import {
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
 import { playTrack } from '@/audio/track'
-import { songLoop, songStartTick, songToBossNotes, ticksToMs, type BossSong } from '@/game/song'
+import {
+  describePosition,
+  songEntry,
+  songLoop,
+  songStartTick,
+  songToBossNotes,
+  ticksToMs,
+  type BossSong,
+} from '@/game/song'
 import { coinShareOf, WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
@@ -134,6 +142,8 @@ export interface BossScreenProps {
    * aucun objet de l'inventaire ; seul le butin posé sur ses notes agit.
    */
   song?: BossSong
+  /** Départ de l'essai dans le morceau (ticks) : le curseur de l'éditeur. */
+  songFrom?: number
   /** Bande audio du morceau essayé, jouée en synchronie de sa partition (et de sa boucle). */
   track?: AudioBuffer | null
   className?: string
@@ -157,6 +167,7 @@ export function BossScreen({
   modeSwitch,
   onHome,
   song,
+  songFrom = 0,
   track = null,
   className,
 }: BossScreenProps) {
@@ -164,9 +175,14 @@ export function BossScreen({
     () =>
       song
         ? (startAt: number, rules: ChartRules) =>
-            songToBossNotes(song, { startAt, rules, extraLife: songExtraLife(song) })
+            songToBossNotes(song, {
+              startAt,
+              rules,
+              extraLife: songExtraLife(song),
+              from: songFrom,
+            })
         : undefined,
-    [song],
+    [song, songFrom],
   )
   const boss = useBossGame({ world, chart })
   const { state, start, press, release, suspend, resume } = boss
@@ -281,11 +297,12 @@ export function BossScreen({
   const suspended = state.suspendedAt !== null
 
   // Essai d'un morceau : sa bande audio joue calée sur la partition (le tick 0
-  // de son MIDI est son début), boucle comprise ; une suspension l'arrête, la
-  // reprise la recale sur les notes décalées.
+  // de son MIDI est son début), boucle comprise, et depuis le départ choisi
+  // (elle prend de l'avance sur la première note, le temps de son trajet) ;
+  // une suspension l'arrête, la reprise la recale sur les notes décalées.
   const songOrigin =
     song && state.notes.length > 0
-      ? state.notes[0].hitAt - ticksToMs(song, songStartTick(song) ?? 0)
+      ? state.notes[0].hitAt - ticksToMs(song, songStartTick(song, songFrom) ?? 0)
       : null
   useEffect(() => {
     if (!song || !track || !playing || suspended || songOrigin === null) return
@@ -645,7 +662,17 @@ export function BossScreen({
           touch={touch}
           scoreBoost={scoreBoost}
           onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}
-          practice={song ? { title: song.title } : undefined}
+          practice={
+            song
+              ? {
+                  title: song.title,
+                  from:
+                    songEntry(song, songFrom) > 0
+                      ? describePosition(song, songEntry(song, songFrom))
+                      : null,
+                }
+              : undefined
+          }
           distinctFret={worldTier >= BOSS_RULES.distinctFretFromTier}
           onStart={startFight}
           onHome={onHome}

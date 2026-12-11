@@ -154,7 +154,8 @@ function Editor() {
   const [pxPerBeat, setPxPerBeat] = useState<number>(ZOOM.default)
   const [bonus, setBonus] = useState(false)
   const [showPiano, setShowPiano] = useState(false)
-  const [testing, setTesting] = useState<BossSong | null>(null)
+  /** Essai en jeu : le morceau, et son départ (le curseur, à l'instant du clic). */
+  const [testing, setTesting] = useState<{ song: BossSong; from: number } | null>(null)
   const [midiZone, setMidiZone] = useState<ZoneState>({ busy: false, error: null })
   const [importError, setImportError] = useState<string | null>(null)
   const [autoLevel, setAutoLevel] = useState<number | null>(null)
@@ -505,7 +506,7 @@ function Editor() {
 
   const startTest = () => {
     stopPlayback()
-    setTesting(song)
+    setTesting({ song, from: Math.max(0, Math.round(now)) })
   }
   // Essai : Échap ramène à l'éditeur.
   useEffect(() => {
@@ -521,8 +522,9 @@ function Editor() {
     return (
       <BossScreen
         key="test"
-        world={songWorld(testing)}
-        song={testing}
+        world={songWorld(testing.song)}
+        song={testing.song}
+        songFrom={testing.from}
         track={audio.buffer}
         onHome={() => setTesting(null)}
         modeSwitch={
@@ -638,7 +640,11 @@ function Editor() {
             size="sm"
             className="ml-2"
             disabled={!testable}
-            title={testable ? undefined : 'Écris au moins une note du boss (non bonus).'}
+            title={
+              testable
+                ? 'Lance le combat depuis la ligne de frappe (le curseur).'
+                : 'Écris au moins une note du boss (non bonus).'
+            }
             onClick={startTest}
           >
             <Skull />
@@ -662,6 +668,11 @@ function Editor() {
         }}
         onPick={pick}
         onWheel={onWheel}
+        onPan={(tick, done) => {
+          stopPlayback()
+          wheelAt.current = null
+          seek(done ? snapNearest(Math.max(0, tick), step) : tick)
+        }}
         piano={
           showPiano ? (
             <EditorPiano onPress={(pc) => write(pc, 'piano')} onRelease={() => release('piano')} />
