@@ -359,10 +359,11 @@ function LanesLayer({
                 strokeWidth={3}
                 strokeLinecap="round"
               />
-              {chord.tick >= from && (
+              {/* L'accord en cours reste nommé à la ligne de frappe. */}
+              {yOf(chord.endTick) > y0 + 14 && (
                 <text
                   x={x0 - 16}
-                  y={yOf(chord.tick) + 4}
+                  y={Math.max(yOf(chord.tick), y0) + 4}
                   textAnchor="end"
                   fontSize={12}
                   fontWeight={600}
@@ -584,7 +585,7 @@ function LaneNote({
         {stringNumber(layout.tuning, note.stringIndex)}
       </text>
       <text
-        x={x + r * 1.45}
+        x={x + r * (active ? 1.9 : 1.45)}
         y={y + 4}
         fontSize={11}
         fontWeight={active ? 600 : 500}

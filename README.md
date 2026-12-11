@@ -8,6 +8,7 @@ Un *guesser* pour apprendre le manche de la guitare : un point apparaît sur le 
 npm install
 npm run dev        # jeu : http://localhost:5173
                    # lab d'effets : http://localhost:5173/?lab
+                   # éditeur de morceaux : http://localhost:5173/?editor
 ```
 
 | Script | Rôle |
@@ -128,6 +129,7 @@ src/
 │  ├─ heroes/               héros : catalogue, déblocage (boss vaincus), choix conservé, bonus de partie
 │  ├─ sim/                  parties simulées pour l'équilibrage (joueurs types, horloge virtuelle)
 │  ├─ input/                touches réglables, clavier MIDI et hook de contrôles
+│  ├─ song/                 morceaux de boss écrits à la main : lecture MIDI, grille, harmonie, édition, conversion en partition
 │  └─ config.ts             réglages de « game feel », barème des points, combo, coup de pouce, notation
 ├─ audio/                   son : moteur Web Audio, guitare synthétisée, chaîne d'ampli, sons de la partie
 ├─ components/
@@ -140,6 +142,7 @@ src/
 │  └─ inventory/            inventaire : cartes des objets, objets actifs
 ├─ effects/                 révélations (contrat, registre, calque, kit, presets), aura du combo, orbe (essai)
 ├─ lab/                     banc d'essai isolé des effets (/?lab)
+├─ editor/                  éditeur de morceaux de boss, réservé au bureau (/?editor)
 ├─ hooks/                   hooks génériques (taille d'élément, media queries)
 ├─ lib/                     utilitaires (cn, PRNG déterministe, état conservé dans le navigateur)
 └─ theme/                   jetons de design (CSS) et de mouvement (TS)
@@ -150,6 +153,17 @@ Trois principes guident l'ensemble :
 - **Le domaine ignore l'interface.** `gameReducer` est une machine à états pure (`ready → starting → playing → won | lost`) à laquelle le hasard et l'horloge sont injectés. Les tests unitaires sont rangés à côté de chaque module (`__tests__`).
 - **Le manche est modélisé en millimètres** d'après une Stratocaster : diapason de 648 mm, 42,8 mm au sillet, 52,1 mm à la 12ᵉ frette, frettes placées selon la règle des douze demi-tons égaux. Le SVG travaille directement dans ces unités, si bien que les proportions restent justes à toutes les tailles.
 - **L'interface est structurante, non définitive.** Aucune couleur n'est codée en dur, chaque partie significative porte un `data-slot` et les composants acceptent un `className`.
+
+## Écrire un morceau de boss
+
+`/?editor` ouvre l'éditeur de morceaux, réservé au bureau (écran d'au moins 1 024 px, sans écran tactile). On y écrit à la main la partition d'un boss, qui se joue ensuite avec les règles du palier choisi.
+
+- **Deux fichiers synchronisés.** Le fichier MIDI donne le tempo, la mesure et la grille des subdivisions ; une piste nommée `CHORDS` (à défaut, toutes les pistes) fournit la grille d'accords affichée en marge, les marqueurs `LOOP_START` / `LOOP_END` la boucle du combat, et les textes `KEY: E phrygian` la tonalité. La bande audio (WAV, MP3, OGG…) ne sert qu'à la lecture et à l'essai en jeu ; elle est gardée dans le navigateur (IndexedDB). Le tempo est affiché à titre informatif : il ne se règle pas.
+- **Écrire.** Les touches de notes (`Q S D J K L M`, `Maj` pour les dièses, ou le petit clavier) posent une note par ligne, à la position la plus proche de la précédente sur le manche. `↑` `↓` avancent d'une subdivision, la molette balaie plus largement (`Ctrl` + molette change l'échelle), `Page↑` `Page↓` sautent d'une mesure. Maintenir la touche de la note en descendant aux flèches l'allonge en note tenue. `←` `→` ou un clic sur le manche changent la case de la note active ; `Suppr` l'efface ; `Ctrl Z` annule. Pendant la lecture (`Espace`), les touches enregistrent en direct, calées sur la subdivision.
+- **Note active.** Un menu lui attribue un consommable porté en butin ; l'interrupteur « Notes bonus » rend bonus les notes écrites ensuite (jaunes, sans butin ni tenue).
+- **Auto.** Le bouton « Auto » du fichier MIDI remplit les lignes vides de la boucle d'après la grille d'accords et la tonalité : tons de l'accord, fondamentale sur les temps forts, positions à portée de main. C'est une ébauche à retoucher.
+- **Vérifications.** Le panneau signale ce qui gênerait au jeu : note tenue sur un dièse (`Maj` resterait enfoncée), notes tenues qui se chevauchent, boucle sans note du boss, nombre de coups.
+- **Essai et format.** « Tester en jeu » lance le combat sur le morceau, sans pièces ni progression, et sans rien dépenser de l'inventaire ; la boucle se répète jusqu'aux 30 coups du boss. Le morceau est gardé dans le navigateur (`fretslayer.song-editor.v1`) et s'exporte en `.neckslayer.json` (`BossSong`, version 1), que `songToBossNotes` convertit en partition du moteur du boss.
 
 ## Brancher votre design system
 

@@ -392,6 +392,8 @@ describe('gestes de l’éditeur', () => {
     pcs.slice(4).forEach((pc) => expect([0, 4, 7]).toContain(pc))
     filled.notes.slice(1).forEach((note, i) => {
       expect(Math.abs(note.fret - filled.notes[i].fret)).toBeLessThanOrEqual(BOSS_RULES.reachFrets)
+      // Jamais deux notes d'affilée dans le même couloir.
+      expect(note.fret).not.toBe(filled.notes[i].fret)
     })
     expect(autoFill(song([]), SONG_PPQ).added).toBe(0)
   })

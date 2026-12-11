@@ -166,8 +166,9 @@ export function holdUntil(song: BossSong, id: number, endTick: number): BossSong
  * partie jouable du MIDI (sa boucle, sinon tout le fichier) d'une note de
  * l'accord qui sonne à cet instant, la gamme de la section donnant la tierce
  * des power chords. Chaque note diffère de la précédente et tombe à
- * `reachFrets` cases d'elle si possible, comme dans les partitions tirées au
- * hasard ; un premier temps de mesure joue la fondamentale. Les lignes déjà
+ * `reachFrets` cases d'elle si possible, sur une autre case, comme dans les
+ * partitions tirées au hasard ; un premier temps de mesure joue la
+ * fondamentale. Les lignes déjà
  * écrites ne changent pas : c'est une ébauche, à retoucher à la main.
  */
 export function autoFill(
@@ -192,17 +193,25 @@ export function autoFill(
     const previous = noteBefore(next, tick) ?? noteAfter(next, tick)
     const previousPc = previous ? pitchClassAt(tuning, previous.stringIndex, previous.fret) : null
     const fresh = pool.filter((pc) => pc !== previousPc)
-    const options = (fresh.length > 0 ? fresh : pool).map((pc) => ({
-      pc,
-      position: placeNote(pc, previous, rules),
-    }))
-    const near = options.filter(
-      (o) => !previous || Math.abs(o.position.fret - previous.fret) <= reach,
+    const tones = fresh.length > 0 ? fresh : pool
+    // Toutes les cases de ces notes à portée de la précédente, sur une autre
+    // case qu'elle si possible (deux notes d'affilée dans un même couloir se
+    // lisent mal) ; sans note voisine, au plus près du milieu du manche.
+    const all = tones.flatMap((pc) =>
+      previous ? positionsOf(pc, tuning).map((position) => ({ pc, position })) : [],
     )
-    const choices = near.length > 0 ? near : options
-    const root = tick % bar === 0 ? choices.find((o) => o.pc === chord.root) : undefined
-    const choice =
-      root ?? choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))]
+    const inReach = all.filter((o) => Math.abs(o.position.fret - previous!.fret) <= reach)
+    const apart = inReach.filter((o) => o.position.fret !== previous!.fret)
+    const options =
+      apart.length > 0
+        ? apart
+        : inReach.length > 0
+          ? inReach
+          : tones.map((pc) => ({ pc, position: placeNote(pc, previous, rules) }))
+    // Premier temps de la mesure : la fondamentale, si elle est à portée.
+    const roots = tick % bar === 0 ? options.filter((o) => o.pc === chord.root) : []
+    const choices = roots.length > 0 ? roots : options
+    const choice = choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))]
     next = writeNote(next, { tick, ...choice.position }).song
     added++
   }
