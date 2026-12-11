@@ -11,11 +11,12 @@ import {
 } from 'react'
 
 import { RevealLayer } from '@/effects'
+import { ARCADE_LEVEL_INDEX } from '@/game/arcade'
 import { ComboAura, useAuraTuning } from '@/effects/ambient'
 import { gameCoinKey, useCoinReward, useWallet } from '@/game/coins'
 import { GUARDIAN_RULES, HERO_RULES, ITEM_RULES, SCALE_RULES, TRIAD_RULES } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
-import { coinShareOf, worldOfLevel } from '@/game/levels/levels'
+import { coinShareOf, worldOfLevel, type LevelConfig } from '@/game/levels/levels'
 import { guardianBeaten, readProgress, rememberWin, useProgress } from '@/game/progress'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { noteWindowFor } from '@/game/engine/modifiers'
@@ -41,6 +42,7 @@ import type { PitchClass } from '@/game/music/notes'
 import { requestLandscape } from '@/lib/landscape'
 import { cn } from '@/lib/utils'
 import { AssistBanner } from './AssistBanner'
+import type { LevelRule } from './level-rules'
 import { Fretboard, type FretboardGhost } from './fretboard'
 import { NoteNamesLayer } from './fretboard/NoteNamesLayer'
 import { LevelHud } from './hud'
@@ -101,6 +103,23 @@ export interface NextGame {
   go: () => void
 }
 
+/**
+ * Partie d'arcade : un niveau hors du monde, calé sur le temps de réaction
+ * moyen du joueur (voir `@/game/arcade`). Elle ne compte ni pour la
+ * progression ni pour les étoiles des niveaux, mais nourrit l'écran
+ * Statistiques et paie ses pièces en entier.
+ */
+export interface ArcadeGame {
+  level: LevelConfig
+  /** Règles annoncées sur le panneau de départ, avant celles du niveau (l'allure visée). */
+  rules: readonly LevelRule[]
+  /**
+   * « Rejouer » et « Réessayer » : une nouvelle partie, recalée sur la moyenne
+   * que la précédente vient de nourrir (l'écran se remonte sur un autre niveau).
+   */
+  onReplay: () => void
+}
+
 export interface GameScreenProps {
   /** Niveau joué (index dans `LEVELS`) ; l'écran se remonte pour en changer. */
   levelIndex?: number
@@ -113,6 +132,8 @@ export interface GameScreenProps {
   modeSwitch?: ReactNode
   /** Retour à l'accueil, proposé à la fin de la partie. */
   onHome?: () => void
+  /** Arcade : la partie se joue sur son niveau, à la place de celui de `levelIndex`. */
+  arcade?: ArcadeGame
   className?: string
 }
 
@@ -127,9 +148,15 @@ export function GameScreen({
   next = null,
   modeSwitch,
   onHome,
+  arcade,
   className,
 }: GameScreenProps) {
-  const game = useGame({ initialLevel: levelIndex })
+  const game = useGame(
+    arcade
+      ? { initialLevel: ARCADE_LEVEL_INDEX, level: arcade.level }
+      : { initialLevel: levelIndex },
+  )
+  const inArcade = arcade !== undefined
   const { state } = game
   const { level } = state
   // Le rang de la partie suit le titre du niveau : bref dans le bandeau, en toutes lettres sur les panneaux.
@@ -165,7 +192,9 @@ export function GameScreen({
   // Identifiant de la partie en cours : il regroupe ses réponses sur la carte
   // du manche et garantit qu'elle ne crédite ses pièces qu'une fois.
   const gameKey =
-    state.startedAt === null ? null : gameCoinKey(`classic:${state.levelIndex}`, state.startedAt)
+    state.startedAt === null
+      ? null
+      : gameCoinKey(inArcade ? 'arcade' : `classic:${state.levelIndex}`, state.startedAt)
 
   // Pièces : la partie finie, son score converti et la prime de ses étoiles
   // créditent le portefeuille, une seule fois par partie.
@@ -182,8 +211,8 @@ export function GameScreen({
     claimed: state.phase === 'won' && guardianLoot === 'claimed',
     // Répit : les pièces du score sont multipliées.
     multiplier: level.modifiers?.coinMultiplier ?? 1,
-    // Initiation : la moitié seulement.
-    share: coinShareOf(worldOfLevel(state.levelIndex)),
+    // Initiation : la moitié seulement ; l'arcade, hors du monde, paie en entier.
+    share: inArcade ? 1 : coinShareOf(worldOfLevel(state.levelIndex)),
   })
   // Avant la partie, le panneau de départ dit si le butin du gardien est déjà remporté.
   const progress = useProgress()
@@ -276,10 +305,14 @@ export function GameScreen({
   const nextAction = next && { label: 'Suivant', onClick: next.go }
 
   // Progression dans le monde : une partie gagnée retient ses étoiles (la meilleure note reste).
-  const winStars = state.phase === 'won' ? rateGame(state).stars : null
+  // L'arcade, hors du monde, n'en retient aucune.
+  const winStars = state.phase === 'won' && !inArcade ? rateGame(state).stars : null
   useEffect(() => {
     if (winStars !== null) rememberWin(level.id, gameIndex, winStars)
   }, [winStars, level.id, gameIndex, state.endedAt])
+
+  // Rejouer : la même partie, ou, en arcade, une nouvelle, recalée sur la moyenne.
+  const replay = arcade?.onReplay ?? startGame
 
   const resumeGame = () => {
     void requestLandscape()
@@ -290,10 +323,11 @@ export function GameScreen({
     if (blocked) return
     if (suspended) return resumeGame()
     if (!overlayVisible) return
-    if (state.phase === 'ready' || state.phase === 'lost') startGame()
+    if (state.phase === 'ready') startGame()
+    else if (state.phase === 'lost') replay()
     else if (state.phase === 'won') {
       if (nextAction) nextAction.onClick()
-      else startGame()
+      else replay()
     }
   }
 
@@ -660,8 +694,9 @@ export function GameScreen({
           looted={looted}
           scoreBoost={scoreBoost}
           title={panelTitle}
+          rules={arcade?.rules}
           next={nextAction}
-          onStart={startGame}
+          onStart={state.phase === 'ready' ? startGame : replay}
           onHome={onHome}
         />
         <PauseOverlay open={suspended} onResume={resumeGame} />

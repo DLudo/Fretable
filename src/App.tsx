@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import { AnimatePresence } from 'motion/react'
 
 import { GrainOverlay } from '@/effects/GrainOverlay'
+import { ArcadeScreen } from '@/components/arcade'
 import { BossScreen } from '@/components/game/boss'
 import { GameScreen, type NextGame } from '@/components/game/GameScreen'
 import { HomeButton } from '@/components/game/HomeButton'
@@ -44,11 +45,25 @@ const startsInBoss =
 const startsInPrologue =
   new URLSearchParams(window.location.search).has('prologue') ||
   window.location.hash === '#prologue'
+// `?arcade` / `#arcade` : ouvre directement une partie d'arcade (testeurs).
+const startsInArcade =
+  new URLSearchParams(window.location.search).has('arcade') || window.location.hash === '#arcade'
 
-/** Écrans de l'application : accueil, monde (choix du niveau), jeu (classique ou boss), inventaire, statistiques, réglages. */
-type Screen = 'home' | 'world' | 'play' | 'inventory' | 'stats' | 'settings'
+/**
+ * Écrans de l'application : accueil, monde (choix du niveau), jeu (classique
+ * ou boss), arcade, inventaire, statistiques, réglages.
+ */
+type Screen = 'home' | 'world' | 'play' | 'arcade' | 'inventory' | 'stats' | 'settings'
 
-const SCREENS: readonly Screen[] = ['home', 'world', 'play', 'inventory', 'stats', 'settings']
+const SCREENS: readonly Screen[] = [
+  'home',
+  'world',
+  'play',
+  'arcade',
+  'inventory',
+  'stats',
+  'settings',
+]
 const isScreen = (value: unknown): value is Screen => SCREENS.includes(value as Screen)
 
 /** Entrée de l'historique : l'écran, et sa profondeur depuis l'accueil (0). */
@@ -106,7 +121,7 @@ const firstSlot = (): Slot =>
   nextSlot(readProgress()) ?? { levelIndex: WORLD_LEVELS.length - 1, game: 0 }
 
 export default function App() {
-  const [screen, go] = useScreen(startsInBoss ? 'play' : 'home')
+  const [screen, go] = useScreen(startsInBoss ? 'play' : startsInArcade ? 'arcade' : 'home')
   const [boss, setBoss] = useState(startsInBoss)
   const [slot, setSlot] = useState<Slot>(firstSlot)
   const progress = useProgress()
@@ -130,7 +145,13 @@ export default function App() {
   // tout premier lancement, il s'ouvre d'emblée, parti du noir : le joueur ne
   // voit pas l'accueil avant lui.
   const [prologue, setPrologue] = useState<'fade' | 'black' | null>(() =>
-    startsInBoss ? null : startsInPrologue ? 'fade' : isNewcomer() ? 'black' : null,
+    startsInBoss || startsInArcade
+      ? null
+      : startsInPrologue
+        ? 'fade'
+        : isNewcomer()
+          ? 'black'
+          : null,
   )
   const openPrologue = () => setPrologue('fade')
   const finishPrologue = () => {
@@ -209,6 +230,7 @@ export default function App() {
               setCelebration(null)
               go('world')
             }}
+            onArcade={() => go('arcade')}
             onTraining={openPrologue}
             onInventory={() => go('inventory')}
             onStats={() => go('stats')}
@@ -234,6 +256,9 @@ export default function App() {
             onPageChange={(page) => keepPage(world, page)}
             celebration={celebration}
           />
+        ) : screen === 'arcade' ? (
+          // Hors du monde : ni bascule vers le boss, ni « Suivant ».
+          <ArcadeScreen leading={<HomeButton onClick={goHome} />} onHome={goHome} />
         ) : screen === 'settings' ? (
           <SettingsScreen onBack={goHome} />
         ) : screen === 'inventory' ? (
