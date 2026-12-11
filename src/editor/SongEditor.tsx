@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ArrowLeft, Download, Redo2, Skull, Upload, Undo2 } from 'lucide-react'
+import { ArrowLeft, Download, Redo2, RotateCcw, Skull, Upload, Undo2 } from 'lucide-react'
 
 import { playNote, unlockAudio } from '@/audio'
 import { BossScreen } from '@/components/game/boss'
@@ -14,18 +14,24 @@ import { midiAt, STANDARD_TUNING } from '@/game/music/tuning'
 import {
   autoFill,
   barTicks,
+  copyNotes,
   cyclePosition,
   DEFAULT_SUBDIVISION,
+  EMPTY_SONG,
   holdUntil,
   MidiFileError,
+  moveNotes,
   noteAtTick,
   noteBefore,
   parseSong,
+  pasteNotes,
   placeNote,
   readSongMidi,
   removeNoteAt,
+  removeNotes,
   serializeSong,
   setNoteLoot,
+  setNotesBonus,
   snapDown,
   snapNearest,
   songIssues,
@@ -34,20 +40,37 @@ import {
   withMidiTiming,
   writeNote,
   type BossSong,
+  type NoteClip,
   type Position,
+  SONG_PPQ,
 } from '@/game/song'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { isHandheld } from '@/lib/touch'
 import { clearAudio, saveAudio } from './audio-store'
 import { ZOOM } from './config'
 import { EditorControls, type ZoneState } from './EditorControls'
-import { EditorStage } from './EditorStage'
+import { EditorStage, type SelectMode } from './EditorStage'
 import { useSongAudio } from './useSongAudio'
 import { usePlayback } from './usePlayback'
 import { useSongHistory } from './useSongHistory'
 
 /** Molette : une mesure de défilement pour ce nombre de pixels (balayage large). */
 const WHEEL_PX_PER_BAR = 120
+/** Délai pour confirmer « Tout réinitialiser » d'un second appui (ms). */
+const RESET_CONFIRM_MS = 3000
+
+const NO_SELECTION: ReadonlySet<number> = new Set()
+
+/**
+ * Longueur d'un bloc collé, pour que le curseur passe juste après lui et
+ * qu'un nouveau collage le répète : des mesures entières dès qu'il dépasse
+ * un temps, sinon un temps.
+ */
+function clipLength(clip: NoteClip, bar: number): number {
+  const span = Math.max(1, ...clip.map((note) => note.tick + (note.holdTicks ?? 0) + 1))
+  const unit = span > SONG_PPQ ? bar : SONG_PPQ
+  return Math.ceil(span / unit) * unit
+}
 
 /** Note tenue en cours d'écriture : touche (ou piano) encore enfoncée. */
 interface Holding {
@@ -134,6 +157,9 @@ function Editor() {
   const [testing, setTesting] = useState<BossSong | null>(null)
   const [midiZone, setMidiZone] = useState<ZoneState>({ busy: false, error: null })
   const [importError, setImportError] = useState<string | null>(null)
+  const [autoLevel, setAutoLevel] = useState<number | null>(null)
+  const [selection, setSelection] = useState<ReadonlySet<number>>(NO_SELECTION)
+  const clipboard = useRef<NoteClip | null>(null)
   const step = subdivision.ticks
   const world = songWorld(song)
   const distinctFret = world.tier >= BOSS_RULES.distinctFretFromTier
@@ -143,6 +169,22 @@ function Editor() {
   const now = playback.tick ?? cursor
   const activeNote = playback.playing ? null : noteAtTick(song, cursor)
   const issues = useMemo(() => songIssues(song), [song])
+  // Sélection : seules comptent les notes qui existent encore (après effacement, annulation…).
+  const selected = useMemo(() => {
+    const ids = song.notes.filter((note) => selection.has(note.id)).map((note) => note.id)
+    return ids.length === selection.size ? selection : new Set(ids)
+  }, [song.notes, selection])
+  const select = useCallback((ids: ReadonlySet<number>, mode: SelectMode) => {
+    setSelection((current) => {
+      if (mode === 'replace') return ids.size === 0 && current.size === 0 ? current : ids
+      const next = new Set(current)
+      for (const id of ids) {
+        if (mode === 'toggle' && next.has(id)) next.delete(id)
+        else next.add(id)
+      }
+      return next
+    })
+  }, [])
 
   // Touches des notes (réglages du jeu), pour l'aide.
   const bindings = useKeyBindings()
@@ -153,9 +195,9 @@ function Editor() {
 
   // Gestes du clavier : ils lisent l'état courant sans réabonner l'écoute.
   const holding = useRef<Holding | null>(null)
-  const latest = useRef({ song, cursor, step, bonus, playback, distinctFret, activeNote })
+  const latest = useRef({ song, cursor, step, bonus, playback, distinctFret, activeNote, selected })
   useEffect(() => {
-    latest.current = { song, cursor, step, bonus, playback, distinctFret, activeNote }
+    latest.current = { song, cursor, step, bonus, playback, distinctFret, activeNote, selected }
   })
 
   /** Écrit une note sur la ligne du curseur (ou de la tête de lecture), à la case la plus proche. */
@@ -265,7 +307,7 @@ function Editor() {
     if (testing) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (isTextField(event.target)) return
-      const { song: current, cursor: at, activeNote: active } = latest.current
+      const { song: current, cursor: at, activeNote: active, selected: picked } = latest.current
       const mod = event.ctrlKey || event.metaKey
       if (mod && !event.altKey && event.key.toLowerCase() === 'z') {
         event.preventDefault()
@@ -276,6 +318,39 @@ function Editor() {
       if (mod && !event.altKey && event.key.toLowerCase() === 'y') {
         event.preventDefault()
         redo()
+        return
+      }
+      // Sélection : tout, copier, couper, coller (au curseur, qui passe après le bloc).
+      if (mod && !event.altKey && !event.shiftKey) {
+        const key = event.key.toLowerCase()
+        if (key === 'a') {
+          event.preventDefault()
+          setSelection(new Set(current.notes.map((note) => note.id)))
+          return
+        }
+        if ((key === 'c' || key === 'x') && picked.size > 0) {
+          event.preventDefault()
+          clipboard.current = copyNotes(current, picked)
+          if (key === 'x') change((s) => removeNotes(s, picked))
+          return
+        }
+        if (key === 'v' && clipboard.current && clipboard.current.length > 0) {
+          event.preventDefault()
+          stopPlayback()
+          const clip = clipboard.current
+          const pasted = pasteNotes(current, clip, at)
+          change(() => pasted.song)
+          setSelection(pasted.ids)
+          seek(at + clipLength(clip, barTicks(current)))
+          return
+        }
+      }
+      // Alt ↑ ↓ : la sélection monte ou descend d'une ligne de la grille.
+      if (event.altKey && !mod && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        event.preventDefault()
+        if (picked.size === 0) return
+        const delta = (event.key === 'ArrowDown' ? 1 : -1) * latest.current.step
+        change((s) => moveNotes(s, picked, delta))
         return
       }
       if (mod || event.altKey) return
@@ -321,10 +396,13 @@ function Editor() {
         case 'Delete':
         case 'Backspace':
           event.preventDefault()
-          change((s) => removeNoteAt(s, at))
+          if (picked.size > 0) {
+            change((s) => removeNotes(s, picked))
+            setSelection(NO_SELECTION)
+          } else change((s) => removeNoteAt(s, at))
           return
         case 'Escape':
-          stopPlayback()
+          if (!stopPlayback()) setSelection(NO_SELECTION)
           return
       }
       const resolution = resolveKey(event, event.shiftKey, readKeyBindings())
@@ -385,6 +463,22 @@ function Editor() {
     if (!loaded) return
     change((s) => ({ ...s, audio: { fileName: file.name, durationMs: loaded.durationMs } }))
     void saveAudio({ name: file.name, blob: file })
+  }
+
+  // Tout réinitialiser : morceau vierge, bande audio oubliée. Ctrl Z rend le
+  // morceau (notes, MIDI) mais pas la bande, qu'il faudra déposer à nouveau.
+  const resetAll = () => {
+    stopPlayback()
+    holding.current = null
+    change(() => EMPTY_SONG)
+    audio.clear()
+    void clearAudio()
+    setCursor(0)
+    setSelection(NO_SELECTION)
+    setAutoLevel(null)
+    setBonus(false)
+    setMidiZone({ busy: false, error: null })
+    setImportError(null)
   }
 
   const exportSong = () => {
@@ -487,6 +581,7 @@ function Editor() {
         </label>
         <div className="ml-auto flex items-center gap-1">
           {importError && <span className="mr-2 text-xs text-destructive">{importError}</span>}
+          <ResetButton onReset={resetAll} />
           <Button
             size="icon"
             variant="ghost"
@@ -559,6 +654,8 @@ function Editor() {
         step={step}
         pxPerBeat={pxPerBeat}
         activeId={activeNote?.id ?? null}
+        selectedIds={selected}
+        onSelect={select}
         onSeek={(tick) => {
           stopPlayback()
           seek(tick)
@@ -595,7 +692,12 @@ function Editor() {
             change((s) => ({ ...s, audio: null }))
           },
         }}
-        onAuto={() => change((s) => autoFill(s, step, { distinctFret }).song)}
+        onAuto={(level) => {
+          stopPlayback()
+          change((s) => autoFill(s, level, { distinctFret }).song)
+          setAutoLevel(level.level)
+        }}
+        autoLevel={autoLevel}
         subdivision={subdivision}
         onSubdivision={setSubdivision}
         pxPerBeat={pxPerBeat}
@@ -609,6 +711,16 @@ function Editor() {
         bonus={bonus}
         onBonus={setBonus}
         activeNote={activeNote}
+        selection={{
+          count: selected.size,
+          bonus: song.notes.filter((note) => selected.has(note.id) && note.bonus).length,
+          onBonus: (asBonus) => change((s) => setNotesBonus(s, selected, asBonus)),
+          onDelete: () => {
+            change((s) => removeNotes(s, selected))
+            setSelection(NO_SELECTION)
+          },
+          onClear: () => setSelection(NO_SELECTION),
+        }}
         onLoot={(loot) => {
           if (activeNote) change((s) => setNoteLoot(s, activeNote.id, loot))
         }}
@@ -634,4 +746,30 @@ function EditorPiano({
   onRelease: () => void
 }) {
   return <Piano onPress={onPress} onRelease={onRelease} showKeyHints />
+}
+
+/** « Tout réinitialiser », à confirmer d'un second appui dans les trois secondes. */
+function ResetButton({ onReset }: { onReset: () => void }) {
+  const [armed, setArmed] = useState(false)
+  useEffect(() => {
+    if (!armed) return
+    const timer = window.setTimeout(() => setArmed(false), RESET_CONFIRM_MS)
+    return () => window.clearTimeout(timer)
+  }, [armed])
+  return (
+    <Button
+      size="sm"
+      variant={armed ? 'destructive' : 'ghost'}
+      title="Efface notes, titre, MIDI et bande audio. Ctrl Z rend le morceau, mais la bande audio sera à déposer à nouveau."
+      onClick={(event) => {
+        event.currentTarget.blur()
+        if (!armed) return setArmed(true)
+        setArmed(false)
+        onReset()
+      }}
+    >
+      <RotateCcw />
+      {armed ? 'Confirmer la remise à zéro' : 'Tout réinitialiser'}
+    </Button>
+  )
 }

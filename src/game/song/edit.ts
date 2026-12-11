@@ -9,6 +9,7 @@ import {
   barTicks,
   BOSS_HITS,
   regularCount,
+  SONG_PPQ,
   songLoop,
   sortedNotes,
   ticksToMs,
@@ -161,31 +162,166 @@ export function holdUntil(song: BossSong, id: number, endTick: number): BossSong
   return updateNote(song, id, { holdTicks })
 }
 
+/* ------------------------------------------------------------------------ */
+/* Sélection : gestes sur plusieurs notes.                                  */
+/* ------------------------------------------------------------------------ */
+
+/** Retire les notes `ids`. */
+export function removeNotes(song: BossSong, ids: ReadonlySet<number>): BossSong {
+  if (!song.notes.some((note) => ids.has(note.id))) return song
+  return { ...song, notes: song.notes.filter((note) => !ids.has(note.id)) }
+}
+
+/** Rend bonus (ou ordinaires) les notes `ids` ; une note bonus perd butin et maintien. */
+export function setNotesBonus(song: BossSong, ids: ReadonlySet<number>, bonus: boolean): BossSong {
+  let next = song
+  for (const id of ids) next = updateNote(next, id, { bonus: bonus || undefined })
+  return next
+}
+
+/** Notes copiées : leur instant compté depuis la première, sans identifiant. */
+export type NoteClip = Omit<SongNote, 'id'>[]
+
+export function copyNotes(song: BossSong, ids: ReadonlySet<number>): NoteClip {
+  const picked = sortedNotes(song.notes.filter((note) => ids.has(note.id)))
+  const origin = picked[0]?.tick ?? 0
+  return picked.map(({ id: _id, ...note }) => ({ ...note, tick: note.tick - origin }))
+}
+
 /**
- * Mode « auto » : remplit les lignes vides de la grille (au pas `step`) sur la
- * partie jouable du MIDI (sa boucle, sinon tout le fichier) d'une note de
- * l'accord qui sonne à cet instant, la gamme de la section donnant la tierce
- * des power chords. Chaque note diffère de la précédente et tombe à
- * `reachFrets` cases d'elle si possible, sur une autre case, comme dans les
- * partitions tirées au hasard ; un premier temps de mesure joue la
- * fondamentale. Les lignes déjà
- * écrites ne changent pas : c'est une ébauche, à retoucher à la main.
+ * Colle des notes à partir de `tick` (lignes déjà écrites remplacées, rien
+ * avant le début du morceau) ; rend les identifiants des notes posées, pour
+ * les sélectionner.
+ */
+export function pasteNotes(
+  song: BossSong,
+  clip: NoteClip,
+  tick: number,
+): { song: BossSong; ids: Set<number> } {
+  let next = song
+  const ids = new Set<number>()
+  for (const note of clip) {
+    if (tick + note.tick < 0) continue
+    const written = writeNote(next, { ...note, tick: tick + note.tick })
+    next = written.song
+    ids.add(written.note.id)
+  }
+  return { song: next, ids }
+}
+
+/**
+ * Décale les notes `ids` de `delta` ticks, d'un bloc : refusé (morceau rendu
+ * tel quel) si l'une passerait avant le début ou sur une ligne écrite hors
+ * de la sélection.
+ */
+export function moveNotes(song: BossSong, ids: ReadonlySet<number>, delta: number): BossSong {
+  if (delta === 0) return song
+  const moving = song.notes.filter((note) => ids.has(note.id))
+  if (moving.length === 0) return song
+  const fixed = new Set(song.notes.filter((note) => !ids.has(note.id)).map((note) => note.tick))
+  if (moving.some((note) => note.tick + delta < 0 || fixed.has(note.tick + delta))) return song
+  const notes = song.notes.map((note) =>
+    ids.has(note.id) ? { ...note, tick: note.tick + delta } : note,
+  )
+  return { ...song, notes: sortedNotes(notes) }
+}
+
+/* ------------------------------------------------------------------------ */
+/* Mode « auto ».                                                           */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Niveaux du mode « auto », du plus lent au plus dense : une valeur de base
+ * (en noires) et la part de ses valeurs qui se divisent en deux.
+ */
+export interface AutoLevel {
+  level: number
+  /** Valeur de base, en noires : 4 la ronde, 2 la blanche, 1 la noire. */
+  base: number
+  /** Probabilité qu'une valeur de base se divise en deux. */
+  split: number
+  description: string
+}
+
+export const AUTO_LEVELS: readonly AutoLevel[] = [
+  { level: 1, base: 4, split: 0.25, description: 'Rondes, quelques blanches' },
+  { level: 2, base: 4, split: 0.5, description: 'Rondes, davantage de blanches' },
+  { level: 3, base: 2, split: 0.25, description: 'Blanches, quelques noires' },
+  { level: 4, base: 2, split: 0.5, description: 'Blanches, davantage de noires' },
+  { level: 5, base: 1, split: 0.25, description: 'Noires, quelques croches' },
+  { level: 6, base: 1, split: 0.5, description: 'Noires, davantage de croches' },
+]
+
+/**
+ * Rythme d'un niveau sur `[start, end)` : chaque mesure se découpe en valeurs
+ * de base depuis son premier temps (la dernière raccourcie si la mesure ne
+ * les contient pas toutes, en 3/4 par exemple), et la part `split` d'entre
+ * elles, tirées au hasard, se divise en deux. La part est tenue exactement
+ * (arrondie), pour que chaque niveau soit plus dense que le précédent.
+ * Rend les instants des notes.
+ */
+export function autoRhythm(
+  song: BossSong,
+  { start, end }: { start: number; end: number },
+  { base, split }: Pick<AutoLevel, 'base' | 'split'>,
+  random: Random = Math.random,
+): number[] {
+  const bar = barTicks(song)
+  const unit = base * SONG_PPQ
+  const half = unit / 2
+  const units: { at: number; halves: boolean }[] = []
+  for (let barStart = Math.floor(start / bar) * bar; barStart < end; barStart += bar) {
+    for (let at = barStart; at < barStart + bar; at += unit) {
+      const length = Math.min(unit, barStart + bar - at)
+      const halves = half < length && at + half >= start && at + half < end
+      if ((at >= start && at < end) || halves) units.push({ at, halves })
+    }
+  }
+  // Tirage sans remise des valeurs à diviser, parmi celles qui le peuvent.
+  const divisible = units.filter((u) => u.halves)
+  const quota = Math.round(split * divisible.length)
+  for (let i = 0; i < quota; i++) {
+    const j = i + Math.min(divisible.length - i - 1, Math.floor(random() * (divisible.length - i)))
+    ;[divisible[i], divisible[j]] = [divisible[j], divisible[i]]
+  }
+  const divided = new Set(divisible.slice(0, quota))
+  return units
+    .flatMap((u) => (divided.has(u) ? [u.at, u.at + half] : [u.at]))
+    .filter((tick) => tick >= start && tick < end)
+}
+
+/**
+ * Mode « auto » : écrit une partie sur la partie jouable du MIDI (sa boucle,
+ * sinon tout le fichier), au rythme du niveau choisi, en remplaçant les notes
+ * qui s'y trouvaient. Chaque note est un ton de l'accord qui sonne à cet
+ * instant, la gamme de la section donnant la tierce des power chords ; elle
+ * diffère de la précédente et tombe à `reachFrets` cases d'elle si possible,
+ * sur une autre case, comme dans les partitions tirées au hasard ; un premier
+ * temps de mesure joue la fondamentale. C'est une ébauche, à retoucher à la
+ * main (et `Ctrl Z` rend la partie d'avant).
  */
 export function autoFill(
   song: BossSong,
-  step: number,
+  level: Pick<AutoLevel, 'base' | 'split'>,
   { random = Math.random, ...rules }: PlacementRules & { random?: Random } = {},
-): { song: BossSong; added: number } {
+): { song: BossSong; added: number; removed: number } {
   const backing = song.backing
   const range = backing ? backingRange(backing) : null
-  if (!backing || !range) return { song, added: 0 }
+  if (!backing || !range) return { song, added: 0, removed: 0 }
   const tuning = rules.tuning ?? STANDARD_TUNING
   const reach = rules.reachFrets ?? BOSS_RULES.reachFrets
   const bar = barTicks(song)
-  let next = song
+  const inside = (tick: number) => tick >= range.start && tick < range.end
+  const removed = song.notes.filter((note) => inside(note.tick)).length
+  let next: BossSong = { ...song, notes: song.notes.filter((note) => !inside(note.tick)) }
+  // Une note tenue d'avant la boucle qui y déborde garde sa fin libre.
+  const heldUntil = Math.max(
+    -1,
+    ...next.notes.filter((n) => n.tick < range.start).map((n) => n.tick + (n.holdTicks ?? 0)),
+  )
   let added = 0
-  for (let tick = Math.ceil(range.start / step) * step; tick < range.end; tick += step) {
-    if (noteAtTick(next, tick)) continue
+  for (const tick of autoRhythm(next, range, level, random)) {
+    if (tick <= heldUntil) continue
     const chord = chordAt(backing.chords, tick)
     if (!chord) continue
     const pool = chordPool(chord, keyAt(backing.keys, tick))
@@ -215,7 +351,7 @@ export function autoFill(
     next = writeNote(next, { tick, ...choice.position }).song
     added++
   }
-  return { song: next, added }
+  return { song: next, added, removed }
 }
 
 /* ------------------------------------------------------------------------ */

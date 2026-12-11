@@ -38,6 +38,11 @@ const MIN_ROW_PX = 5
 const FLASH_MS = 260
 /** Part de la hauteur de la vue que peut prendre le manche. */
 const BOARD_SHARE = 0.34
+/** Au-delà de ce déplacement (px), un appui dans les couloirs trace un cadre de sélection. */
+const DRAG_PX = 4
+
+/** Façon dont une sélection s'applique : remplacer, ajouter, ou basculer une note. */
+export type SelectMode = 'replace' | 'add' | 'toggle'
 
 export interface EditorStageProps {
   song: BossSong
@@ -48,8 +53,15 @@ export interface EditorStageProps {
   step: number
   /** Échelle du temps : pixels par noire. */
   pxPerBeat: number
-  /** Note de la ligne du curseur (sélection). */
+  /** Note de la ligne du curseur. */
   activeId: number | null
+  /** Notes sélectionnées. */
+  selectedIds: ReadonlySet<number>
+  /**
+   * Sélection dans les couloirs : un cadre tracé en glissant (avec Maj ou
+   * Ctrl, il s'ajoute à la sélection), ou une note cliquée avec Maj ou Ctrl.
+   */
+  onSelect: (ids: ReadonlySet<number>, mode: SelectMode) => void
   /** Clic dans les couloirs : le curseur va à cette ligne. */
   onSeek: (tick: number) => void
   /** Clic sur une case du manche : la note de la ligne s'y pose. */
@@ -74,6 +86,8 @@ export function EditorStage({
   step,
   pxPerBeat,
   activeId,
+  selectedIds,
+  onSelect,
   onSeek,
   onPick,
   onWheel,
@@ -111,10 +125,12 @@ export function EditorStage({
         step={step}
         pxPerBeat={pxPerBeat}
         activeId={activeId}
+        selectedIds={selectedIds}
         layout={layout}
         projection={projection}
         floorRef={floorRef}
         floorKey={`${stage.width}x${stage.height}:${piano ? 1 : 0}`}
+        onSelect={onSelect}
         onSeek={onSeek}
         onPick={onPick}
       />
@@ -126,6 +142,8 @@ export function EditorStage({
       step,
       pxPerBeat,
       activeId,
+      selectedIds,
+      onSelect,
       layout,
       floorRef,
       stage.width,
@@ -171,14 +189,30 @@ interface LanesLayerProps {
   step: number
   pxPerBeat: number
   activeId: number | null
+  selectedIds: ReadonlySet<number>
   layout: NeckLayout
   projection: BoardProjection
   /** Élément dont le bord haut (piano) ou bas (vue) borne les couloirs. */
   floorRef: RefObject<HTMLElement | null>
   /** Change quand la vue ou le piano changent de taille : les bornes se remesurent. */
   floorKey: string
+  onSelect: (ids: ReadonlySet<number>, mode: SelectMode) => void
   onSeek: (tick: number) => void
   onPick: (position: Position) => void
+}
+
+/** Cadre de sélection en cours : son coin de départ tient à son instant, même si la vue défile. */
+interface Marquee {
+  pointerId: number
+  /** Départ : abscisse (px du calque) et instant (ticks). */
+  x0: number
+  tick0: number
+  /** Pointeur : position dans le calque (px). */
+  x: number
+  y: number
+  /** Écart parcouru depuis l'appui (px), pour distinguer le clic du glissé. */
+  travel: number
+  additive: boolean
 }
 
 function LanesLayer({
@@ -188,15 +222,18 @@ function LanesLayer({
   step,
   pxPerBeat,
   activeId,
+  selectedIds,
   layout,
   projection,
   floorRef,
   floorKey,
+  onSelect,
   onSeek,
   onPick,
 }: LanesLayerProps) {
   const svgRef = useRef<SVGSVGElement>(null)
   const [bottom, setBottom] = useState(0)
+  const [marquee, setMarquee] = useState<Marquee | null>(null)
   useLayoutEffect(() => {
     const measure = () => {
       const svg = svgRef.current
@@ -264,11 +301,30 @@ function LanesLayer({
     return after >= 0 && after < flashTicks ? [{ note, glow: 1 - after / flashTicks }] : []
   })
 
-  const seekFrom = (clientY: number) => {
-    const top = svgRef.current?.getBoundingClientRect().top ?? 0
-    const y = clientY - top
-    onSeek(Math.max(0, snapNearest(now + (y - y0) / pxPerTick, step)))
+  const tickAt = (y: number) => now + (y - y0) / pxPerTick
+  const local = (event: { clientX: number; clientY: number }) => {
+    const box = svgRef.current?.getBoundingClientRect()
+    return { x: event.clientX - (box?.left ?? 0), y: event.clientY - (box?.top ?? 0) }
   }
+  /** Notes dont le point touche le cadre (instants et abscisses), même hors de la vue. */
+  const inMarquee = (m: Marquee): Set<number> => {
+    const margin = r / pxPerTick
+    const [t0, t1] = [Math.min(m.tick0, tickAt(m.y)), Math.max(m.tick0, tickAt(m.y))]
+    const [xa, xb] = [Math.min(m.x0, m.x), Math.max(m.x0, m.x)]
+    return new Set(
+      song.notes
+        .filter((note) => {
+          const x = xOfFret(note.fret)
+          return note.tick >= t0 - margin && note.tick <= t1 + margin && x >= xa - r && x <= xb + r
+        })
+        .map((note) => note.id),
+    )
+  }
+  const dragging = !playing && marquee !== null && marquee.travel > DRAG_PX
+  const pending = dragging ? inMarquee(marquee) : null
+  const additive = marquee?.additive ?? false
+  const isSelected = (id: number) =>
+    pending ? pending.has(id) || (additive && selectedIds.has(id)) : selectedIds.has(id)
 
   return (
     <svg
@@ -293,8 +349,51 @@ function LanesLayer({
           width={Math.max(0, x1 - x0)}
           height={bottom - y0 + r}
           fill="transparent"
-          style={{ pointerEvents: 'auto', cursor: 'row-resize' }}
-          onPointerDown={(event) => seekFrom(event.clientY)}
+          style={{ pointerEvents: 'auto', cursor: dragging ? 'crosshair' : 'row-resize' }}
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            event.currentTarget.setPointerCapture(event.pointerId)
+            const { x, y } = local(event)
+            setMarquee({
+              pointerId: event.pointerId,
+              x0: x,
+              tick0: tickAt(y),
+              x,
+              y,
+              travel: 0,
+              additive: event.shiftKey || event.ctrlKey || event.metaKey,
+            })
+          }}
+          onPointerMove={(event) => {
+            if (!marquee || marquee.pointerId !== event.pointerId) return
+            const { x, y } = local(event)
+            const travel = Math.max(
+              marquee.travel,
+              Math.hypot(x - marquee.x0, y - yOf(marquee.tick0)),
+            )
+            setMarquee({ ...marquee, x, y, travel })
+          }}
+          onPointerUp={(event) => {
+            if (!marquee || marquee.pointerId !== event.pointerId) return
+            setMarquee(null)
+            if (dragging) {
+              onSelect(inMarquee(marquee), marquee.additive ? 'add' : 'replace')
+              return
+            }
+            const { x, y } = local(event)
+            if (marquee.additive) {
+              // Maj ou Ctrl + clic : la note sous le pointeur entre dans la sélection, ou en sort.
+              const hit = song.notes.find(
+                (note) => Math.hypot(xOfFret(note.fret) - x, yOf(note.tick) - y) <= r * 1.3,
+              )
+              if (hit) onSelect(new Set([hit.id]), 'toggle')
+              return
+            }
+            onSelect(new Set(), 'replace')
+            onSeek(Math.max(0, snapNearest(tickAt(y), step)))
+          }}
+          onPointerCancel={() => setMarquee(null)}
         />
       )}
 
@@ -424,9 +523,26 @@ function LanesLayer({
             tailY={note.holdTicks ? yOf(note.tick + note.holdTicks) : null}
             r={r}
             active={note.id === activeId}
+            selected={isSelected(note.id)}
             layout={layout}
           />
         ))}
+
+        {/* Cadre de sélection. */}
+        {dragging && (
+          <rect
+            data-slot="editor-marquee"
+            x={Math.min(marquee.x0, marquee.x)}
+            y={Math.min(yOf(marquee.tick0), marquee.y)}
+            width={Math.abs(marquee.x - marquee.x0)}
+            height={Math.abs(marquee.y - yOf(marquee.tick0))}
+            fill="var(--combo)"
+            fillOpacity={0.1}
+            stroke="var(--combo)"
+            strokeOpacity={0.9}
+            strokeDasharray="4 3"
+          />
+        )}
       </g>
 
       {/* Ligne de frappe : l'instant présent. */}
@@ -523,6 +639,7 @@ function LaneNote({
   tailY,
   r,
   active,
+  selected,
   layout,
 }: {
   note: SongNote
@@ -531,6 +648,7 @@ function LaneNote({
   tailY: number | null
   r: number
   active: boolean
+  selected: boolean
   layout: NeckLayout
 }) {
   const bonus = note.bonus === true
@@ -545,6 +663,7 @@ function LaneNote({
       data-bonus={bonus || undefined}
       data-hold={note.holdTicks || undefined}
       data-active={active || undefined}
+      data-selected={selected || undefined}
     >
       {tailY !== null && (
         <g data-slot="editor-note-hold">
@@ -569,6 +688,18 @@ function LaneNote({
             strokeLinecap="round"
           />
         </g>
+      )}
+      {selected && (
+        <circle
+          data-slot="editor-note-selected"
+          cx={x}
+          cy={y}
+          r={r * 1.55}
+          fill="var(--combo)"
+          fillOpacity={0.35}
+          stroke="var(--combo)"
+          strokeWidth={2}
+        />
       )}
       {active && (
         <circle cx={x} cy={y} r={r * 1.6} fill="none" stroke="var(--marker)" strokeWidth={2} />

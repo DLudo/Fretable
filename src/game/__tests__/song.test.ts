@@ -5,6 +5,7 @@ import { bossChartLength } from '@/game/boss/chart'
 import { bossRulesFor } from '@/game/boss/useBossGame'
 import { WORLDS } from '@/game/levels/levels'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
+import { seededRandom } from '@/lib/random'
 import {
   backingFromMidi,
   chordsOf,
@@ -12,6 +13,13 @@ import {
   EMPTY_SONG,
   formatPosition,
   autoFill,
+  autoRhythm,
+  AUTO_LEVELS,
+  copyNotes,
+  moveNotes,
+  pasteNotes,
+  removeNotes,
+  setNotesBonus,
   chordLabel,
   chordPool,
   parseKey,
@@ -368,19 +376,21 @@ describe('gestes de l’éditeur', () => {
     expect(holdUntil(s, note.id, SONG_PPQ)).toBe(s)
   })
 
-  it('mode auto : une note de l’accord par ligne vide, groupées sur le manche', () => {
+  it('mode auto : une note de l’accord par temps, groupées sur le manche', () => {
     const backing = backingFromMidi(parseMidiFile(FILE), 'boss.mid')
     const s = song([{ id: 1, tick: SONG_PPQ, stringIndex: 0, fret: 1 }], {
       backing,
       beatsPerBar: 3,
     })
     let seed = 0
-    const { song: filled, added } = autoFill(s, SONG_PPQ, { random: () => (seed++ % 7) / 7 })
-    // Boucle du MIDI : deux mesures de 3/4, six lignes à la noire, dont une déjà écrite.
-    expect(added).toBe(5)
-    expect(filled.notes).toHaveLength(6)
-    expect(filled.notes[1]).toEqual(s.notes[0])
-    const pcs = filled.notes.map((n) => pitchClassAt(STANDARD_TUNING, n.stringIndex, n.fret))
+    const quarters = { base: 1, split: 0 }
+    const filled = autoFill(s, quarters, { random: () => (seed++ % 7) / 7 })
+    // Boucle du MIDI : deux mesures de 3/4, six noires, qui remplacent la note écrite.
+    expect(filled.added).toBe(6)
+    expect(filled.removed).toBe(1)
+    const notes = filled.song.notes
+    expect(notes.map((n) => n.tick)).toEqual([0, 1, 2, 3, 4, 5].map((beat) => beat * SONG_PPQ))
+    const pcs = notes.map((n) => pitchClassAt(STANDARD_TUNING, n.stringIndex, n.fret))
     // Premier temps de chaque mesure : la fondamentale (Mi, puis Do).
     expect(pcs[0]).toBe(4)
     expect(pcs[3]).toBe(0)
@@ -390,12 +400,77 @@ describe('gestes de l’éditeur', () => {
       expect(pc).not.toBe(pcs[i])
     })
     pcs.slice(4).forEach((pc) => expect([0, 4, 7]).toContain(pc))
-    filled.notes.slice(1).forEach((note, i) => {
-      expect(Math.abs(note.fret - filled.notes[i].fret)).toBeLessThanOrEqual(BOSS_RULES.reachFrets)
+    notes.slice(1).forEach((note, i) => {
+      expect(Math.abs(note.fret - notes[i].fret)).toBeLessThanOrEqual(BOSS_RULES.reachFrets)
       // Jamais deux notes d'affilée dans le même couloir.
-      expect(note.fret).not.toBe(filled.notes[i].fret)
+      expect(note.fret).not.toBe(notes[i].fret)
     })
-    expect(autoFill(song([]), SONG_PPQ).added).toBe(0)
+    expect(autoFill(song([]), quarters).added).toBe(0)
+  })
+
+  it('mode auto : le rythme de chaque niveau', () => {
+    const bar = 4 * SONG_PPQ
+    const s = song([])
+    const range = { start: 0, end: 2 * bar }
+    const beats = (ticks: number[]) => ticks.map((t) => t / SONG_PPQ)
+    // Rondes seules, puis toutes divisées en blanches.
+    expect(beats(autoRhythm(s, range, { base: 4, split: 0 }))).toEqual([0, 4])
+    expect(beats(autoRhythm(s, range, { base: 4, split: 1 }))).toEqual([0, 2, 4, 6])
+    expect(beats(autoRhythm(s, range, { base: 1, split: 1 }))).toHaveLength(16)
+    // En 3/4, la ronde se réduit à la mesure (blanche + noire une fois divisée),
+    // et la blanche laisse une noire en fin de mesure.
+    const waltz = song([], { beatsPerBar: 3 })
+    const one = { start: 0, end: 3 * SONG_PPQ }
+    expect(beats(autoRhythm(waltz, one, { base: 4, split: 1 }))).toEqual([0, 2])
+    expect(beats(autoRhythm(waltz, one, { base: 2, split: 1 }))).toEqual([0, 1, 2])
+    // Une boucle qui commence en cours de mesure ne garde que ses propres notes.
+    expect(beats(autoRhythm(s, { start: 2 * SONG_PPQ, end: bar }, { base: 1, split: 0 }))).toEqual([
+      2, 3,
+    ])
+    // Les niveaux se densifient de l'un à l'autre, d'une part exacte de valeurs divisées :
+    // sur huit mesures, 8 rondes dont 2 puis 4 divisées, 16 blanches, 32 noires.
+    const eight = { start: 0, end: 8 * bar }
+    for (const seed of [1, 7, 42]) {
+      const counts = AUTO_LEVELS.map(
+        (level) => autoRhythm(s, eight, level, seededRandom(seed)).length,
+      )
+      expect(counts).toEqual([10, 12, 20, 24, 40, 48])
+    }
+  })
+
+  it('sélection : effacer, rendre bonus, copier-coller, déplacer', () => {
+    const s = song([
+      { id: 1, tick: 0, stringIndex: 0, fret: 1, loot: 'beer' },
+      { id: 2, tick: SONG_PPQ, stringIndex: 1, fret: 3, holdTicks: SONG_PPQ },
+      { id: 3, tick: 2 * SONG_PPQ, stringIndex: 2, fret: 5 },
+    ])
+    const picked = new Set([1, 2])
+    expect(removeNotes(s, picked).notes.map((n) => n.id)).toEqual([3])
+    const bonus = setNotesBonus(s, picked, true)
+    expect(bonus.notes.slice(0, 2)).toEqual([
+      { id: 1, tick: 0, stringIndex: 0, fret: 1, bonus: true },
+      { id: 2, tick: SONG_PPQ, stringIndex: 1, fret: 3, bonus: true },
+    ])
+    expect(setNotesBonus(bonus, picked, false).notes[0].bonus).toBeUndefined()
+    // Copier deux notes, les coller deux temps plus loin : la troisième est remplacée.
+    const clip = copyNotes(s, picked)
+    expect(clip.map((n) => n.tick)).toEqual([0, SONG_PPQ])
+    const pasted = pasteNotes(s, clip, 2 * SONG_PPQ)
+    expect(pasted.song.notes.map((n) => [n.tick, n.fret])).toEqual([
+      [0, 1],
+      [SONG_PPQ, 3],
+      [2 * SONG_PPQ, 1],
+      [3 * SONG_PPQ, 3],
+    ])
+    expect([...pasted.ids]).toEqual(pasted.song.notes.slice(2).map((n) => n.id))
+    // Déplacer d'un bloc ; refusé sur une ligne écrite hors sélection, ou avant le début.
+    const moved = moveNotes(s, new Set([3]), SONG_PPQ)
+    expect(moved.notes.at(-1)?.tick).toBe(3 * SONG_PPQ)
+    expect(moveNotes(s, new Set([2, 3]), SONG_PPQ).notes.map((n) => n.tick)).toEqual(
+      [0, 2, 3].map((beat) => beat * SONG_PPQ),
+    )
+    expect(moveNotes(s, new Set([3]), -SONG_PPQ)).toBe(s)
+    expect(moveNotes(s, new Set([1]), -SONG_PPQ)).toBe(s)
   })
 
   it('lit les gammes et nomme les accords', () => {

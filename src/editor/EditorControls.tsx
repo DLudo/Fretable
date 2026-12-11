@@ -1,5 +1,14 @@
-import type { ReactNode } from 'react'
-import { AudioLines, FileMusic, Pause, Play, SkipBack, Sparkles, TriangleAlert } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import {
+  AudioLines,
+  FileMusic,
+  Pause,
+  Play,
+  SkipBack,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
@@ -8,6 +17,7 @@ import { CONSUMABLES, itemInfo, type ConsumableId } from '@/game/items/catalog'
 import { noteName } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING, stringNumber } from '@/game/music/tuning'
 import {
+  AUTO_LEVELS,
   BOSS_HITS,
   chordLabel,
   chordAt,
@@ -15,6 +25,7 @@ import {
   regularCount,
   SONG_PPQ,
   SUBDIVISIONS,
+  type AutoLevel,
   type BossSong,
   type SongIssue,
   type SongNote,
@@ -40,7 +51,10 @@ export interface EditorControlsProps {
     onFile: (file: File) => void
     onClear: () => void
   }
-  onAuto: () => void
+  /** Mode « auto » : écrit la boucle au rythme d'un niveau. */
+  onAuto: (level: AutoLevel) => void
+  /** Dernier niveau appliqué, ou `null`. */
+  autoLevel: number | null
   subdivision: Subdivision
   onSubdivision: (subdivision: Subdivision) => void
   pxPerBeat: number
@@ -51,6 +65,14 @@ export interface EditorControlsProps {
   bonus: boolean
   onBonus: (bonus: boolean) => void
   activeNote: SongNote | null
+  /** Notes sélectionnées (cadre ou Maj + clic), et leurs gestes groupés. */
+  selection: {
+    count: number
+    bonus: number
+    onBonus: (bonus: boolean) => void
+    onDelete: () => void
+    onClear: () => void
+  }
   onLoot: (loot: ConsumableId | null) => void
   showPiano: boolean
   onPiano: (show: boolean) => void
@@ -129,20 +151,12 @@ export function EditorControls(props: EditorControlsProps) {
         busy={midi.busy}
         onFile={midi.onFile}
         onClear={midi.onClear}
-        actions={
-          <Button
-            size="sm"
-            variant="secondary"
+        extra={
+          <AutoPanel
             disabled={!backing || backing.chords.length === 0}
-            title={`Remplit les lignes vides (pas de ${props.subdivision.label}) d'une note de l'accord qui sonne, au plus près de la précédente.`}
-            onClick={(event) => {
-              event.currentTarget.blur()
-              props.onAuto()
-            }}
-          >
-            <Sparkles />
-            Auto
-          </Button>
+            current={props.autoLevel}
+            onAuto={props.onAuto}
+          />
         }
       />
 
@@ -259,16 +273,20 @@ export function EditorControls(props: EditorControlsProps) {
             </span>
           </span>
         </label>
-        <div
-          data-slot="editor-active-note"
-          className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs"
-        >
-          {activeNote ? (
-            describeNote(activeNote)
-          ) : (
-            <span className="text-muted-foreground">Aucune note sur cette ligne.</span>
-          )}
-        </div>
+        {props.selection.count > 0 ? (
+          <SelectionPanel {...props.selection} />
+        ) : (
+          <div
+            data-slot="editor-active-note"
+            className="rounded-md border bg-muted/30 px-2.5 py-1.5 text-xs"
+          >
+            {activeNote ? (
+              describeNote(activeNote)
+            ) : (
+              <span className="text-muted-foreground">Aucune note sur cette ligne.</span>
+            )}
+          </div>
+        )}
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Consommable porté par la note
           <select
@@ -351,10 +369,128 @@ export function EditorControls(props: EditorControlsProps) {
         <Shortcut keys="note tenue + ↓">maintien</Shortcut>
         <Shortcut keys="← →">autre case</Shortcut>
         <Shortcut keys="Suppr">effacer</Shortcut>
+        <Shortcut keys="glisser">sélectionner</Shortcut>
+        <Shortcut keys="Ctrl C V">copier, coller</Shortcut>
+        <Shortcut keys="Alt ↑ ↓">déplacer</Shortcut>
         <Shortcut keys="Espace">lecture</Shortcut>
         <Shortcut keys="Ctrl Z">annuler</Shortcut>
         <Shortcut keys="Ctrl molette">échelle</Shortcut>
       </p>
+    </div>
+  )
+}
+
+/**
+ * Mode « auto » : six niveaux, des rondes aux croches. Chacun réécrit la
+ * boucle du MIDI (Ctrl Z rend la précédente), si bien qu'on peut les comparer.
+ */
+function AutoPanel({
+  disabled,
+  current,
+  onAuto,
+}: {
+  disabled: boolean
+  current: number | null
+  onAuto: (level: AutoLevel) => void
+}) {
+  const [hovered, setHovered] = useState<AutoLevel | null>(null)
+  const shown = hovered ?? AUTO_LEVELS.find((level) => level.level === current) ?? null
+  return (
+    <div
+      data-slot="editor-auto"
+      className="flex flex-col gap-1.5 rounded-md border bg-muted/30 p-2 text-xs"
+    >
+      <span className="flex items-center gap-1.5 font-medium [&_svg]:size-3.5">
+        <Sparkles aria-hidden />
+        Auto · niveau
+      </span>
+      <div role="group" aria-label="Niveau du mode auto" className="grid grid-cols-6 gap-1">
+        {AUTO_LEVELS.map((level) => (
+          <Button
+            key={level.level}
+            size="sm"
+            variant={level.level === current ? 'secondary' : 'outline'}
+            aria-pressed={level.level === current}
+            disabled={disabled}
+            title={`Niveau ${level.level} : ${level.description.toLowerCase()}`}
+            className="h-7 px-0 font-mono text-xs"
+            onPointerEnter={() => setHovered(level)}
+            onPointerLeave={() => setHovered(null)}
+            onClick={(event) => {
+              event.currentTarget.blur()
+              onAuto(level)
+            }}
+          >
+            {level.level}
+          </Button>
+        ))}
+      </div>
+      <span className="leading-snug text-muted-foreground">
+        {disabled
+          ? 'Il faut un MIDI avec une grille d’accords.'
+          : shown
+            ? `${shown.description}, d’après les accords. Remplace les notes de la boucle.`
+            : 'Écrit la boucle d’après les accords, en remplaçant ses notes.'}
+      </span>
+    </div>
+  )
+}
+
+/** Notes sélectionnées : leur nombre, et ce qu'on peut leur faire d'un coup. */
+function SelectionPanel({
+  count,
+  bonus,
+  onBonus,
+  onDelete,
+  onClear,
+}: EditorControlsProps['selection']) {
+  return (
+    <div
+      data-slot="editor-selection"
+      className="flex flex-col gap-1.5 rounded-md border border-combo/60 bg-combo/10 px-2.5 py-1.5 text-xs"
+    >
+      <span>
+        <strong className="font-semibold">
+          {count} note{count > 1 ? 's' : ''} sélectionnée{count > 1 ? 's' : ''}
+        </strong>
+        {bonus > 0 ? ` · ${bonus} bonus` : ''}
+      </span>
+      <div className="flex flex-wrap gap-1">
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-6 px-2 text-xs"
+          onClick={(event) => {
+            event.currentTarget.blur()
+            onBonus(bonus < count)
+          }}
+        >
+          {bonus < count ? 'Rendre bonus' : 'Rendre ordinaires'}
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-6 px-2 text-xs"
+          onClick={(event) => {
+            event.currentTarget.blur()
+            onDelete()
+          }}
+        >
+          <Trash2 />
+          Effacer
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="h-6 px-2 text-xs"
+          onClick={(event) => {
+            event.currentTarget.blur()
+            onClear()
+          }}
+        >
+          Désélectionner
+        </Button>
+      </div>
     </div>
   )
 }

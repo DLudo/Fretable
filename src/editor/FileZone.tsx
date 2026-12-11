@@ -21,7 +21,9 @@ export interface FileZoneProps {
   busy?: boolean
   onFile: (file: File) => void
   onClear: () => void
-  /** Actions propres à la zone (mode « auto »…). */
+  /** Panneau propre à la zone, sous ses détails, une fois le fichier chargé (mode « auto »…). */
+  extra?: ReactNode
+  /** Actions propres à la zone, à côté du bouton de chargement. */
   actions?: ReactNode
 }
 
@@ -37,6 +39,7 @@ export function FileZone({
   busy = false,
   onFile,
   onClear,
+  extra,
   actions,
 }: FileZoneProps) {
   const inputId = useId()
@@ -89,6 +92,7 @@ export function FileZone({
       ) : (
         <p className="text-xs text-muted-foreground">{hint}</p>
       )}
+      {fileName && extra}
       {error && <p className="text-xs text-destructive">{error}</p>}
       <div className="mt-auto flex flex-wrap items-center gap-2">
         <input
