@@ -3,6 +3,7 @@ import { AnimatePresence } from 'motion/react'
 
 import { GrainOverlay } from '@/effects/GrainOverlay'
 import { ArcadeScreen } from '@/components/arcade'
+import { preloadGameBackdrop } from '@/components/game/backdrop'
 import { BossScreen } from '@/components/game/boss'
 import { GameScreen, type NextGame } from '@/components/game/GameScreen'
 import { HomeButton } from '@/components/game/HomeButton'
@@ -140,6 +141,8 @@ export default function App() {
   // Bascule au clavier : l'interrupteur du nouvel écran reprend le focus.
   const [focusSwitch, setFocusSwitch] = useState(false)
   const goHome = useCallback(() => go('home'), [go])
+  // Décor des parties : chargé et décodé au repos, prêt avant la première partie.
+  useEffect(() => preloadGameBackdrop(), [])
   // Prologue de l'initiation (« Entraînement »), posé par-dessus l'écran en
   // cours ; achevé ou passé, il s'efface sur l'écran du monde d'initiation. Au
   // tout premier lancement, il s'ouvre d'emblée, parti du noir : le joueur ne
