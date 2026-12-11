@@ -32,17 +32,17 @@ export function RotateGuard({ children }: { children: ReactNode }): ReactNode {
 const MESSAGES = {
   phone: {
     title: 'Tourne ton téléphone',
-    body: 'Fretable se joue à l’horizontale, le manche en travers de l’écran, comme une guitare entre les mains.',
+    body: 'Neckslayer se joue à l’horizontale, le manche en travers de l’écran, comme une guitare entre les mains.',
     hint: 'L’écran ne pivote pas ? Désactive le verrouillage de la rotation.',
   },
   tablet: {
     title: 'Agrandis la fenêtre',
-    body: 'Fretable se joue en largeur, le manche en travers de l’écran.',
+    body: 'Neckslayer se joue en largeur, le manche en travers de l’écran.',
     hint: 'Quitte l’écran partagé ou Slide Over, ou élargis sa fenêtre.',
   },
   desktop: {
     title: 'Élargis la fenêtre',
-    body: 'Fretable se joue en largeur, le manche en travers de l’écran.',
+    body: 'Neckslayer se joue en largeur, le manche en travers de l’écran.',
     hint: null,
   },
 } as const

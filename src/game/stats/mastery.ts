@@ -187,33 +187,60 @@ export interface StatsSummary {
   total: number
 }
 
-export function summarize(
-  stats: FretboardStats,
-  positions: readonly BoardPosition[],
-): StatsSummary {
+/** Allure du joueur sur les parties retenues (voir `playerPace`). */
+export interface PlayerPace {
+  /** Réponses retenues, justes ou non (temps écoulé compris). */
+  answers: number
+  /** Part de réponses justes (0 → 1), `null` sans réponse. */
+  accuracy: number | null
+  /** Temps de réaction moyen des réponses justes chronométrées (ms), `null` sans réponse juste. */
+  averageMs: number | null
+  /** Réponses justes chronométrées sur lesquelles repose ce temps moyen. */
+  samples: number
+}
+
+/**
+ * Allure du joueur sur les parties retenues : sa réussite, et son temps de
+ * réaction moyen, celui des réponses justes chronométrées (une erreur n'a rien
+ * trouvé). Ce sont la réussite et le temps moyen du bilan de l'écran
+ * Statistiques ; ensemble, ils calent aussi l'arcade.
+ */
+export function playerPace(stats: FretboardStats): PlayerPace {
   let answers = 0
   let correct = 0
-  let timed = 0
+  let samples = 0
   let totalMs = 0
   for (const game of stats.games) {
     for (const [, , right, ms] of game.answers) {
       answers++
-      if (right === 1) {
-        correct++
-        if (ms !== null) {
-          timed++
-          totalMs += ms
-        }
+      if (right !== 1) continue
+      correct++
+      if (ms !== null) {
+        samples++
+        totalMs += ms
       }
     }
   }
+  return {
+    answers,
+    accuracy: answers ? correct / answers : null,
+    averageMs: samples ? totalMs / samples : null,
+    samples,
+  }
+}
+
+export function summarize(
+  stats: FretboardStats,
+  positions: readonly BoardPosition[],
+): StatsSummary {
+  const { answers, accuracy, averageMs } = playerPace(stats)
   const masteries = masteryMap(stats)
   const onBoard = positions.map((position) => masteries.get(positionKey(position)))
   return {
     games: stats.games.length,
     answers,
-    accuracy: answers ? correct / answers : null,
-    averageMs: timed ? totalMs / timed : null,
+    accuracy,
+    averageMs,
     played: onBoard.filter(Boolean).length,
     mastered: onBoard.filter((mastery) => mastery?.level === 'mastered').length,
     total: positions.length,

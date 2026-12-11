@@ -38,6 +38,8 @@ export interface LevelOverlayProps {
   scoreBoost?: number
   /** Titre de la partie (niveau et rang de la partie) ; par défaut, celui du niveau. */
   title?: string
+  /** Règles propres à la partie (l'allure de l'arcade), annoncées avant celles du niveau. */
+  rules?: readonly LevelRule[]
   /** Suite proposée sur l'écran de victoire (partie ou niveau suivant, boss), en action principale. */
   next?: NextAction | null
   /** Lance ou relance la partie courante. */
@@ -46,6 +48,8 @@ export interface LevelOverlayProps {
   onHome?: () => void
   className?: string
 }
+
+const NO_RULES: readonly LevelRule[] = []
 
 /** Suite d'une partie gagnée : son libellé (« Partie suivante »…) et son geste. */
 export interface NextAction {
@@ -64,6 +68,7 @@ export function LevelOverlay({
   looted = false,
   scoreBoost = 1,
   title,
+  rules = NO_RULES,
   next = null,
   onStart,
   onHome,
@@ -126,6 +131,7 @@ export function LevelOverlay({
                   state={state}
                   title={title ?? state.level.title}
                   looted={looted}
+                  rules={rules}
                   onStart={onStart}
                 />
               )}
@@ -156,8 +162,9 @@ function ReadyPanel({
   state,
   title,
   looted,
+  rules,
   onStart,
-}: PanelProps & { title: string; looted: boolean }) {
+}: PanelProps & { title: string; looted: boolean; rules: readonly LevelRule[] }) {
   const { level } = state
   return (
     <Panel
@@ -183,7 +190,7 @@ function ReadyPanel({
         data-slot="level-overlay-controls"
         className="flex flex-col gap-3 text-sm text-muted-foreground"
       >
-        <LevelRulesList rules={levelRules(level, { looted })} />
+        <LevelRulesList rules={[...rules, ...levelRules(level, { looted })]} />
         <p className="pointer-coarse:hidden short:hidden">
           Clique sur le piano ou joue au clavier :
         </p>
