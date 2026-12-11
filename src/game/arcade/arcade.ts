@@ -1,4 +1,4 @@
-import { ARCADE_RULES } from '@/game/config'
+import { ARCADE_RULES, GAME_FEEL } from '@/game/config'
 import {
   notesForPace,
   paceRating,
@@ -6,11 +6,11 @@ import {
   type LevelConfig,
   type World,
 } from '@/game/levels/levels'
-import { reactionAverage, type FretboardStats } from '@/game/stats'
+import { playerPace, type FretboardStats } from '@/game/stats'
 
 /**
  * Arcade : des parties rapides d'une minute sur tout le manche, hors de la
- * progression du monde, calées sur le temps de réaction moyen du joueur (voir
+ * progression du monde, calées sur l'allure du joueur, erreurs comprises (voir
  * `ARCADE_RULES`). Domaine pur : l'allure et le niveau se déduisent des
  * statistiques et du monde en cours, lus par l'appelant.
  */
@@ -26,13 +26,16 @@ export interface ArcadePace {
   /** Allure visée (ms par note), arrondie à 10 ms et bornée (`minReactionMs`, `maxReactionMs`). */
   reactionMs: number
   /**
-   * `average` : la moyenne du joueur (écran Statistiques) ; `default` : faute
-   * de réponses assez nombreuses, l'allure d'entrée du palier en cours.
+   * `average` : l'allure du joueur, temps moyen et réussite de l'écran
+   * Statistiques ; `default` : faute de réponses assez nombreuses, l'allure
+   * d'entrée du palier en cours.
    */
   source: 'average' | 'default'
-  /** Moyenne des bonnes réponses chronométrées (ms), `null` sans réponse juste. */
+  /** Temps de réaction moyen des bonnes réponses chronométrées (ms), `null` sans réponse juste. */
   averageMs: number | null
-  /** Bonnes réponses chronométrées sur lesquelles repose la moyenne. */
+  /** Part de réponses justes (0 → 1), `null` sans réponse. */
+  accuracy: number | null
+  /** Bonnes réponses chronométrées sur lesquelles repose le temps moyen. */
   samples: number
   /**
    * Allure ramenée dans les bornes du jeu : `fastest` (`minReactionMs`),
@@ -44,21 +47,39 @@ export interface ArcadePace {
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /**
- * Allure de la prochaine partie : le temps de réaction moyen du joueur sur ses
- * dernières parties classiques (la mesure de l'écran Statistiques), marge pour
- * les erreurs comprise (`margin`) ; sous `minAnswers` bonnes réponses,
- * `fallbackMs` (l'allure d'entrée du palier en cours, sans marge, comme ses
- * niveaux). Arrondie à 10 ms, dans les bornes du jeu.
+ * Temps qu'il faut en moyenne pour trouver une note (ms), erreurs comprises,
+ * à `averageMs` de réaction moyenne (bonnes réponses) et `accuracy` de
+ * réussite. Pour une note trouvée viennent en moyenne (1 − a) / a erreurs,
+ * chacune aussi longue qu'une réponse et suivie de la révélation d'une erreur
+ * (`holdAfterWrongMs`) ; la révélation d'une bonne réponse, `notesForPace` la
+ * compte déjà. D'où (temps moyen + révélation d'erreur × (1 − a)) / a :
+ * 2 s sans faute donnent 2 s ; 2 s à 90 %, 2,33 s ; 1 s à 60 %, 2,3 s.
+ */
+export function paceWithMistakes(averageMs: number, accuracy: number): number {
+  return (averageMs + GAME_FEEL.holdAfterWrongMs * (1 - accuracy)) / accuracy
+}
+
+/**
+ * Allure de la prochaine partie : le temps qu'il faut au joueur pour trouver
+ * une note, erreurs comprises (`paceWithMistakes`), d'après le temps de
+ * réaction moyen et la réussite de ses dernières parties classiques (les
+ * mesures de l'écran Statistiques) ; sous `minAnswers` bonnes réponses
+ * chronométrées, `fallbackMs` (l'allure d'entrée du palier en cours).
+ * Arrondie à 10 ms, dans les bornes du jeu.
  */
 export function arcadePace(stats: FretboardStats, fallbackMs: number): ArcadePace {
-  const { averageMs, samples } = reactionAverage(stats)
-  const known = averageMs !== null && samples >= ARCADE_RULES.minAnswers
-  const raw = known ? averageMs * (1 + ARCADE_RULES.margin) : fallbackMs
+  const { averageMs, accuracy, samples } = playerPace(stats)
+  const measured =
+    averageMs !== null && accuracy !== null && samples >= ARCADE_RULES.minAnswers
+      ? paceWithMistakes(averageMs, accuracy)
+      : null
+  const raw = measured ?? fallbackMs
   const { minReactionMs, maxReactionMs } = ARCADE_RULES
   return {
     reactionMs: Math.round(clamp(raw, minReactionMs, maxReactionMs) / 10) * 10,
-    source: known ? 'average' : 'default',
+    source: measured === null ? 'default' : 'average',
     averageMs,
+    accuracy,
     samples,
     bound: raw < minReactionMs ? 'fastest' : raw > maxReactionMs ? 'slowest' : null,
   }

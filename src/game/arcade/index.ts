@@ -4,6 +4,7 @@ export {
   arcadeLevel,
   arcadePace,
   arcadeSetup,
+  paceWithMistakes,
   type ArcadePace,
   type ArcadeSetup,
 } from './arcade'

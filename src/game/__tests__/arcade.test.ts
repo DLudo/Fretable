@@ -6,6 +6,7 @@ import {
   arcadeLevel,
   arcadePace,
   arcadeSetup,
+  paceWithMistakes,
 } from '@/game/arcade'
 import { ARCADE_RULES, GAME_FEEL } from '@/game/config'
 import { rateGame } from '@/game/engine/rating'
@@ -17,11 +18,11 @@ import {
   paceRating,
   WORLD,
 } from '@/game/levels/levels'
-import { PLAYER_PROFILES, simulateClassicGame } from '@/game/sim/simulate'
+import { PLAYER_PROFILES, simulateClassicGame, type PlayerProfile } from '@/game/sim/simulate'
 import {
   answerOf,
   EMPTY_STATS,
-  reactionAverage,
+  playerPace,
   recordAnswer,
   type Answer,
   type FretboardStats,
@@ -38,8 +39,8 @@ const statsOf = (answers: readonly Answer[], stats: FretboardStats = EMPTY_STATS
   answers.reduce((current, a) => recordAnswer(current, id, a), stats)
 const times = (n: number, a: Answer) => Array.from({ length: n }, () => a)
 
-describe('arcade : temps de réaction moyen', () => {
-  it('moyenne les seules bonnes réponses chronométrées, comme l’écran Statistiques', () => {
+describe('arcade : mesures du joueur', () => {
+  it('moyenne les seules bonnes réponses chronométrées, et compte la réussite sur toutes', () => {
     const stats = statsOf([
       answer(true, 1000),
       answer(true, 3000),
@@ -47,34 +48,63 @@ describe('arcade : temps de réaction moyen', () => {
       answer(false, null),
       answer(true, null),
     ])
-    expect(reactionAverage(stats)).toEqual({ averageMs: 2000, samples: 2 })
-    expect(reactionAverage(EMPTY_STATS)).toEqual({ averageMs: null, samples: 0 })
+    expect(playerPace(stats)).toEqual({ answers: 5, accuracy: 0.6, averageMs: 2000, samples: 2 })
+    expect(playerPace(EMPTY_STATS)).toEqual({
+      answers: 0,
+      accuracy: null,
+      averageMs: null,
+      samples: 0,
+    })
   })
 
   it('porte sur toutes les parties retenues', () => {
     const first = statsOf(times(3, answer(true, 1000)), EMPTY_STATS, 'a')
-    const both = statsOf(times(3, answer(true, 2000)), first, 'b')
-    expect(reactionAverage(both)).toEqual({ averageMs: 1500, samples: 6 })
+    const both = statsOf([...times(3, answer(true, 2000)), answer(false, 500)], first, 'b')
+    expect(playerPace(both)).toEqual({
+      answers: 7,
+      accuracy: 6 / 7,
+      averageMs: 1500,
+      samples: 6,
+    })
   })
 })
 
 describe('arcade : allure de la partie', () => {
-  it('se cale sur la moyenne du joueur, marge comprise, arrondie à 10 ms', () => {
-    const stats = statsOf([...times(4, answer(true, 2000)), answer(true, 2023)])
+  it('vaut le temps d’une note trouvée, erreurs comprises', () => {
+    // Sans faute, le temps moyen tel quel.
+    expect(paceWithMistakes(2000, 1)).toBe(2000)
+    // Chaque erreur coûte sa réponse et la révélation d'une erreur.
+    expect(paceWithMistakes(2000, 0.9)).toBeCloseTo((2000 + 0.1 * GAME_FEEL.holdAfterWrongMs) / 0.9)
+    // Vif mais brouillon : plus lent, au bout du compte, que posé et sûr.
+    expect(paceWithMistakes(1000, 0.6)).toBeGreaterThan(paceWithMistakes(2000, 0.95))
+  })
+
+  it('se cale sur le temps moyen et la réussite du joueur, arrondie à 10 ms', () => {
+    const stats = statsOf([...times(8, answer(true, 2000)), answer(true, 2090), answer(false, 900)])
     expect(arcadePace(stats, 4650)).toEqual({
-      reactionMs: Math.round((2004.6 * (1 + ARCADE_RULES.margin)) / 10) * 10,
+      reactionMs: Math.round(paceWithMistakes(2010, 0.9) / 10) * 10,
       source: 'average',
-      averageMs: 2004.6,
-      samples: 5,
+      averageMs: 2010,
+      accuracy: 0.9,
+      samples: 9,
       bound: null,
     })
+    expect(arcadePace(stats, 4650).reactionMs).toBe(2340)
+  })
+
+  it('ne juge pas un joueur vif mais brouillon sur sa seule vitesse', () => {
+    const sloppy = statsOf([...times(6, answer(true, 1000)), ...times(4, answer(false, 1000))])
+    const steady = statsOf(times(10, answer(true, 1000)))
+    expect(arcadePace(sloppy, 4650).reactionMs).toBeGreaterThan(
+      arcadePace(steady, 4650).reactionMs * 1.5,
+    )
   })
 
   it('prend l’allure de repli faute de réponses assez nombreuses', () => {
     const few = statsOf(times(ARCADE_RULES.minAnswers - 1, answer(true, 900)))
     expect(arcadePace(few, 4650)).toMatchObject({ reactionMs: 4650, source: 'default' })
     expect(arcadePace(EMPTY_STATS, 7000)).toMatchObject({ reactionMs: 7000, source: 'default' })
-    // Des erreurs ne font pas une moyenne.
+    // Des erreurs ne font pas une allure.
     const wrong = statsOf(times(20, answer(false, 900)))
     expect(arcadePace(wrong, 4650).source).toBe('default')
   })
@@ -82,11 +112,16 @@ describe('arcade : allure de la partie', () => {
   it('reste dans les allures du jeu', () => {
     const blazing = statsOf(times(10, answer(true, 200)))
     const sluggish = statsOf(times(10, answer(true, 20_000)))
+    const hopeless = statsOf([...times(5, answer(true, 2000)), ...times(45, answer(false, 2000))])
     expect(arcadePace(blazing, 4650)).toMatchObject({
       reactionMs: ARCADE_RULES.minReactionMs,
       bound: 'fastest',
     })
     expect(arcadePace(sluggish, 4650)).toMatchObject({
+      reactionMs: ARCADE_RULES.maxReactionMs,
+      bound: 'slowest',
+    })
+    expect(arcadePace(hopeless, 4650)).toMatchObject({
       reactionMs: ARCADE_RULES.maxReactionMs,
       bound: 'slowest',
     })
@@ -166,26 +201,37 @@ describe('arcade : partie', () => {
     expect(pace.reactionMs).toBeLessThan(2000)
   })
 
-  it('se gagne une partie sur deux environ, à l’allure de chacun (joueurs simulés)', () => {
-    // Chaque joueur nourrit d'abord sa moyenne d'une partie, puis joue l'arcade qu'elle cale.
-    const winRate = (profile: (typeof PLAYER_PROFILES)[keyof typeof PLAYER_PROFILES]) => {
-      const games = 60
+  it('se gagne une partie sur deux environ, quel que soit le profil (joueurs simulés)', () => {
+    // Chaque joueur nourrit d'abord ses mesures de trois parties, puis joue
+    // l'arcade qu'elles calent. Rapide mais imprécis, ou lent mais sûr : la
+    // réussite entre dans l'allure, et aucun n'est jugé sur sa seule vitesse.
+    const profiles: readonly PlayerProfile[] = [
+      PLAYER_PROFILES.average,
+      PLAYER_PROFILES.good,
+      { name: 'vif mais brouillon', medianMs: 700, sigma: 0.35, accuracy: 0.65 },
+      { name: 'lent mais sûr', medianMs: 2500, sigma: 0.35, accuracy: 0.99 },
+    ]
+    const winRate = (profile: PlayerProfile) => {
+      const games = 40
       let wins = 0
       for (let seed = 1; seed <= games; seed++) {
-        const warmUp = simulateClassicGame(profile, seed * 2)
-        const stats = warmUp.results.reduce((current, result) => {
-          const a = answerOf(result)
-          return a ? recordAnswer(current, 'échauffement', a) : current
-        }, EMPTY_STATS)
+        let stats = EMPTY_STATS
+        for (const round of [0, 1, 2]) {
+          const warmUp = simulateClassicGame(profile, seed * 7 + round, 0, arcadeLevel(3000))
+          stats = warmUp.results.reduce((current, result) => {
+            const a = answerOf(result)
+            return a ? recordAnswer(current, `échauffement-${round}`, a) : current
+          }, stats)
+        }
         const level = arcadeLevel(arcadePace(stats, 4650).reactionMs)
-        if (simulateClassicGame(profile, seed * 2 + 1, 0, level).phase === 'won') wins++
+        if (simulateClassicGame(profile, seed * 7 + 5, 0, level).phase === 'won') wins++
       }
       return wins / games
     }
-    for (const profile of [PLAYER_PROFILES.average, PLAYER_PROFILES.good]) {
+    for (const profile of profiles) {
       const rate = winRate(profile)
-      expect(rate).toBeGreaterThan(0.25)
-      expect(rate).toBeLessThan(0.75)
+      expect(rate, profile.name).toBeGreaterThan(0.3)
+      expect(rate, profile.name).toBeLessThan(0.7)
     }
   })
 
