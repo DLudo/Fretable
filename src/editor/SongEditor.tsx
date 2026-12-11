@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft, Download, Redo2, Skull, Upload, Undo2 } from 'lucide-react'
 
 import { playNote, unlockAudio } from '@/audio'
@@ -37,7 +37,7 @@ import {
   type Position,
 } from '@/game/song'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
-import { useTouchDevice } from '@/lib/touch'
+import { isHandheld } from '@/lib/touch'
 import { clearAudio, saveAudio } from './audio-store'
 import { ZOOM } from './config'
 import { EditorControls, type ZoneState } from './EditorControls'
@@ -76,26 +76,50 @@ const fileSlug = (title: string) =>
  * piste, l'écouter avec sa bande audio, puis l'essayer en combat.
  */
 export default function SongEditor() {
-  const touch = useTouchDevice()
-  const wide = useMediaQuery('(min-width: 1024px)', true)
-  if (touch || !wide) return <DesktopOnly />
-  return <Editor />
+  const handheld = isHandheld()
+  const wide = useMediaQuery(`(min-width: ${MIN_WIDTH}px)`, true)
+  const [forced, setForced] = useState(false)
+  if (forced || (!handheld && wide)) return <Editor />
+  return <DesktopOnly handheld={handheld} onContinue={() => setForced(true)} />
 }
 
-function DesktopOnly() {
+/** Largeur de fenêtre (px CSS) sous laquelle les contrôles se serrent trop. */
+const MIN_WIDTH = 1024
+
+const subscribeResize = (onChange: () => void) => {
+  window.addEventListener('resize', onChange)
+  return () => window.removeEventListener('resize', onChange)
+}
+
+/**
+ * Garde de l'éditeur : un téléphone, une tablette ou une fenêtre trop étroite.
+ * Les indices pouvant tromper, on peut toujours passer outre.
+ */
+function DesktopOnly({ handheld, onContinue }: { handheld: boolean; onContinue: () => void }) {
+  const width = useSyncExternalStore(
+    subscribeResize,
+    () => window.innerWidth,
+    () => MIN_WIDTH,
+  )
   return (
     <main className="flex h-dvh flex-col items-center justify-center gap-3 p-6 text-center">
       <h1 className="text-xl font-semibold">Éditeur de morceaux</h1>
-      <p className="max-w-sm text-sm text-muted-foreground">
-        L’éditeur se travaille sur ordinateur, au clavier, dans une fenêtre d’au moins 1 024 pixels
-        de large.
+      <p className="max-w-md text-sm text-muted-foreground">
+        {handheld
+          ? 'L’éditeur se travaille sur ordinateur, au clavier.'
+          : `La fenêtre mesure ${width} pixels de large, l’éditeur en demande ${MIN_WIDTH.toLocaleString('fr-FR')}. Agrandissez-la, ou réduisez le zoom du navigateur (Ctrl −, ⌘ − sur Mac).`}
       </p>
-      <Button variant="outline" asChild>
-        <a href="./">
-          <ArrowLeft />
-          Retour au jeu
-        </a>
-      </Button>
+      <div className="flex gap-2">
+        <Button variant="outline" asChild>
+          <a href="./">
+            <ArrowLeft />
+            Retour au jeu
+          </a>
+        </Button>
+        <Button variant="ghost" onClick={onContinue}>
+          Ouvrir quand même
+        </Button>
+      </div>
     </main>
   )
 }
