@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Backpack, ChartColumn, GraduationCap, Joystick, Play, Settings } from 'lucide-react'
 
+import neckslayerLogo from '@/assets/neckslayer-logo.webp'
 import { CoinBalance } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory'
 import { Button } from '@/components/ui/button'
@@ -16,42 +17,6 @@ export interface HomeScreenProps {
   onInventory: () => void
   onStats: () => void
   onSettings: () => void
-}
-
-/** Six cordes et une note : le manche du jeu, en motif d'accueil. */
-function NeckMotif() {
-  return (
-    <svg
-      aria-hidden
-      viewBox="0 0 160 44"
-      className="h-11 w-40 text-muted-foreground"
-      fill="none"
-      stroke="currentColor"
-    >
-      {[0, 1, 2, 3, 4, 5].map((i) => (
-        <line
-          key={i}
-          x1="0"
-          x2="160"
-          y1={4 + i * 7.2}
-          y2={4 + i * 7.2}
-          strokeWidth={0.6 + i * 0.25}
-          opacity={0.6}
-        />
-      ))}
-      {[40, 80, 120].map((x) => (
-        <line key={x} x1={x} x2={x} y1="1" y2="43" strokeWidth="1.5" opacity={0.35} />
-      ))}
-      <circle
-        cx="100"
-        cy={4 + 3 * 7.2}
-        r="5"
-        fill="var(--marker)"
-        stroke="var(--background)"
-        strokeWidth="1.5"
-      />
-    </svg>
-  )
 }
 
 /** Bouton du menu : sur écran bas, trois par ligne (deux écarts de `gap-2` à partager). */
@@ -88,12 +53,16 @@ export function HomeScreen({
       className="flex h-dvh flex-col items-center justify-center gap-8 overflow-y-auto px-6 py-8 text-center short:gap-5 short:py-4"
     >
       <header className="flex flex-col items-center gap-3 short:gap-2">
-        <NeckMotif />
-        <h1
-          onClick={onTitleTap}
-          className="text-4xl font-semibold tracking-tight select-none short:text-3xl"
-        >
-          Fretable
+        {/* Logo provisoire : lettres argent sur halo rose, fond transparent. */}
+        <h1 onClick={onTitleTap} className="select-none">
+          <img
+            src={neckslayerLogo}
+            alt="Neckslayer"
+            width={815}
+            height={340}
+            draggable={false}
+            className="h-auto w-80 max-w-full short:w-52"
+          />
         </h1>
         <p className="max-w-xs text-sm text-muted-foreground">
           Retrouve chaque note du manche, du sillet à la douzième case.
