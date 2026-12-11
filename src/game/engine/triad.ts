@@ -33,6 +33,8 @@ export function canStartTriad(
 ): boolean {
   return (
     state.phase === 'playing' &&
+    // Custom practice : triades coupées à la demande, ou par des notes privilégiées.
+    !state.level.noTriads &&
     // Une grappe (Flesh Sacrificer) se joue jusqu'au bout avant toute triade.
     !state.queue?.length &&
     state.triad === null &&

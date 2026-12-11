@@ -6,7 +6,7 @@ import {
   RATING_RULES,
   type RatingRules,
 } from '@/game/config'
-import { isSharp, noteName } from '@/game/music/notes'
+import { isSharp, noteName, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 
 /**
@@ -46,19 +46,29 @@ export interface LevelConfig {
    * `@/game/initiation/hints`).
    */
   nameHints?: boolean
+  /**
+   * Notes privilégiées (Custom practice) : seules ces classes de hauteur sont
+   * demandées, coup de pouce et octave du tuner compris. Absent : toutes.
+   */
+  notes?: readonly PitchClass[]
+  /** Ni triade ni parcours de gamme (Custom practice, à la demande ou avec des notes privilégiées). */
+  noTriads?: boolean
 }
 
 /**
  * La case peut-elle être demandée sur ce niveau ? Toutes le peuvent, sauf les
- * dièses d'un niveau à notes naturelles (voir `LevelConfig.naturalsOnly`).
+ * dièses d'un niveau à notes naturelles (voir `LevelConfig.naturalsOnly`) et,
+ * s'il en privilégie, les notes qui n'en sont pas (`LevelConfig.notes`).
  */
 export function allowsPosition(
-  level: Pick<LevelConfig, 'naturalsOnly'>,
+  level: Pick<LevelConfig, 'naturalsOnly' | 'notes'>,
   stringIndex: number,
   fret: number,
   tuning: Tuning = STANDARD_TUNING,
 ): boolean {
-  return !level.naturalsOnly || !isSharp(pitchClassAt(tuning, stringIndex, fret))
+  const pc = pitchClassAt(tuning, stringIndex, fret)
+  if (level.naturalsOnly && isSharp(pc)) return false
+  return !level.notes || level.notes.includes(pc)
 }
 
 /** Plage de cases jouables. */

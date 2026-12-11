@@ -21,11 +21,12 @@ import { ease } from '@/theme/motion'
 
 /**
  * Le prologue sur le manche : l'écran de jeu classique, sans chrono ni score.
- * Les notes naturelles s'y révèlent une à une, corde après corde (voir
+ * Les notes naturelles de la corde de La s'y révèlent une à une (voir
  * `prologueRuns`) : il faut trouver chacune pour passer à la suivante. Une
  * erreur révèle la bonne note, comme en partie, puis la même revient. Le nom
  * de chaque note s'inscrit sur le manche et s'estompe à mesure des réussites,
- * comme dans tout le palier d'initiation.
+ * comme dans tout le palier d'initiation. La dernière trouvée, le prologue
+ * pose sa question de niveau (voir `PrologueScreen`).
  */
 
 interface Step {
@@ -40,11 +41,13 @@ interface Shown {
   shownAt: number
 }
 
-/** Annonce en cours : une corde qui s'ouvre, ou le parcours achevé. */
-type Banner = { kind: 'string'; run: number } | { kind: 'end' }
+/** Annonce en cours : une corde qui s'ouvre. */
+interface Banner {
+  run: number
+}
 
 export interface GuidedRunProps {
-  /** Toutes les cordes parcourues : le palier s'ouvre. */
+  /** Toutes les notes trouvées : place à la question du niveau. */
   onComplete: () => void
 }
 
@@ -58,7 +61,7 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
 
   const [step, setStep] = useState<Step>({ run: 0, note: 0 })
   const [shown, setShown] = useState<Shown | null>(null)
-  const [banner, setBanner] = useState<Banner | null>({ kind: 'string', run: 0 })
+  const [banner, setBanner] = useState<Banner | null>({ run: 0 })
   const [lastResult, setLastResult] = useState<GuessResult | null>(null)
   const [streak, setStreak] = useState(0)
   const nextId = useRef(0)
@@ -73,16 +76,17 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
   // Annonce d'une corde : le temps de la lire, puis sa première note.
   useEffect(() => {
     if (!banner) return
-    const timer = window.setTimeout(
-      () => {
-        if (banner.kind === 'end') return onComplete()
-        setBanner(null)
-        setShown({ id: ++nextId.current, shownAt: now() })
-      },
-      banner.kind === 'end' ? INITIATION_RULES.stringIntroMs + 200 : INITIATION_RULES.stringIntroMs,
-    )
+    const timer = window.setTimeout(() => {
+      setBanner(null)
+      setShown({ id: ++nextId.current, shownAt: now() })
+    }, INITIATION_RULES.stringIntroMs)
     return () => window.clearTimeout(timer)
-  }, [banner, onComplete])
+  }, [banner])
+  // Toutes les notes trouvées : la dernière révélée, place à la suite.
+  const [finished, setFinished] = useState(false)
+  useEffect(() => {
+    if (finished) onComplete()
+  }, [finished, onComplete])
 
   const { ref: boardRef, impact } = useBoardImpact()
 
@@ -129,9 +133,9 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
           setShown({ id: ++nextId.current, shownAt: now() })
         } else if (step.run + 1 < runs.length) {
           setStep({ run: step.run + 1, note: 0 })
-          setBanner({ kind: 'string', run: step.run + 1 })
+          setBanner({ run: step.run + 1 })
         } else {
-          setBanner({ kind: 'end' })
+          setFinished(true)
         }
       }, hold)
     },
@@ -182,6 +186,8 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
 
   // Notes trouvées sur la corde en cours (celle qu'on vient de trouver comprise, pendant sa révélation).
   const found = step.note + (lastResult?.correct && locked && !banner ? 1 : 0)
+  // Une seule corde au programme : pas de rang à montrer.
+  const ranked = runs.length > 1
 
   return (
     <div data-slot="prologue-run" className="flex h-full flex-col overflow-hidden">
@@ -193,9 +199,11 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
           <span data-slot="prologue-string" className="font-semibold">
             Corde de {run.name}
           </span>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {step.run + 1} / {runs.length}
-          </span>
+          {ranked && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {step.run + 1} / {runs.length}
+            </span>
+          )}
           <span className="ml-auto text-sm tabular-nums">
             <span className="font-semibold">{Math.min(found, run.notes.length)}</span>
             <span className="text-muted-foreground"> / {run.notes.length} notes</span>
@@ -212,7 +220,7 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
           <AnimatePresence>
             {banner && (
               <RunBanner
-                key={bannerKey(banner)}
+                key={`string-${banner.run}`}
                 banner={banner}
                 runs={runs}
                 reduceMotion={reduceMotion}
@@ -234,9 +242,7 @@ export function GuidedRun({ onComplete }: GuidedRunProps): ReactNode {
   )
 }
 
-const bannerKey = (banner: Banner) => (banner.kind === 'end' ? 'end' : `string-${banner.run}`)
-
-/** Annonce posée sur le manche : la corde qui s'ouvre, ou le parcours achevé. */
+/** Annonce posée sur le manche : la corde qui s'ouvre. */
 function RunBanner({
   banner,
   runs,
@@ -246,11 +252,9 @@ function RunBanner({
   runs: ReturnType<typeof prologueRuns>
   reduceMotion: boolean
 }) {
-  const run = banner.kind === 'string' ? runs[banner.run] : null
-  const first = run?.notes[0]
-  const last = run?.notes[run.notes.length - 1]
-  const range =
-    first && last ? `De ${noteName(first.pc, NOTATION)} à ${noteName(last.pc, NOTATION)}` : ''
+  const run = runs[banner.run]
+  const first = run.notes[0]
+  const last = run.notes[run.notes.length - 1]
   return (
     <motion.div
       data-slot="prologue-banner"
@@ -261,25 +265,14 @@ function RunBanner({
       exit={{ opacity: 0, scale: reduceMotion ? 1 : 1.04, transition: { duration: 0.25 } }}
     >
       <div className="flex flex-col items-center gap-1 rounded-2xl border border-border bg-background/90 px-8 py-4 text-center shadow-[0_0_40px_color-mix(in_oklab,var(--background)_80%,transparent)] backdrop-blur-sm short:px-6 short:py-2.5">
-        {run ? (
-          <>
-            <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
-              Corde {runs.indexOf(run) + 1} sur {runs.length} · notes naturelles
-            </p>
-            <p className="text-3xl font-bold tracking-tight short:text-2xl">Corde de {run.name}</p>
-            <p className="text-sm text-muted-foreground">
-              {range}, case {first?.fret} à {last?.fret}
-            </p>
-          </>
-        ) : (
-          <>
-            <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
-              Prologue achevé
-            </p>
-            <p className="text-3xl font-bold tracking-tight short:text-2xl">Le manche est à toi</p>
-            <p className="text-sm text-muted-foreground">Place au palier d’initiation.</p>
-          </>
-        )}
+        <p className="text-xs font-medium tracking-[0.18em] text-muted-foreground uppercase">
+          {runs.length > 1 ? `Corde ${banner.run + 1} sur ${runs.length} · ` : ''}notes naturelles
+        </p>
+        <p className="text-3xl font-bold tracking-tight short:text-2xl">Corde de {run.name}</p>
+        <p className="text-sm text-muted-foreground">
+          De {noteName(first.pc, NOTATION)} à {noteName(last.pc, NOTATION)}, case {first.fret} à{' '}
+          {last.fret}
+        </p>
       </div>
     </motion.div>
   )
