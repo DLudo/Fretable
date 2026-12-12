@@ -37,7 +37,10 @@ export {
 } from './rules'
 export {
   readChallengeRecords,
+  readChallengesUnlocked,
   rememberChallengeWin,
   resetChallengeRecords,
+  unlockChallengesForTesting,
   useChallengeRecords,
+  useChallengesUnlocked,
 } from './store'

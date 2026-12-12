@@ -11,9 +11,10 @@ import {
   CHALLENGES,
   challengeBeaten,
   challengeBossLife,
-  challengesUnlocked,
   MUSIC_STYLES,
+  unlockChallengesForTesting,
   useChallengeRecords,
+  useChallengesUnlocked,
   type Challenge,
   type ChallengeId,
   type ChallengeRecord,
@@ -57,7 +58,10 @@ export function ChallengesScreen({
 }: ChallengesScreenProps): ReactNode {
   const progress = useProgress()
   const records = useChallengeRecords()
-  const unlocked = challengesUnlocked(progress)
+  const unlocked = useChallengesUnlocked()
+  // Essais : cinq appuis rapides sur un challenge, le bandeau ou le bouton verrouillés ouvrent le
+  // mode, à part de la progression (le boss du palier 6 n'est pas compté vaincu).
+  const tapLocked = useTapBurst(5, unlocked ? undefined : unlockChallengesForTesting)
   const [selectedId, setSelectedId] = useState<ChallengeId>(
     () =>
       initial ??
@@ -139,6 +143,7 @@ export function ChallengesScreen({
         {!unlocked && (
           <p
             data-slot="challenges-locked"
+            onClick={tapLocked}
             className="flex shrink-0 items-start gap-2.5 rounded-lg border border-dashed bg-muted/30 p-2.5 text-xs leading-snug text-muted-foreground short:p-1.5"
           >
             <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -170,7 +175,10 @@ export function ChallengesScreen({
               challenge={challenge}
               record={records[challenge.id] ?? null}
               selected={i === index}
-              onSelect={() => select(i)}
+              onSelect={() => {
+                select(i)
+                tapLocked?.()
+              }}
             />
           ))}
         </div>
@@ -182,7 +190,7 @@ export function ChallengesScreen({
         unlocked={unlocked}
         heroRallied={selected.heroTier !== undefined && bossBeaten(progress, selected.heroTier)}
         onFight={fight}
-        onForceFight={() => onFight(selected.id)}
+        onLockedTap={tapLocked}
       />
     </SubScreen>
   )
@@ -263,7 +271,7 @@ function ChallengeDetail({
   unlocked,
   heroRallied,
   onFight,
-  onForceFight,
+  onLockedTap,
 }: {
   challenge: Challenge
   record: ChallengeRecord | null
@@ -271,16 +279,14 @@ function ChallengeDetail({
   /** Le héros de ce boss a déjà rejoint le joueur. */
   heroRallied: boolean
   onFight: () => void
-  /** Raccourci de test : combat lancé même verrouillé. */
-  onForceFight: () => void
+  /** Appui sur le bouton verrouillé (cinq rapides l'ouvrent pour les essais). */
+  onLockedTap?: () => void
 }) {
   const { song } = challenge
   const traits = challengeTraits(challenge)
   const hero = challenge.heroTier
     ? (HEROES.find((candidate) => candidate.tier === challenge.heroTier) ?? null)
     : null
-  // Raccourci de test caché : trois clics sur l'emblème lancent le combat, même verrouillé.
-  const forceFight = useTapBurst(3, unlocked ? undefined : onForceFight)
   return (
     <aside
       data-slot="challenge-detail"
@@ -294,9 +300,7 @@ function ChallengeDetail({
           aria-hidden
           className="absolute inset-0 bg-[radial-gradient(ellipse_at_15%_0%,color-mix(in_oklab,var(--grade)_38%,transparent),transparent_70%)]"
         />
-        <span onClick={forceFight} className="relative">
-          <ChallengeCover className="size-20 rounded-xl short:size-12" />
-        </span>
+        <ChallengeCover className="size-20 rounded-xl short:size-12" />
         <div className="relative flex min-w-0 flex-col gap-1 short:gap-0.5">
           <p className="truncate text-xs text-muted-foreground short:text-[11px]">
             {challenge.epithet}
@@ -394,9 +398,10 @@ function ChallengeDetail({
         <Button
           size="lg"
           data-slot="challenge-fight"
-          disabled={!unlocked}
-          onClick={onFight}
-          className={cn('w-full', READY_GLOW)}
+          // Verrouillé, le bouton reste cliquable : ses appuis comptent pour le déblocage d'essai.
+          aria-disabled={!unlocked || undefined}
+          onClick={unlocked ? onFight : onLockedTap}
+          className={cn('w-full', unlocked ? READY_GLOW : 'cursor-not-allowed opacity-50')}
         >
           {unlocked ? <Swords aria-hidden /> : <Lock aria-hidden />}
           {unlocked ? 'Combattre' : 'Verrouillé'}

@@ -16,9 +16,10 @@ export const NO_CHALLENGE_RECORDS: ChallengeRecords = {}
 
 /**
  * Le mode Challenges s'ouvre une fois la campagne finie : le boss du dernier
- * palier (`TIERS`) vaincu.
+ * palier (`TIERS`) vaincu, ou le mode ouvert pour les essais (`testUnlocked`).
  */
-export const challengesUnlocked = (progress: Progress): boolean => bossBeaten(progress, TIERS)
+export const challengesUnlocked = (progress: Progress, testUnlocked = false): boolean =>
+  testUnlocked || bossBeaten(progress, TIERS)
 
 /** Ce challenge a déjà été vaincu : son butin est remporté. */
 export const challengeBeaten = (records: ChallengeRecords, id: ChallengeId): boolean =>

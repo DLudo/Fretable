@@ -15,8 +15,7 @@ import { CoinBalance } from '@/components/game/coins'
 import { ActiveItems } from '@/components/inventory'
 import { Button } from '@/components/ui/button'
 import { updateWallet } from '@/game/coins'
-import { challengesUnlocked } from '@/game/challenges'
-import { useProgress } from '@/game/progress'
+import { useChallengesUnlocked } from '@/game/challenges'
 import { useTapBurst } from '@/hooks/useTapBurst'
 import { cn } from '@/lib/utils'
 
@@ -66,7 +65,7 @@ export function HomeScreen({
   const onTitleTap = useTapBurst(5, grantTestCoins)
   const onBalanceTap = useTapBurst(5, grantTestCoins)
   // Campagne finie : les challenges passent au premier plan, juste après « Jouer ».
-  const challengesOpen = challengesUnlocked(useProgress())
+  const challengesOpen = useChallengesUnlocked()
   return (
     <div
       data-slot="home-screen"

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
 import { BOSS_RULES } from '@/game/config'
 import { bossReducer, bossRulesFor, createBossChart, createBossState } from '@/game/boss'
@@ -19,13 +19,16 @@ import {
   MUSIC_STYLES,
   NO_CHALLENGE_RECORDS,
   parseChallengeRecords,
+  readChallengesUnlocked,
   recordChallengeWin,
+  resetChallengeRecords,
+  unlockChallengesForTesting,
 } from '@/game/challenges'
 import { HEROES } from '@/game/heroes'
 import { TIERS, WORLDS } from '@/game/levels/levels'
 import { isSharp } from '@/game/music/notes'
 import { STANDARD_TUNING } from '@/game/music/tuning'
-import { EMPTY_PROGRESS, recordBossWin } from '@/game/progress'
+import { bossBeaten, EMPTY_PROGRESS, readProgress, recordBossWin } from '@/game/progress'
 
 const seeded = (seed: number) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
 
@@ -94,10 +97,21 @@ describe('mode Challenges : catalogue', () => {
 })
 
 describe('mode Challenges : déblocage et records', () => {
+  afterEach(() => resetChallengeRecords())
+
   it('s’ouvre quand tombe le boss du dernier palier, et pas avant', () => {
     expect(challengesUnlocked(EMPTY_PROGRESS)).toBe(false)
     expect(challengesUnlocked(recordBossWin(EMPTY_PROGRESS, TIERS - 1, 3))).toBe(false)
     expect(challengesUnlocked(recordBossWin(EMPTY_PROGRESS, TIERS, 1))).toBe(true)
+  })
+
+  it('s’ouvre aussi pour les essais, sans compter le boss du dernier palier vaincu', () => {
+    expect(readChallengesUnlocked()).toBe(false)
+    unlockChallengesForTesting()
+    expect(readChallengesUnlocked()).toBe(true)
+    expect(bossBeaten(readProgress(), TIERS)).toBe(false)
+    resetChallengeRecords()
+    expect(readChallengesUnlocked()).toBe(false)
   })
 
   it('retient, pour chaque challenge vaincu, ses meilleures étoiles, son meilleur score et sa meilleure série', () => {
