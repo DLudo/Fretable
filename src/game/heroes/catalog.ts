@@ -1,4 +1,5 @@
 import { HERO_RULES } from '@/game/config'
+import { TIERS } from '@/game/levels/levels'
 
 /**
  * Héros : les boss vaincus, un par palier, que le joueur choisit dans
@@ -50,7 +51,11 @@ export const NO_HERO: HeroInfo = {
   effect: 'Tu joues seul, sans pouvoir. Bats un boss pour le rallier à ta cause.',
 }
 
-/** Héros, du palier 1 au palier 8, précédés de `NO_HERO`. */
+/**
+ * Héros, du palier 1 au palier 8, précédés de `NO_HERO`. Ceux des paliers 1
+ * à 6 se gagnent dans la campagne ; ceux des anciens paliers 7 et 8, en
+ * challenge (voir `@/game/challenges`), où leurs boss se retrouvent.
+ */
 export const HEROES: readonly HeroInfo[] = [
   NO_HERO,
   {
@@ -118,3 +123,11 @@ export function heroInfo(id: HeroId): HeroInfo {
 }
 
 export const isHeroId = (value: unknown): value is HeroId => BY_ID.has(value as HeroId)
+
+/** D'où vient un héros : la campagne (« Palier 3 »), ou les challenges. */
+export const heroOrigin = (hero: Pick<HeroInfo, 'tier'>): string =>
+  hero.tier > TIERS ? 'Challenge' : `Palier ${hero.tier}`
+
+/** Ce qu'il faut faire pour rallier un héros encore verrouillé. */
+export const heroUnlockHint = (hero: Pick<HeroInfo, 'tier' | 'name'>): string =>
+  hero.tier > TIERS ? `Bats ${hero.name} en challenge` : `Bats le boss du palier ${hero.tier}`

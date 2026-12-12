@@ -117,6 +117,12 @@
   --coin-shine: oklch(0.96 0.07 95);
   --coin-ink: oklch(0.5 0.11 65);
 
+  /* Difficultés des challenges, du bleu du combo au violet des boss. */
+  --grade-normal: var(--combo);
+  --grade-hard: var(--combo-fire);
+  --grade-expert: var(--feedback-error);
+  --grade-expert-plus: var(--boss-violet-vivid);
+
   /* — Statistiques — carte du manche, de la case fragile à la case maîtrisée */
   --heat-weak: var(--feedback-error);
   --heat-mid: var(--assist);
@@ -233,6 +239,10 @@
   --color-coin-edge: var(--coin-edge);
   --color-coin-shine: var(--coin-shine);
   --color-coin-ink: var(--coin-ink);
+  --color-grade-normal: var(--grade-normal);
+  --color-grade-hard: var(--grade-hard);
+  --color-grade-expert: var(--grade-expert);
+  --color-grade-expert-plus: var(--grade-expert-plus);
   --color-heat-weak: var(--heat-weak);
   --color-heat-mid: var(--heat-mid);
   --color-heat-strong: var(--heat-strong);

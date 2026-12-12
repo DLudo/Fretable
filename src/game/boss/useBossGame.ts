@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
 
 import type { Random } from '@/game/engine/challenge'
-import { bossLevelIndex, getLevel, WORLD, type World } from '@/game/levels/levels'
+import { bossLevelIndex, getLevel, WORLD, type LevelConfig, type World } from '@/game/levels/levels'
 import type { PitchClass } from '@/game/music/notes'
 import { STANDARD_TUNING, type Tuning } from '@/game/music/tuning'
 import { BOSS_RULES, ITEM_RULES } from '@/game/config'
@@ -10,7 +10,7 @@ import type { ConsumableId } from '@/game/items/catalog'
 import { createBossChart, type ChartRules } from './chart'
 import { bossLootCandidates, planBossLoot, type BossLootDrop } from './loot'
 import { BOSS_SPEED, bossTravelAt, useBossSpeed } from './speed'
-import { bossReducer, createBossState, nextBossEventAt } from './reducer'
+import { bossReducer, createBossState, nextBossEventAt, type BossRules } from './reducer'
 import {
   NO_BOSS_LOOT,
   NO_BOSS_PERKS,
@@ -31,8 +31,14 @@ export function missCheckDelay(missAt: number, now: number): number | null {
   return now > missAt ? null : Math.ceil(missAt - now) + 1
 }
 
-/** Réducteur aux réglages par défaut (`BOSS_RULES`), à la signature attendue par React. */
-const reduce = (state: BossState, action: BossAction): BossState => bossReducer(state, action)
+/**
+ * Boss hors campagne (un challenge) : son terrain, et ses réglages à la vitesse
+ * de défilement choisie, qui servent à la partition comme au jugement.
+ */
+export interface BossSetup {
+  level: LevelConfig
+  rulesFor: (speedPercent: number) => BossRules & ChartRules
+}
 
 /** Consommables d'un combat : ceux du réducteur, et ceux qui façonnent la partition. */
 export interface BossLoadout {
@@ -62,6 +68,8 @@ export interface BossGameOptions {
   levelIndex?: number
   /** Monde dont on affronte le boss : il règle la cadence (palier 4 par défaut). */
   world?: World
+  /** Boss hors campagne : son terrain et ses réglages remplacent ceux du monde. */
+  setup?: BossSetup
 }
 
 /**
@@ -99,11 +107,24 @@ export function useBossGame(options: BossGameOptions = {}) {
   const tuning = options.tuning ?? STANDARD_TUNING
   const random = options.random ?? Math.random
   const world = options.world ?? WORLD
+  const setup = options.setup
   const speed = useBossSpeed().percent
-  const bossRules = useMemo(() => bossRulesFor(world, speed), [world, speed])
+  const bossRules: ChartRules = useMemo(
+    () => (setup ? setup.rulesFor(speed) : bossRulesFor(world, speed)),
+    [setup, world, speed],
+  )
+  // Jugement : les réglages du boss hors campagne, sinon ceux de `BOSS_RULES`.
+  const rules: BossRules = useMemo(
+    () => (setup ? setup.rulesFor(BOSS_SPEED.default) : BOSS_RULES),
+    [setup],
+  )
   // Le boss se joue sur tout le manche de son monde, sauf niveau imposé.
-  const level = getLevel(options.levelIndex ?? bossLevelIndex(world))
-  const [state, dispatch] = useReducer(reduce, undefined, () => createBossState())
+  const level = setup?.level ?? getLevel(options.levelIndex ?? bossLevelIndex(world))
+  const reduce = useCallback(
+    (current: BossState, action: BossAction): BossState => bossReducer(current, action, rules),
+    [rules],
+  )
+  const [state, dispatch] = useReducer(reduce, undefined, () => createBossState(rules))
   // Butin du combat et allonge de la partition, fixés au départ : une partition
   // retaillée en reprend les mêmes.
   const plan = useRef<{ loot: readonly BossLootDrop[]; extraLife: number }>({
@@ -172,7 +193,7 @@ export function useBossGame(options: BossGameOptions = {}) {
   // son terme : tenu. Le minuteur revérifie tant que l'instant n'est pas
   // réellement passé, sans quoi un réveil précoce laisserait la note sans
   // jugement (et la partie sans fin).
-  const missAt = nextBossEventAt(state)
+  const missAt = nextBossEventAt(state, rules)
   useEffect(() => {
     if (missAt === null) return
     let timer = 0
@@ -186,5 +207,18 @@ export function useBossGame(options: BossGameOptions = {}) {
     return () => window.clearTimeout(timer)
   }, [missAt])
 
-  return { state, start, press, release, suspend, resume, tuning, level }
+  return {
+    state,
+    start,
+    press,
+    release,
+    suspend,
+    resume,
+    tuning,
+    level,
+    /** Réglages du jugement (vie du boss comprise). */
+    rules,
+    /** Réglages de la partition (cadence, trajet, notes bonus et tenues). */
+    chartRules: bossRules,
+  }
 }

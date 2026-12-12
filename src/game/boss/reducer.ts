@@ -13,7 +13,22 @@ import {
   type BossState,
 } from './types'
 
-export type BossRules = typeof BOSS_RULES
+/** Type élargi : nombres, chaînes et booléens perdent leur valeur littérale. */
+type Widen<T> = T extends number
+  ? number
+  : T extends string
+    ? string
+    : T extends boolean
+      ? boolean
+      : T extends object
+        ? { readonly [K in keyof T]: Widen<T[K]> }
+        : T
+
+/**
+ * Réglages du boss (`BOSS_RULES`), élargis : un challenge en change certaines
+ * valeurs, comme la vie du boss (voir `@/game/challenges`).
+ */
+export type BossRules = Widen<typeof BOSS_RULES>
 
 /** Réglages des fenêtres de jugement : notes du boss, et notes bonus. */
 export type WindowRules = {

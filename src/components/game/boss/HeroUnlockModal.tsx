@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { Skull, Sparkles } from 'lucide-react'
+import { Skull, Sparkles, Swords, type LucideIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { CHALLENGES } from '@/game/challenges'
 import type { HeroInfo } from '@/game/heroes'
+import { TIERS } from '@/game/levels/levels'
 import { ease, spring } from '@/theme/motion'
 
 export interface HeroUnlockModalProps {
@@ -32,21 +34,100 @@ export function HeroUnlockModal({ hero, onClose }: HeroUnlockModalProps): ReactN
   return (
     <AnimatePresence>
       {hero && (
-        <UnlockScene key={hero.id} hero={hero} onClose={onClose} reduceMotion={reduceMotion} />
+        <UnlockScene
+          key={hero.id}
+          slot="hero-unlock"
+          reward={{
+            icon: Skull,
+            eyebrow: 'Nouveau héros débloqué',
+            title: hero.name,
+            subtitle: hero.power,
+            // Les héros des anciens paliers 7 et 8 se gagnent en challenge.
+            description: `Bravo, tu as terrassé ${hero.tier <= TIERS ? `le boss du palier ${hero.tier}` : hero.name} : il rejoint ta cause. Retrouve-le dans l’inventaire pour le choisir comme héros.`,
+            detail: hero.effect,
+            actions: [{ label: 'Génial !', onClick: onClose }],
+          }}
+          onClose={onClose}
+          reduceMotion={reduceMotion}
+        />
       )}
     </AnimatePresence>
   )
 }
 
+export interface ChallengesUnlockModalProps {
+  /** La campagne vient d'être finie : l'annonce s'affiche. */
+  open: boolean
+  /** Referme l'annonce (« Plus tard », Échap). */
+  onClose: () => void
+  /** Ouvre l'écran des challenges ; sans lui, l'annonce ne propose que de la refermer. */
+  onOpen?: () => void
+}
+
+/**
+ * Campagne finie, le boss du dernier palier à terre : le même coffre de butin
+ * que pour un héros annonce l'ouverture du mode Challenges, et propose d'y
+ * aller tout de suite.
+ */
+export function ChallengesUnlockModal({
+  open,
+  onClose,
+  onOpen,
+}: ChallengesUnlockModalProps): ReactNode {
+  const reduceMotion = useReducedMotion() ?? false
+  return (
+    <AnimatePresence>
+      {open && (
+        <UnlockScene
+          key="challenges"
+          slot="challenges-unlock"
+          reward={{
+            icon: Swords,
+            eyebrow: 'Campagne terminée',
+            title: 'Mode Challenges',
+            subtitle: `${CHALLENGES.length} boss, ${CHALLENGES.length} musiques`,
+            description:
+              'Les six paliers sont tombés : tu ne joues plus pour apprendre, mais pour vaincre. Chaque boss t’attend sur sa propre musique, avec sa difficulté. Retrouve-les depuis l’accueil.',
+            actions: onOpen
+              ? [
+                  { label: 'Découvrir les challenges', onClick: onOpen },
+                  { label: 'Plus tard', onClick: onClose, variant: 'ghost' },
+                ]
+              : [{ label: 'Génial !', onClick: onClose }],
+          }}
+          onClose={onClose}
+          reduceMotion={reduceMotion}
+        />
+      )}
+    </AnimatePresence>
+  )
+}
+
+/** Ce que révèle le coffre : un héros, ou le mode Challenges. */
+interface Reward {
+  icon: LucideIcon
+  eyebrow: string
+  title: string
+  subtitle: string
+  description: string
+  /** Précision, masquée sur écran bas. */
+  detail?: string
+  /** Boutons, le premier prend le focus. */
+  actions: { label: string; onClick: () => void; variant?: 'default' | 'ghost' }[]
+}
+
 function UnlockScene({
-  hero,
+  slot,
+  reward,
   onClose,
   reduceMotion,
 }: {
-  hero: HeroInfo
+  slot: string
+  reward: Reward
   onClose: () => void
   reduceMotion: boolean
 }) {
+  const { icon: Icon } = reward
   const titleId = useId()
   const descriptionId = useId()
   const [opened, setOpened] = useState(reduceMotion)
@@ -64,7 +145,7 @@ function UnlockScene({
 
   return (
     <motion.div
-      data-slot="hero-unlock"
+      data-slot={slot}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -113,23 +194,34 @@ function UnlockScene({
                 animate={{ scale: 1, rotate: 0 }}
                 transition={{ ...spring.pop, delay: 0.15 }}
               >
-                <Skull aria-hidden className="size-9 short:size-6" />
+                <Icon aria-hidden className="size-9 short:size-6" />
               </motion.span>
               <p className="text-xs font-semibold tracking-[0.2em] text-boss-violet uppercase">
-                Nouveau héros débloqué
+                {reward.eyebrow}
               </p>
               <h2 id={titleId} className="text-3xl leading-none font-bold short:text-2xl">
-                {hero.name}
+                {reward.title}
               </h2>
-              <p className="text-sm font-medium">{hero.power}</p>
+              <p className="text-sm font-medium">{reward.subtitle}</p>
               <p id={descriptionId} className="text-sm text-muted-foreground">
-                Bravo, tu as terrassé le boss du palier {hero.tier} : il rejoint ta cause.
-                Retrouve-le dans l’inventaire pour le choisir comme héros.
+                {reward.description}
               </p>
-              <p className="text-xs text-muted-foreground short:hidden">{hero.effect}</p>
-              <Button ref={button} className="mt-2 min-w-32 short:mt-1" onClick={onClose}>
-                Génial !
-              </Button>
+              {reward.detail && (
+                <p className="text-xs text-muted-foreground short:hidden">{reward.detail}</p>
+              )}
+              <div className="mt-2 flex flex-wrap justify-center gap-2 short:mt-1">
+                {reward.actions.map((action, i) => (
+                  <Button
+                    key={action.label}
+                    ref={i === 0 ? button : undefined}
+                    variant={action.variant ?? 'default'}
+                    className="min-w-32"
+                    onClick={action.onClick}
+                  >
+                    {action.label}
+                  </Button>
+                ))}
+              </div>
             </div>
           </motion.div>
         )}

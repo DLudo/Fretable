@@ -64,7 +64,7 @@ describe('notes bonus sur le temps (derniers paliers)', () => {
   const early = WORLDS.filter((w) => w.tier < BOSS_RULES.bonus.onBeatFromTier)
 
   it('ne concerne que les paliers 6 et suivants', () => {
-    expect(late.map((w) => w.tier)).toEqual([6, 7, 8])
+    expect(late.map((w) => w.tier)).toEqual([6])
     for (const world of early) expect(bossRulesFor(world).bonus.onBeat).toBeFalsy()
     for (const world of late) expect(bossRulesFor(world).bonus.onBeat).toBe(true)
   })

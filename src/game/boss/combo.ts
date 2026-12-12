@@ -1,4 +1,5 @@
 import { BOSS_RULES } from '@/game/config'
+import type { BossRules } from './reducer'
 
 /** Palier du combo du boss : bleu (`combo`, comme le combo classique), puis enflammé (`fire`). */
 export type BossComboTier = 'combo' | 'fire'
@@ -10,7 +11,7 @@ export type BossComboTier = 'combo' | 'fire'
  */
 export function bossComboTier(
   streak: number,
-  rules: Pick<typeof BOSS_RULES, 'combo'> = BOSS_RULES,
+  rules: Pick<BossRules, 'combo'> = BOSS_RULES,
 ): BossComboTier | null {
   if (streak >= rules.combo.fireCount) return 'fire'
   if (streak >= rules.combo.triggerCount) return 'combo'
@@ -20,7 +21,7 @@ export function bossComboTier(
 /** Multiplicateur des points de la prochaine réussite, après `streak` réussites d'affilée. */
 export function bossMultiplier(
   streak: number,
-  rules: Pick<typeof BOSS_RULES, 'combo'> = BOSS_RULES,
+  rules: Pick<BossRules, 'combo'> = BOSS_RULES,
 ): number {
   const tier = bossComboTier(streak, rules)
   if (tier === 'fire') return rules.combo.fireMultiplier

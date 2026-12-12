@@ -1,8 +1,9 @@
 import { BOSS_RULES, GAME_FEEL } from '@/game/config'
 import type { BossState } from './types'
+import type { BossRules } from './reducer'
 
 type LifeState = Pick<BossState, 'phase' | 'suspendedAt' | 'life'>
-type LifeRules = Pick<typeof BOSS_RULES, 'life'>
+type LifeRules = Pick<BossRules, 'life'>
 
 /**
  * Danger contre le boss : la vie du joueur au quart ou moins

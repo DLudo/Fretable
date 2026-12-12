@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { AnimatePresence, useReducedMotion } from 'motion/react'
-import { PackageOpen, Play, RotateCcw, Skull } from 'lucide-react'
+import { ListMusic, Music2, PackageOpen, Play, RotateCcw, Skull, Trophy } from 'lucide-react'
 
 import {
   blurThen,
@@ -14,6 +14,7 @@ import {
   ScoreLine,
   Stat,
 } from '@/components/game/overlays'
+import { challengeTraits, GradeBadge, gradeStyle } from '@/components/challenges'
 import { CoinBalance, CoinConversion } from '@/components/game/coins'
 import { formatLife } from '@/components/game/hud'
 import { ActiveItems } from '@/components/inventory/ActiveItems'
@@ -21,7 +22,8 @@ import { Button } from '@/components/ui/button'
 import { Kbd } from '@/components/ui/kbd'
 import type { CoinReceipt } from '@/game/coins'
 import { BOSS_RULES } from '@/game/config'
-import { rateBossFight, type BossJudgement, type BossState } from '@/game/boss'
+import { rateBossFight, type BossJudgement, type BossState, type ChartRules } from '@/game/boss'
+import { MUSIC_STYLES, type Challenge } from '@/game/challenges'
 import { cn } from '@/lib/utils'
 
 export interface BossOverlayProps {
@@ -39,10 +41,17 @@ export interface BossOverlayProps {
   onHome?: () => void
   /** Lampes en surchauffe : le score affiché est multiplié. */
   scoreBoost?: number
-  /** Notes bonus sur le temps (derniers paliers) : les règles le disent. */
-  onBeatBonus?: boolean
-  /** Deux notes successives jamais sur la même case (derniers paliers) : les règles le disent. */
-  distinctFret?: boolean
+  /**
+   * Réglages du combat (vie du boss, écart entre les notes, notes bonus sur le
+   * temps, cases distinctes) : les règles les disent. `BOSS_RULES` par défaut.
+   */
+  rules?: Pick<ChartRules, 'bossLife' | 'reachFrets' | 'distinctFret' | 'bonus'>
+  /** Challenge : son nom, sa difficulté, son morceau et ses singularités coiffent les règles. */
+  challenge?: Challenge
+  /** Challenge vaincu avec un score jamais atteint : l'écran de fin le salue. */
+  newRecord?: boolean
+  /** Retour à l'écran des challenges, proposé à la fin d'un challenge. */
+  onChallenges?: () => void
   className?: string
 }
 
@@ -59,8 +68,10 @@ export function BossOverlay({
   onStart,
   onHome,
   scoreBoost = 1,
-  onBeatBonus = false,
-  distinctFret = false,
+  rules = BOSS_RULES,
+  challenge,
+  newRecord = false,
+  onChallenges,
   className,
 }: BossOverlayProps): ReactNode {
   const reduceMotion = useReducedMotion()
@@ -91,8 +102,8 @@ export function BossOverlay({
               <ReadyPanel
                 touch={touch}
                 looted={looted}
-                onBeatBonus={onBeatBonus}
-                distinctFret={distinctFret}
+                rules={rules}
+                challenge={challenge}
                 onStart={onStart}
               />
             ) : (
@@ -100,8 +111,12 @@ export function BossOverlay({
                 state={state}
                 coins={coins}
                 scoreBoost={scoreBoost}
+                bossLife={rules.bossLife}
+                challenge={challenge}
+                newRecord={newRecord}
                 onStart={onStart}
                 onHome={onHome}
+                onChallenges={onChallenges}
               />
             )}
           </PresenceLayer>
@@ -114,25 +129,48 @@ export function BossOverlay({
 function ReadyPanel({
   touch,
   looted,
-  onBeatBonus,
-  distinctFret,
+  rules,
+  challenge,
   onStart,
 }: {
   touch: boolean
   looted: boolean
-  onBeatBonus: boolean
-  distinctFret: boolean
+  rules: NonNullable<BossOverlayProps['rules']>
+  challenge?: Challenge
   onStart: () => void
 }) {
+  const onBeatBonus = rules.bonus.onBeat === true
+  const distinctFret = rules.distinctFret === true
   return (
     <Panel
       title={
-        <span className="inline-flex items-center gap-2">
-          <Skull aria-hidden className="size-5 text-feedback-error" />
-          Boss final
-        </span>
+        challenge ? (
+          <span
+            className="inline-flex flex-wrap items-center gap-2"
+            style={gradeStyle(challenge.grade)}
+          >
+            <Skull aria-hidden className="size-5 text-(--grade)" />
+            {challenge.name}
+            <GradeBadge grade={challenge.grade} />
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-2">
+            <Skull aria-hidden className="size-5 text-feedback-error" />
+            Boss final
+          </span>
+        )
       }
-      description="Frappe chaque note quand le fantôme atteint sa cible."
+      description={
+        challenge ? (
+          <span className="inline-flex items-center gap-1.5">
+            <Music2 aria-hidden className="size-3.5 shrink-0" />
+            {challenge.song.title} · {MUSIC_STYLES[challenge.song.style]} · {challenge.song.bpm}{' '}
+            BPM. Frappe chaque note sur le temps, quand le fantôme atteint sa cible.
+          </span>
+        ) : (
+          'Frappe chaque note quand le fantôme atteint sa cible.'
+        )
+      }
       describeContent
       actions={
         <>
@@ -149,16 +187,17 @@ function ReadyPanel({
       <div className="flex flex-col gap-3 text-sm text-muted-foreground">
         <p>
           Trop tôt, la frappe ne compte pas. Chaque réussite blesse le boss et te rend un peu de vie
-          : touche-le {BOSS_RULES.bossLife} fois pour le vaincre. Une note manquée ne l'entame pas
-          et te coûte de la vie, une erreur davantage ; le combat dure tant qu'il tient debout.{' '}
+          : touche-le {rules.bossLife} fois pour le vaincre. Une note manquée ne l'entame pas et te
+          coûte de la vie, une erreur davantage ; le combat dure tant qu'il tient debout.{' '}
           {onBeatBonus
             ? "Parfois, une note bonus, jaune, prend la place d'une note du boss, sur le temps : frappée, elle vaut le triple de points, sans blesser le boss ni rendre de vie ; manquée ou fausse, elle ne coûte rien."
             : "Des notes bonus, jaunes et plus rapides, s'intercalent parfois : frappées, elles valent le triple de points, sans blesser le boss ni rendre de vie ; une fausse touche s'y rattrape une fois, et manquées ou fausses, elles ne coûtent rien."}{' '}
           Un consommable gravite parfois autour d'un fantôme : frappe sa note à temps, et il agit
-          aussitôt, jusqu'à la fin du combat. Chaque note tombe à {BOSS_RULES.reachFrets} cases au
-          plus de la précédente
+          aussitôt, jusqu'à la fin du combat. Chaque note tombe à {rules.reachFrets} cases au plus
+          de la précédente
           {distinctFret ? ', et jamais sur la même case' : ''}.
         </p>
+        {challenge && <ChallengeTraitList challenge={challenge} />}
         {looted && (
           <p
             data-slot="boss-overlay-looted"
@@ -209,23 +248,44 @@ function EndPanel({
   state,
   coins,
   scoreBoost,
+  bossLife,
+  challenge,
+  newRecord,
   onStart,
   onHome,
+  onChallenges,
 }: {
   state: BossState
   coins: CoinReceipt | null
   scoreBoost: number
+  bossLife: number
+  challenge?: Challenge
+  newRecord: boolean
   onStart: () => void
   onHome?: () => void
+  onChallenges?: () => void
 }) {
   const won = state.phase === 'won'
   return (
     <Panel
-      title={won ? 'Boss vaincu !' : 'K.O.'}
+      title={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          {won ? (challenge ? `${challenge.name} vaincu !` : 'Boss vaincu !') : 'K.O.'}
+          {newRecord && (
+            <span
+              data-slot="boss-overlay-record"
+              className="inline-flex items-center gap-1 rounded-md bg-rating-star px-1.5 py-0.5 text-[11px] leading-none font-semibold text-background uppercase"
+            >
+              <Trophy aria-hidden className="size-3" />
+              Nouveau record
+            </span>
+          )}
+        </span>
+      }
       description={
         won
           ? `Vie restante : ${formatLife(state.life)} sur ${BOSS_RULES.life.max}`
-          : `Le boss tenait encore : ${state.bossLife} ${state.bossLife > 1 ? 'coups' : 'coup'} à lui porter sur ${BOSS_RULES.bossLife}.`
+          : `Le boss tenait encore : ${state.bossLife} ${state.bossLife > 1 ? 'coups' : 'coup'} à lui porter sur ${bossLife}.`
       }
       actions={
         <>
@@ -233,6 +293,17 @@ function EndPanel({
             <RotateCcw />
             {won ? 'Rejouer' : 'Réessayer'}
           </Button>
+          {onChallenges && (
+            <Button
+              variant="outline"
+              className="w-full"
+              data-slot="boss-overlay-challenges"
+              onClick={blurThen(onChallenges)}
+            >
+              <ListMusic aria-hidden />
+              Autres challenges
+            </Button>
+          )}
           {onHome && <HomeAction onHome={onHome} />}
         </>
       }
@@ -272,5 +343,28 @@ function EndPanel({
         <Stat label="Notes bonus" value={bonusTally(state)} />
       </dl>
     </Panel>
+  )
+}
+
+/** Singularités d'un challenge, sous les règles du combat. */
+function ChallengeTraitList({ challenge }: { challenge: Challenge }) {
+  const traits = challengeTraits(challenge)
+  if (traits.length === 0) return null
+  return (
+    <ul
+      data-slot="boss-overlay-traits"
+      style={gradeStyle(challenge.grade)}
+      className="flex flex-wrap gap-1.5"
+    >
+      {traits.map(({ id, icon: Icon, label }) => (
+        <li
+          key={id}
+          className="inline-flex items-center gap-1 rounded-full border border-(--grade)/35 bg-(--grade)/10 px-2 py-0.5 text-xs text-foreground"
+        >
+          <Icon aria-hidden className="size-3 text-(--grade)" />
+          {label}
+        </li>
+      ))}
+    </ul>
   )
 }

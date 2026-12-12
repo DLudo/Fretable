@@ -163,12 +163,15 @@ export interface World {
 }
 
 /**
- * Paliers de la progression, du palier 1 (7 s par note) au palier 8 (0,7 s),
+ * Paliers de la campagne, du palier 1 (7 s par note) au palier 6 (1,5 s),
  * précédés de l'initiation (palier 0, 9,5 s). Chacun commence à l'allure où
  * finit le précédent, et porte le nom de son boss, qui devient un héros une
  * fois vaincu (voir `@/game/heroes`) ; celui de l'initiation n'en donne pas.
+ * Le boss du dernier palier vaincu, la campagne est finie : le mode Challenges
+ * s'ouvre (voir `@/game/challenges`), où se retrouvent, parmi d'autres, les
+ * boss des anciens paliers 7 et 8.
  */
-export const TIERS = 8
+export const TIERS = 6
 
 interface WorldSpec {
   id: string
@@ -241,22 +244,6 @@ const WORLD_SPECS: readonly WorldSpec[] = [
     fromMs: 2200,
     toMs: 1500,
     prefix: 't6-',
-  },
-  {
-    id: 'malignant-monstrosity',
-    name: 'Malignant Monstrosity',
-    tier: 7,
-    fromMs: 1500,
-    toMs: 1000,
-    prefix: 't7-',
-  },
-  {
-    id: 'mentor-of-satan',
-    name: 'Mentor of Satan',
-    tier: 8,
-    fromMs: 1000,
-    toMs: 700,
-    prefix: 't8-',
   },
 ]
 
@@ -349,9 +336,9 @@ function ringFor(level: Pick<LevelConfig, 'targetCount' | 'durationMs'>): number
  * Notation d'un niveau hors du palier 4. Au palier 4, l'allure étalon des
  * trois étoiles (`RATING_RULES.referencePaceMs`, 1,5 s) vaut le tiers de
  * l'allure d'entrée ; la suivre dans la même proportion la rendrait
- * inhumaine aux derniers paliers (0,23 s). Elle suit donc la racine de
+ * inhumaine aux derniers paliers (0,48 s). Elle suit donc la racine de
  * l'allure du niveau : 1,84 s à l'entrée du palier 1, 1,25 s à celle du
- * palier 5, 0,58 s au dernier gardien du palier 8. La part de temps à garder en réserve est celle que
+ * palier 5, 0,85 s au dernier gardien du palier 6. La part de temps à garder en réserve est celle que
  * laisse cette allure, sans erreur. Le palier 4 garde les réglages communs.
  */
 function ratingFor(
@@ -486,7 +473,7 @@ function buildWorld(spec: WorldSpec): World {
 /** Durée d'une partie de Neck of madness. */
 const NECK_DURATION_MS = 120_000
 
-/** Mondes de la progression, de l'initiation au palier 8, dans l'ordre où ils se débloquent. */
+/** Mondes de la campagne, de l'initiation au palier 6, dans l'ordre où ils se débloquent. */
 export const WORLDS: readonly World[] = WORLD_SPECS.map(buildWorld)
 
 /** Monde de référence, le palier 4 : Hope Smasher. */
@@ -495,7 +482,7 @@ export const WORLD: World = WORLDS.find((world) => world.tier === 4)!
 /** Monde d'initiation, avant le palier 1 : Cognitive Executioner. */
 export const INITIATION: World = WORLDS.find((world) => world.initiation)!
 
-/** Libellé du palier d'un monde (« Palier 4 / 8 », « Initiation »). */
+/** Libellé du palier d'un monde (« Palier 4 / 6 », « Initiation »). */
 export const tierLabel = (world: World): string =>
   world.initiation ? 'Initiation' : `Palier ${world.tier} / ${world.tiers}`
 
