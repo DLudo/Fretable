@@ -24,8 +24,15 @@ import {
 import { cn } from '@/lib/utils'
 import { LifeBar } from './LifeBar'
 
+/** Au-delà de ce nombre de coups (challenges), la barre du boss se vide d'un trait continu. */
+const MAX_SEGMENTS = 40
+
 export interface BossHudProps {
   state: BossState
+  /** Vie du boss au départ, en coups à lui porter (`BOSS_RULES.bossLife` par défaut ; un challenge a la sienne). */
+  bossLife?: number
+  /** Nom affiché en tête du bandeau (« Boss final » par défaut ; un challenge y met son boss). */
+  title?: string
   /** Élément posé en tête de la ligne, à gauche du titre (interrupteur de mode). */
   leading?: ReactNode
   /** Lampes en surchauffe : score affiché multiplié (1 : aucun effet). */
@@ -46,13 +53,15 @@ export interface BossHudProps {
  */
 export function BossHud({
   state,
+  bossLife = BOSS_RULES.bossLife,
+  title = 'Boss final',
   leading,
   scoreBoost = 1,
   partition = false,
   bonusChance = 1,
   className,
 }: BossHudProps): ReactNode {
-  const total = BOSS_RULES.bossLife
+  const total = bossLife
   // Palier du combo pour la prochaine note : la pastille du score en affiche le multiplicateur.
   const tier = state.phase === 'playing' ? bossComboTier(state.combo) : null
   // Vie du joueur au quart ou moins : liseré rouge sur le pourtour, plus vif sous un dixième.
@@ -69,7 +78,7 @@ export function BossHud({
         <div className="flex items-center gap-2 text-sm leading-none sm:gap-3 short:contents">
           {leading}
           <span data-slot="boss-title" className="truncate font-medium short:shrink-0">
-            Boss final
+            {title}
           </span>
           <ScoreCounter
             score={state.score * scoreBoost}
@@ -162,7 +171,8 @@ export function BossHud({
               tone="boss"
               life={state.bossLife}
               max={total}
-              segments={total}
+              // Un segment par coup, tant qu'ils restent lisibles.
+              segments={total <= MAX_SEGMENTS ? total : undefined}
               label="Vie du boss"
               valueLabel={(value, max) =>
                 `Boss : ${value} ${value > 1 ? 'coups restants' : 'coup restant'} sur ${max}`

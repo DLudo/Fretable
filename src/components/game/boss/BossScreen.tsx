@@ -9,6 +9,7 @@ import {
 } from 'react'
 
 import { playCritical, playVictory, useComboSounds } from '@/audio'
+import { useFightMusic } from '@/audio/music'
 import { Fretboard } from '@/components/game/fretboard'
 import { LootBanner } from '@/components/game/LootBanner'
 import { NoteNamesLayer } from '@/components/game/fretboard/NoteNamesLayer'
@@ -26,6 +27,15 @@ import { BOSS_RULES, ITEM_RULES } from '@/game/config'
 import { CONSUMABLES, consumeArmed, isArmed, itemInfo, revealMsFor, spendArmed } from '@/game/items'
 import { HEROES } from '@/game/heroes'
 import { bossBeaten, readProgress, rememberBossWin, useProgress } from '@/game/progress'
+import {
+  challengeBeaten,
+  challengeLevel,
+  challengeRules,
+  readChallengeRecords,
+  rememberChallengeWin,
+  useChallengeRecords,
+  type Challenge,
+} from '@/game/challenges'
 import { hintOpacityAt, rememberHint, useHints } from '@/game/initiation'
 import { boardPositions, partitionPositions, readStats } from '@/game/stats'
 import {
@@ -37,10 +47,11 @@ import {
   type BossComboTier,
   type BossJudgement,
   type BossNote,
+  type BossSetup,
   type BossState,
 } from '@/game/boss'
 import type { GuessResult } from '@/game/engine/types'
-import { coinShareOf, WORLD, type World } from '@/game/levels/levels'
+import { coinShareOf, TIERS, WORLD, type World } from '@/game/levels/levels'
 import { createNeckLayout } from '@/game/fretboard/geometry'
 import type { BoardProjection } from '@/game/fretboard/projection'
 import { useKeyboardControls } from '@/game/input/useKeyboardControls'
@@ -52,7 +63,7 @@ import { GAME_BACKDROP_CLASS } from '../backdrop'
 import { BossHud } from './BossHud'
 import { BossLayer } from './BossLayer'
 import { BossOverlay } from './BossOverlay'
-import { HeroUnlockModal } from './HeroUnlockModal'
+import { ChallengesUnlockModal, HeroUnlockModal } from './HeroUnlockModal'
 
 /** L'écran de fin attend que le dernier jugement ait pu être lu (ms). */
 const END_SCREEN_DELAY_MS = 900
@@ -122,6 +133,16 @@ function revealResultOf({
 export interface BossScreenProps {
   /** Monde dont on affronte le boss (palier 4 par défaut). */
   world?: World
+  /**
+   * Challenge : un boss hors campagne, sur sa musique, avec son terrain et sa
+   * cadence ; il remplace celui du monde.
+   */
+  challenge?: Challenge
+  /**
+   * Retour à l'écran des challenges : proposé à la fin d'un challenge, et par
+   * l'annonce de leur ouverture, quand tombe le boss du dernier palier.
+   */
+  onChallenges?: () => void
   /** Interrupteur de mode, posé en tête du HUD. */
   modeSwitch?: ReactNode
   /** Retour à l'accueil, proposé à la fin du combat. */
@@ -136,8 +157,24 @@ export interface BossScreenProps {
  * partis du même bas d'écran, jaillissent de son bord. Toute la logique vit
  * dans `useBossGame`.
  */
-export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenProps) {
-  const boss = useBossGame({ world })
+export function BossScreen({
+  world,
+  challenge,
+  onChallenges,
+  modeSwitch,
+  onHome,
+  className,
+}: BossScreenProps) {
+  // Challenge : son terrain et ses réglages, à la vitesse de défilement choisie.
+  const setup = useMemo<BossSetup | undefined>(
+    () =>
+      challenge && {
+        level: challengeLevel(challenge),
+        rulesFor: (speed: number) => challengeRules(challenge, speed),
+      },
+    [challenge],
+  )
+  const boss = useBossGame({ world, setup })
   const { state, start, press, release, suspend, resume } = boss
   const playing = state.phase === 'playing'
   const layout = useMemo(() => createNeckLayout({ tuning: boss.tuning }), [boss.tuning])
@@ -171,35 +208,71 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   const [loadout, setLoadout] = useState({ scoreBoost: 1 })
   const { scoreBoost } = loadout
   const worldTier = (world ?? WORLD).tier
+  // Héros que rallie ce boss, vaincu : celui de son palier, ou celui d'un ancien
+  // palier pour un challenge qui en porte un.
+  const heroTier = challenge ? (challenge.heroTier ?? null) : worldTier
   // Le boss était-il encore invaincu au départ du combat ? (relu à chaque départ)
-  const [firstWin, setFirstWin] = useState(() => !bossBeaten(readProgress(), worldTier))
+  const isFirstWin = () =>
+    challenge
+      ? !challengeBeaten(readChallengeRecords(), challenge.id)
+      : !bossBeaten(readProgress(), worldTier)
+  const isHeroDue = () => heroTier !== null && !bossBeaten(readProgress(), heroTier)
+  const [firstWin, setFirstWin] = useState(isFirstWin)
+  const [heroDue, setHeroDue] = useState(isHeroDue)
+  // Challenge : meilleur score au départ, pour saluer un nouveau record.
+  const [bestBefore, setBestBefore] = useState(() =>
+    challenge ? (readChallengeRecords()[challenge.id]?.score ?? null) : null,
+  )
   const coins = useCoinReward(
     ended && state.startedAt !== null ? gameCoinKey('boss', state.startedAt) : null,
     {
       score: state.score * scoreBoost,
-      stars: rateBossFight(state).stars,
-      // Initiation : la moitié seulement.
-      share: coinShareOf(world ?? WORLD),
+      stars: rateBossFight(state, boss.rules).stars,
+      // Initiation : la moitié seulement ; un challenge verse tout.
+      share: challenge ? 1 : coinShareOf(world ?? WORLD),
       // Déjà vaincu : son butin est remporté, une victoire ne verse plus que les pièces du score.
       claimed: state.phase === 'won' && !firstWin,
     },
   )
   // Avant le combat, le panneau de départ dit si le butin est déjà remporté.
-  const looted = bossBeaten(useProgress(), worldTier)
+  const progress = useProgress()
+  const records = useChallengeRecords()
+  const looted = challenge
+    ? challengeBeaten(records, challenge.id)
+    : bossBeaten(progress, worldTier)
 
   // Victoire : le boss vaincu rejoint les héros de l'inventaire (la meilleure note reste).
   // Première victoire : une modale façon coffre de butin annonce le nouveau héros,
   // une fois l'écran de fin affiché.
-  const bossStars = state.phase === 'won' ? rateBossFight(state).stars : null
+  // Challenge vaincu : son record (score de base, sans les lampes) ; s'il porte
+  // un héros, celui-ci se rallie comme après le boss de son palier.
+  const bossStars = state.phase === 'won' ? rateBossFight(state, boss.rules).stars : null
+  const { score, bestCombo } = state
   useEffect(() => {
-    if (bossStars !== null && bossStars > 0) rememberBossWin(worldTier, bossStars)
-  }, [bossStars, worldTier, state.endedAt])
+    if (bossStars === null || bossStars <= 0) return
+    if (challenge) rememberChallengeWin(challenge.id, { stars: bossStars, score, combo: bestCombo })
+    if (heroTier !== null) rememberBossWin(heroTier, bossStars)
+  }, [bossStars, heroTier, challenge, score, bestCombo, state.endedAt])
+  const newRecord =
+    challenge !== undefined && state.phase === 'won' && state.score > (bestBefore ?? 0)
   const [unlockSeenFor, setUnlockSeenFor] = useState<number | null>(null)
   const unlockedHero =
-    firstWin && bossStars !== null && overlayVisible && unlockSeenFor !== state.endedAt
-      ? (HEROES.find((hero) => hero.tier === worldTier && hero.id !== 'none') ?? null)
+    heroDue && bossStars !== null && overlayVisible && unlockSeenFor !== state.endedAt
+      ? (HEROES.find((hero) => hero.tier === heroTier && hero.id !== 'none') ?? null)
       : null
   const closeUnlock = () => setUnlockSeenFor(state.endedAt)
+  // Boss du dernier palier vaincu pour la première fois : la campagne est
+  // finie, le mode Challenges s'ouvre. L'annonce suit celle du héros.
+  const [challengesSeenFor, setChallengesSeenFor] = useState<number | null>(null)
+  const challengesOpened =
+    !challenge &&
+    worldTier === TIERS &&
+    firstWin &&
+    bossStars !== null &&
+    overlayVisible &&
+    unlockedHero === null &&
+    challengesSeenFor !== state.endedAt
+  const closeChallenges = () => setChallengesSeenFor(state.endedAt)
 
   // Médiator neuf : quand il relève le joueur, un exemplaire quitte la réserve
   // (une seule fois par combat) ; une annonce le dit un instant.
@@ -249,7 +322,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   // Lancer ou reprendre, d'un geste du joueur : sur écran tactile, plein écran
   // et paysage verrouillé quand l'appareil le permet.
   const startFight = () => {
-    setFirstWin(!bossBeaten(readProgress(), worldTier))
+    setFirstWin(isFirstWin())
+    setHeroDue(isHeroDue())
+    if (challenge) setBestBefore(readChallengeRecords()[challenge.id]?.score ?? null)
     void requestLandscape()
     const used = consumeArmed(['lamps', 'partition', 'strings', 'beer', 'echo'])
     // Partoche : les cases les plus fragiles du joueur, sur tout le manche du boss.
@@ -290,8 +365,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
 
   const confirm = () => {
     if (blocked) return
-    // La modale du héros débloqué se referme d'abord.
+    // La modale du héros débloqué se referme d'abord, puis l'annonce des challenges.
     if (unlockedHero) return closeUnlock()
+    if (challengesOpened) return closeChallenges()
     if (suspended) resumeFight()
     else if (overlayVisible && !playing) startFight()
   }
@@ -339,7 +415,7 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
   }
   const reveal = revealed.result
   // Initiation : chaque jugement règle le nom de sa case, comme en partie classique.
-  const nameHints = world?.initiation === true
+  const nameHints = !challenge && world?.initiation === true
   const hintedFor = useRef<number | null>(null)
   useEffect(() => {
     if (!nameHints || !reveal || hintedFor.current === reveal.id) return
@@ -372,6 +448,9 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
       },
     [reveal],
   )
+
+  // Challenge : sa musique, calée sur la cadence des notes.
+  useFightMusic(challenge?.song ?? null, state, boss.chartRules.intervalMs)
 
   // Combo : l'aura bleue du mode classique, puis enflammée. Elle garde la couleur
   // de son dernier palier le temps de s'éteindre, et passe sous fantômes et révélations.
@@ -506,6 +585,8 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
     >
       <BossHud
         state={state}
+        bossLife={boss.rules.bossLife}
+        title={challenge?.name}
         leading={modeSwitch}
         scoreBoost={scoreBoost}
         partition={playing && state.perks.partition.length > 0}
@@ -575,13 +656,26 @@ export function BossScreen({ world, modeSwitch, onHome, className }: BossScreenP
           looted={looted}
           touch={touch}
           scoreBoost={scoreBoost}
-          onBeatBonus={worldTier >= BOSS_RULES.bonus.onBeatFromTier}
-          distinctFret={worldTier >= BOSS_RULES.distinctFretFromTier}
+          rules={boss.chartRules}
+          challenge={challenge}
+          newRecord={newRecord}
           onStart={startFight}
           onHome={onHome}
+          onChallenges={challenge ? onChallenges : undefined}
         />
         <PauseOverlay open={suspended} onResume={resumeFight} />
         <HeroUnlockModal hero={unlockedHero} onClose={closeUnlock} />
+        <ChallengesUnlockModal
+          open={challengesOpened}
+          onClose={closeChallenges}
+          onOpen={
+            onChallenges &&
+            (() => {
+              closeChallenges()
+              onChallenges()
+            })
+          }
+        />
       </main>
     </div>
   )

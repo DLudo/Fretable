@@ -5,6 +5,7 @@ import {
   ChevronRight,
   GraduationCap,
   Lock,
+  ListMusic,
   PackageOpen,
   Skull,
   Swords,
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { NOTATION } from '@/game/config'
 import {
   tierLabel,
+  TIERS,
   WORLD_OFFSETS,
   WORLDS,
   worldOfLevel,
@@ -49,6 +51,8 @@ export interface WorldScreenProps {
   onPlay: (slot: Slot) => void
   /** Lance le combat contre le boss du monde. */
   onBoss: () => void
+  /** Ouvre l'écran des challenges : proposé sur la page du boss du dernier palier, une fois vaincu. */
+  onChallenges?: () => void
   /** Initiation : rejoue l'entraînement, le prologue (clavier, puis notes naturelles corde par corde). */
   onPrologue?: () => void
   /**
@@ -114,6 +118,7 @@ export function WorldScreen({
   onBack,
   onPlay,
   onBoss,
+  onChallenges,
   onPrologue,
   initialPage,
   onPageChange,
@@ -302,6 +307,7 @@ export function WorldScreen({
                   open={bossOpen}
                   looted={bossBeaten(progress, world.tier)}
                   onFight={onBoss}
+                  onChallenges={world.tier === TIERS ? onChallenges : undefined}
                   announce={announced === 'boss'}
                 />
               ) : (
@@ -560,6 +566,7 @@ function BossPage({
   open,
   looted,
   onFight,
+  onChallenges,
   announce,
 }: {
   world: World
@@ -567,6 +574,8 @@ function BossPage({
   /** Boss déjà vaincu : son butin est remporté, rejoué il ne verse plus que les pièces du score. */
   looted: boolean
   onFight: () => void
+  /** Dernier palier : une fois son boss vaincu, la campagne est finie et les challenges s'ouvrent. */
+  onChallenges?: () => void
   /** Tout le monde maîtrisé à l'instant : le combat s'annonce, et son bouton prend le focus. */
   announce: boolean
 }) {
@@ -608,6 +617,18 @@ function BossPage({
             <PackageOpen aria-hidden className="size-3.5" />
             Butin déjà remporté
           </p>
+        )}
+        {looted && onChallenges && (
+          <Button
+            variant="outline"
+            size="sm"
+            data-slot="world-challenges"
+            onClick={onChallenges}
+            className="mt-1 border-boss-violet dark:border-boss-violet [&_svg]:text-boss-violet"
+          >
+            <ListMusic aria-hidden />
+            Campagne finie : place aux challenges
+          </Button>
         )}
       </div>
     </div>

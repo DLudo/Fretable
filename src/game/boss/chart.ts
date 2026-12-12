@@ -5,10 +5,10 @@ import { allowsPosition, type LevelConfig } from '@/game/levels/levels'
 import { isSharp, NOTES, type PitchClass } from '@/game/music/notes'
 import { pitchClassAt, type Tuning } from '@/game/music/tuning'
 import { placeBossLoot, type BossLootDrop } from './loot'
-import { windowOf, type WindowRules } from './reducer'
+import { windowOf, type BossRules, type WindowRules } from './reducer'
 import type { BossNote } from './types'
 
-export type ChartRules = Pick<typeof BOSS_RULES, 'bossLife' | 'life' | 'startDelayMs' | 'fadeMs'> &
+export type ChartRules = Pick<BossRules, 'bossLife' | 'life' | 'startDelayMs' | 'fadeMs'> &
   WindowRules & {
     /** Trajet d'un fantôme et écart entre deux notes (voir `BOSS_RULES`). */
     travelMs: number

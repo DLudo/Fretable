@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button'
 import {
   chooseHero,
   heroInfo,
+  heroOrigin,
+  heroUnlockHint,
   unlockHeroForTesting,
   useHeroes,
   type HeroId,
@@ -22,7 +24,7 @@ const TEST_TAP_GAP_MS = 600
  * Choix du héros, en tête de l'inventaire : un bandeau de cartes qui défile à
  * l'horizontale, une par boss, plus « Aucun héros ». Comme dans Mega Man,
  * chaque boss vaincu rejoint le joueur avec son pouvoir ; les autres restent
- * verrouillés, leur palier rappelé. Le héros choisi joue toutes les parties
+ * verrouillés, leur palier (ou leur challenge) rappelé. Le héros choisi joue toutes les parties
  * classiques, jusqu'à ce qu'on en change.
  */
 export function HeroPicker({ className }: { className?: string }): ReactNode {
@@ -161,13 +163,13 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
                 </span>
                 {hero.tier > 0 && (
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    Palier {hero.tier}
+                    {heroOrigin(hero)}
                   </span>
                 )}
               </span>
               <span className="leading-tight font-semibold">{hero.name}</span>
               <span className="text-xs leading-snug text-muted-foreground">
-                {hero.unlocked ? hero.power : `Bats le boss du palier ${hero.tier}`}
+                {hero.unlocked ? hero.power : heroUnlockHint(hero)}
               </span>
             </button>
           )
@@ -184,7 +186,7 @@ export function HeroPicker({ className }: { className?: string }): ReactNode {
         {shownLocked && (
           <span className="text-muted-foreground">
             {' '}
-            · verrouillé, bats le boss du palier {shown.tier}
+            · verrouillé, {heroUnlockHint(shown).replace(/^B/, 'b')}
           </span>
         )}
         <br />

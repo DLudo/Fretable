@@ -19,15 +19,18 @@ import { basePoints } from '@/game/engine/scoring'
 import { noteDeadlineAt } from '@/game/engine/selectors'
 import { canStartTriad } from '@/game/engine/triad'
 import { NO_PERKS, type Challenge, type GameState, type Perks } from '@/game/engine/types'
+import { challengeOfHero } from '@/game/challenges'
 import {
   chooseHero,
   HEROES,
+  heroOrigin,
   heroPerksFor,
+  heroUnlockHint,
   resetHero,
   selectedHero,
   unlockHeroForTesting,
 } from '@/game/heroes'
-import { LEVELS, WORLDS } from '@/game/levels/levels'
+import { LEVELS, TIERS, WORLDS } from '@/game/levels/levels'
 import { isSharp, type PitchClass } from '@/game/music/notes'
 import { scaleBoxes, scaleKindsFor, scaleName, scalePitchClasses } from '@/game/music/scales'
 import { pitchClassAt, STANDARD_TUNING } from '@/game/music/tuning'
@@ -67,11 +70,20 @@ const answer = (s: GameState, reaction: number, correct = true) =>
 describe('héros : catalogue et déblocage', () => {
   afterEach(() => resetHero())
 
-  it('compte « aucun » puis un héros par palier, nommé comme son monde (l’initiation n’en donne pas)', () => {
+  it('compte « aucun » puis un héros par palier de la campagne, nommé comme son monde, puis ceux des challenges', () => {
     const tiers = WORLDS.filter((world) => !world.initiation)
     expect(HEROES[0].id).toBe('none')
-    expect(HEROES.slice(1).map((hero) => hero.name)).toEqual(tiers.map((world) => world.name))
+    expect(HEROES.slice(1, 1 + TIERS).map((hero) => hero.name)).toEqual(
+      tiers.map((world) => world.name),
+    )
     expect(HEROES.slice(1).map((hero) => hero.tier)).toEqual([1, 2, 3, 4, 5, 6, 7, 8])
+    // Les héros des anciens paliers 7 et 8 se gagnent en challenge, contre leur boss.
+    for (const hero of HEROES.slice(1 + TIERS)) {
+      expect(challengeOfHero(hero.tier)?.name).toBe(hero.name)
+      expect(heroOrigin(hero)).toBe('Challenge')
+      expect(heroUnlockHint(hero)).toBe(`Bats ${hero.name} en challenge`)
+    }
+    expect(heroOrigin(HEROES[3])).toBe('Palier 3')
   })
 
   it('porte les noms des boss donnés par le game design', () => {
@@ -83,8 +95,6 @@ describe('héros : catalogue et déblocage', () => {
       'Hope Smasher',
       'Eater of Sanity',
       'Nightmares Bearer',
-      'Malignant Monstrosity',
-      'Mentor of Satan',
     ])
   })
 
